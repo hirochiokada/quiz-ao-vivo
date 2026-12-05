@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const { nanoid } = require('nanoid');
 const { scoreAnswer, rank } = require('./scoring');
 const { normalizeQuiz } = require('./quiz');
+const { publicView: publicBranding } = require('./branding');
 
 const MAX_PARTICIPANTS = Number(process.env.MAX_PARTICIPANTS || 250);
 const ANSWER_GRACE_MS = 600;      // tolerância de rede após o fim do tempo
@@ -45,6 +46,7 @@ class LiveSession {
     this.code = code;
     this.quizId = quiz.id;
     this.quiz = JSON.parse(JSON.stringify(quiz)); // retrato do quiz no momento do início
+    this.brand = publicBranding(this.quiz.branding); // null com a marca desligada (não expõe o logo)
     this.createdAt = Date.now();
     this.participants = new Map(); // pid -> participante
     this.tokens = new Map();       // token -> pid
@@ -142,7 +144,7 @@ class LiveSession {
   // ---------------- fluxo
   action(action, payload = {}) {
     switch (action) {
-      case 'next': return this.next();
+      case 'next': return this.isAt(payload && payload.from) ? this.next() : undefined;
       case 'closeQuestion': if (this.phase === 'question') this.closeQuestion(); return;
       case 'pause': return this.pause();
       case 'resume': return this.resume();
@@ -152,6 +154,14 @@ class LiveSession {
       case 'restart': this.reset(); this.pushAll(); this.pushHost(); return;
       default: return;
     }
+  }
+
+  // Trava contra avanço duplo: o telão informa em que etapa estava ao pedir "avançar" ({ phase, index }).
+  // Se a sessão já saiu dessa etapa (dois toques rápidos, passador repetindo a tecla, dois telões abertos),
+  // o pedido repetido é ignorado em vez de pular a revelação ou a classificação. Sem "from", avança como antes.
+  isAt(from) {
+    if (!from || typeof from !== 'object') return true;
+    return from.phase === this.phase && Number(from.index) === this.index;
   }
 
   next() {
@@ -205,7 +215,9 @@ class LiveSession {
     this.pushAll(); this.pushHost();
   }
 
-  answer(socket, optionIds) {
+  // trocas = quantas vezes o participante trocou a seleção antes de confirmar (métrica da 3.0.0, H26).
+  // Valor vindo do celular: só inteiro de 0 a 100 conta; qualquer outro vale como "sem troca" e a resposta segue aceita.
+  answer(socket, optionIds, trocas) {
     const p = this.participants.get(socket.data.pid);
     if (!p) return { error: 'Participante não encontrado.' };
     if (this.phase !== 'question') return { error: 'O tempo desta pergunta acabou.' };
@@ -221,6 +233,7 @@ class LiveSession {
     const elapsed = Math.min(q.timeLimit * 1000, Math.max(0, q.timeLimit * 1000 - (this.deadline - now)));
     const r = scoreAnswer(q, ids, elapsed, this.settings.speedScoring);
     p.answers[q.id] = { ids, elapsedMs: elapsed, correct: r.correct, points: r.points };
+    if (Number.isInteger(trocas) && trocas > 0 && trocas <= 100) p.answers[q.id].changed = true;
     // outras abas do mesmo participante também ficam sabendo
     for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
     this.pushHost();
@@ -263,11 +276,21 @@ class LiveSession {
     this.phase = 'ended';
     this.endedAt = Date.now();
     this.pushAll(); this.pushHost();
-    // métrica mínima de uso (sem nomes nem textos), para o log da hospedagem
-    console.log(JSON.stringify({
-      metrica: 'sessao_encerrada', data: new Date(this.endedAt).toISOString(),
+    // métrica mínima de uso (sem nomes, textos, tokens nem IPs), para o log da hospedagem
+    console.log(JSON.stringify(this.metrics()));
+  }
+
+  metrics() {
+    let respostas = 0, respostasComTroca = 0;
+    for (const p of this.participants.values()) {
+      for (const a of Object.values(p.answers)) { respostas++; if (a.changed) respostasComTroca++; }
+    }
+    const marca = !!this.brand;
+    return {
+      metrica: 'sessao_encerrada', data: new Date(this.endedAt || Date.now()).toISOString(),
       perguntas: this.questions.length, perguntasRealizadas: this.index + 1, participantes: this.participants.size,
-    }));
+      marca, marcaEscopo: marca ? this.brand.scope : null, respostas, respostasComTroca,
+    };
   }
 
   // até quando a sessão fica no servidor (se ele não reiniciar antes)
@@ -328,6 +351,7 @@ class LiveSession {
         openingMessage: this.quiz.openingMessage,
         closingMessage: this.phase === 'ended' ? this.quiz.closingMessage : '',
         total: this.questions.length,
+        branding: this.brand,
       },
       question: this.phase === 'lobby' || this.phase === 'ended' ? null : this.publicQuestion(),
       reveal: this.phase === 'reveal' || this.phase === 'leaderboard' ? this.revealInfo() : null,
@@ -509,6 +533,11 @@ function extractImages(quiz, code) {
   const q = JSON.parse(JSON.stringify(quiz));
   q.coverImage = take(q.coverImage);
   q.questions.forEach(x => { x.image = take(x.image); });
+  // logo da marca: com a marca desligada nem é separado nem servido (PD-13)
+  if (q.branding) {
+    q.branding.logo = q.branding.enabled ? take(q.branding.logo) || null : null;
+    if (!q.branding.logo) { q.branding.logoLum = null; q.branding.logoOpaque = false; }
+  }
   return { quiz: q, images };
 }
 
@@ -552,6 +581,7 @@ function sanitizeSnapshot(snap) {
         const chosen = [...new Set((Array.isArray(a.ids) ? a.ids : []).map(String))].filter(x => valid.has(x));
         if (!chosen.length) continue;
         answers[qid] = { ids: chosen, elapsedMs: num(a.elapsedMs, q.timeLimit * 1000), correct: !!a.correct, points: Math.round(num(a.points, q.points)) };
+        if (a.changed === true) answers[qid].changed = true; // métrica de troca de seleção (H26)
       }
     }
     const lr = p.lastResult && typeof p.lastResult === 'object' ? p.lastResult : null;

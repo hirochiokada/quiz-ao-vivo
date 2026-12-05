@@ -126,6 +126,34 @@ test('lista de sessões traz sessionId e prazo no servidor; exportação pelo ca
   assert.match(csv.headers.get('content-disposition'), /attachment/);
 });
 
+test('H03: fonte servida pelo próprio servidor, font/woff2, cache longo; licença e contraste públicos', async () => {
+  const f = await fetch(`${base}/fonts/atkinson-next-var.woff2`);
+  assert.strictEqual(f.status, 200);
+  assert.strictEqual(f.headers.get('content-type'), 'font/woff2');
+  const maxAge = Number((/max-age=(\d+)/.exec(f.headers.get('cache-control')) || [])[1]);
+  assert.ok(maxAge >= 30 * 24 * 3600, `Cache-Control: ${f.headers.get('cache-control')}`);
+  const buf = Buffer.from(await f.arrayBuffer());
+  assert.ok(buf.length <= 100 * 1000);
+  assert.strictEqual(buf.toString('latin1', 0, 4), 'wOF2');
+  const lic = await fetch(`${base}/fonts/OFL.txt`);
+  assert.strictEqual(lic.status, 200);
+  assert.match(lic.headers.get('content-type'), /^text\/plain/);
+  const js = await fetch(`${base}/js/contrast.js`);
+  assert.strictEqual(js.status, 200);
+  assert.match(js.headers.get('content-type'), /javascript/);
+  // só os arquivos listados são públicos
+  assert.strictEqual((await fetch(`${base}/fonts/`)).status, 404);
+  assert.strictEqual((await fetch(`${base}/tools/woff2.js`)).status, 404);
+});
+
+test('H06: servidor recusa pergunta sem alternativa correta', async () => {
+  const t = await getToken('10.0.9.1');
+  const quiz = { title: 'Q', questions: [{ text: 'P', options: [{ text: 'A' }, { text: 'B' }] }] };
+  const r = await fetch(`${base}/api/sessions`, { method: 'POST', headers: { ...auth(t), 'content-type': 'application/json' }, body: JSON.stringify({ quiz }) });
+  assert.strictEqual(r.status, 400);
+  assert.deepStrictEqual((await r.json()).errors, ['Pergunta 1: marque a alternativa correta.']);
+});
+
 test('restauração exige login e valida a cópia', async () => {
   const t = await getToken('10.0.7.1');
   const post = (body, headers = {}) => fetch(`${base}/api/sessions/restore`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
@@ -133,4 +161,73 @@ test('restauração exige login e valida a cópia', async () => {
   const bad = await post({ snapshot: { v: 1, code: 'XX' } }, auth(t));
   assert.strictEqual(bad.status, 400);
   assert.ok((await bad.json()).error);
+});
+
+// ---------- marca do cliente (H15) e versão (H25)
+const { testLogo, dataUrl } = require('./tools/png');
+const brandQuiz = branding => ({ title: 'Marca', branding, questions: [{ text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] }] });
+const startSession = async (t, quiz) => (await fetch(`${base}/api/sessions`, { method: 'POST', headers: { ...auth(t), 'content-type': 'application/json' }, body: JSON.stringify({ quiz }) })).json();
+
+test('H15: branding chega ao /info, ao host:state e ao state; logo servido com o tipo preservado', async () => {
+  const { io: ioc } = require('socket.io-client');
+  const t = await getToken('10.0.10.1');
+  const logo = testLogo();
+  const { code } = await startSession(t, brandQuiz({ enabled: true, bg: '0B4FA8', logo: dataUrl(logo), logoPlate: 'auto', scope: 'all', logoLum: 0.9, logoOpaque: false, script: 'x' }));
+  const info = await (await fetch(`${base}/api/sessions/${code}/info`)).json();
+  assert.deepStrictEqual(Object.keys(info.branding).sort(), ['bg', 'enabled', 'logo', 'logoPlate', 'plate', 'scope']);
+  assert.strictEqual(info.branding.bg, '#0b4fa8');
+  assert.match(info.branding.logo, new RegExp(`^/img/${code}/[\\w-]+$`));
+  const img = await fetch(base + info.branding.logo);
+  assert.strictEqual(img.status, 200);
+  assert.strictEqual(img.headers.get('content-type'), 'image/png');
+  assert.strictEqual(img.headers.get('x-content-type-options'), 'nosniff');
+  assert.ok(Buffer.from(await img.arrayBuffer()).equals(logo));
+  const connect = () => new Promise(r => { const c = ioc(base, { transports: ['websocket'], forceNew: true }); c.on('connect', () => r(c)); });
+  const h = await connect(), p = await connect();
+  try {
+    const hostState = new Promise(r => h.once('host:state', r));
+    assert.deepStrictEqual(await new Promise(r => h.emit('host:watch', { code, token: t }, r)), { ok: true });
+    assert.deepStrictEqual((await hostState).quiz.branding, info.branding);
+    const st = new Promise(r => p.once('state', r));
+    assert.ok((await new Promise(r => p.emit('join', { code, name: 'Ana' }, r))).ok);
+    assert.deepStrictEqual((await st).quiz.branding, info.branding);
+  } finally { h.close(); p.close(); }
+});
+
+test('H15 (crit. 7): marca desligada não expõe o logo em /info nem em rota /img', async () => {
+  const t = await getToken('10.0.10.2');
+  const { code } = await startSession(t, brandQuiz({ enabled: false, bg: '#0b4fa8', logo: dataUrl(testLogo()) }));
+  const info = await (await fetch(`${base}/api/sessions/${code}/info`)).json();
+  assert.strictEqual(info.branding, null);
+  const list = await (await fetch(`${base}/api/sessions`, { headers: auth(t) })).json();
+  assert.ok(list.some(s => s.code === code));
+  // quiz antigo, sem o campo: sessão abre normalmente, com a aparência padrão
+  const old = await startSession(t, { title: 'Antigo', questions: [{ text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] }] });
+  assert.strictEqual((await (await fetch(`${base}/api/sessions/${old.code}/info`)).json()).branding, null);
+});
+
+test('H15: logo inválido (SVG) é descartado sem recusar a sessão (PD-12)', async () => {
+  const t = await getToken('10.0.10.3');
+  const svg = 'data:image/svg+xml;base64,' + Buffer.from('<svg/>').toString('base64');
+  const r = await startSession(t, brandQuiz({ enabled: true, bg: '#ffe680', logo: svg }));
+  assert.ok(r.code);
+  const info = await (await fetch(`${base}/api/sessions/${r.code}/info`)).json();
+  assert.deepStrictEqual(info.branding, { enabled: true, bg: '#ffe680', logo: null, logoPlate: 'auto', scope: 'all', plate: false });
+});
+
+test('H25: versão pública vem do package.json e não aparece escrita à mão no cliente', async () => {
+  const pkg = require('./package.json');
+  assert.strictEqual(pkg.version, '3.0.0');
+  const r = await fetch(`${base}/api/version`);
+  assert.strictEqual(r.status, 200);
+  assert.deepStrictEqual(await r.json(), { version: pkg.version });
+  const fs = require('fs');
+  for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js']) {
+    assert.ok(!fs.readFileSync(require('path').join(__dirname, f), 'utf8').includes(pkg.version), `${f} não pode ter a versão escrita à mão`);
+  }
+  // só o /admin busca a versão; telão, celular e prévia não
+  for (const f of ['host.html', 'host.js', 'play.html', 'play-ui.js', 'preview.html']) {
+    assert.ok(!fs.readFileSync(require('path').join(__dirname, f), 'utf8').includes('/api/version'), f);
+  }
+  assert.match(fs.readFileSync(require('path').join(__dirname, 'admin.html'), 'utf8'), /fetch\('\/api\/version'\)/);
 });

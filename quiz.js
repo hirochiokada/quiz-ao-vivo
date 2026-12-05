@@ -1,6 +1,7 @@
 'use strict';
 // Normalização e validação dos quizzes vindos do editor.
 const { nanoid } = require('nanoid');
+const { normalize: normalizeBranding } = require('./branding');
 
 const RANKING_MODES = ['during', 'end', 'never'];
 const RANKING_SIZES = [3, 5, 10, 20, 0]; // 0 = todos
@@ -38,6 +39,8 @@ function normalizeQuiz(input, existing) {
       shuffleQuestions: !!s.shuffleQuestions,
       shuffleOptions: !!s.shuffleOptions,
     },
+    // marca do cliente (UX-26): lista fechada em branding.js; quizzes antigos sem o campo ficam com a marca desligada
+    branding: normalizeBranding(input.branding),
     questions: (Array.isArray(input.questions) ? input.questions : []).slice(0, 200).map(q => ({
       id: typeof q.id === 'string' && q.id ? q.id.slice(0, 20) : nanoid(8),
       text: str(q.text, 500),

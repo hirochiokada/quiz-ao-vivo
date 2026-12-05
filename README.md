@@ -54,11 +54,12 @@ docker run -d -p 3000:3000 -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://... quiz-
 
 ## Como usar
 
-1. **/admin**: crie o quiz (ou carregue o quiz de exemplo) (título, descrição, capa, mensagens de abertura e encerramento, perguntas com 2 a 6 alternativas, tempo de 5 a 120 s, pontuação, imagens). Para reordenar as perguntas, arraste pelo ⠿. O editor salva sozinho.
+1. **/admin**: crie o quiz (ou carregue o quiz de exemplo) (título, descrição, capa, mensagens de abertura e encerramento, perguntas com 2 a 6 alternativas, tempo de 5 a 120 s, pontuação, imagens). Para reordenar as perguntas, arraste pelo ⠿. O editor salva sozinho. Perguntas novas vêm **sem alternativa correta marcada**: o editor mostra a pendência até você marcar.
 2. **Pré-visualizar**: simula o celular do participante, passo a passo.
 3. **Iniciar**: abre a tela do apresentador com QR Code, código da sala e nomes de quem entrou. Ponha em tela cheia (F) no projetor.
-4. Os participantes escaneiam o QR Code, digitam o nome e esperam. Também podem acessar `/join` e digitar o código.
-5. Para conduzir o quiz, use os botões da barra inferior ou os atalhos: **Espaço/→** avança, **P** pausa ou retoma, **H** oculta os controles. Pelo painel 👥 você remove participantes. Também dá para bloquear novas entradas.
+4. Os participantes escaneiam o QR Code, digitam o nome e esperam. Também podem acessar `/join` e digitar o código (o telão mostra "ABC 123"; o espaço é aceito). Com as entradas liberadas, o telão mostra sempre a faixa "Entre em …/join · código", usando o endereço de `PUBLIC_URL`.
+5. Para conduzir o quiz, use os botões da barra inferior ou os atalhos: **Espaço/→/PageDown/Enter** avançam (funciona com passador de slides; toques repetidos em menos de 0,8 s avançam uma etapa só), **P** pausa ou retoma, **H** oculta os controles. Durante a pergunta, o teclado não encerra a pergunta. O botão **Mostrar gabarito (aparece no telão)** desliga sozinho a cada nova pergunta. Pelo painel 👥 você remove participantes. Também dá para bloquear novas entradas.
+**Fonte:** Atkinson Hyperlegible Next (SIL OFL 1.1, licença em `fonts/OFL.txt`), servida pelo próprio servidor em `/fonts/`, sem CDN. O arquivo `fonts/atkinson-next-var.woff2` foi gerado do TTF variável oficial (repositório google/fonts) com `node tools/woff2.js <entrada.ttf> fonts/atkinson-next-var.woff2`. Se trocar a fonte, troque também o nome do arquivo (o cache é de 1 ano).
 6. No final, exporte para **Excel** ou **CSV**. O resultado também fica salvo no navegador, em /admin › Resultados. Ele é salvo quando o telão vê a sessão encerrada (também ao abrir ou recarregar o telão depois do fim) e, com o /admin aberto, automaticamente para sessões iniciadas neste navegador. Em /admin › Sessões ao vivo, sessões encerradas mostram "salvo / não salvo", com **Salvar resultado**, **Excel** e **CSV**. Se faltar espaço no navegador, nenhum resultado antigo é apagado sem você confirmar.
 
 ## Segurança
@@ -79,11 +80,16 @@ docker run -d -p 3000:3000 -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://... quiz-
 
 Pontuação por tempo · mostrar a resposta correta · mostrar a pontuação individual no celular · classificação (durante, só no final ou nunca) · tamanho do ranking (Top 3/5/10/20/todos) · embaralhar perguntas · embaralhar alternativas.
 
+**Aparência (marca do cliente, 3.0.0):** cartão "Aparência" no editor. Uma cor de fundo (#RGB ou #RRGGBB, com ou sem "#") e um logo opcional (PNG/WebP/JPG, reduzido no navegador para 512 px mantendo a transparência, até 150 KB; SVG não é aceito). O texto do palco fica branco ou preto automaticamente, o de maior contraste (sempre ≥ 4,5:1). A marca aparece na sala de espera, na entrada pelo celular e no encerramento (pódio final); com "Usar também durante as perguntas e a classificação", aparece também nessas telas. Alternativas, verde/vermelho de acerto/erro, pódio, QR (preto sobre caixa branca), painel e editor não mudam. A marca é salva no quiz, vai junto no backup e na duplicação; quizzes antigos abrem com a marca desligada.
+
+O número da versão vem só do `package.json` e aparece no rodapé do /admin e no log de inicialização.
+
 ## Testes
 
 ```bash
-npm test                                        # pontuação, validação, CSV, configuração, limite de login, rotas, snapshot
-npm run loadtest -- http://localhost:3000 250 "sua-senha"   # 250 participantes simulados (sem senha padrão)
+npm test                                        # pontuação, validação, CSV, configuração, limite de login, rotas, snapshot, tokens/contraste/fonte
+npm run loadtest -- http://localhost:3000 250 "sua-senha"   # 250 participantes simulados, quiz com marca e logo de ~80 KB (sem senha padrão)
+npm run loadtest -- http://localhost:3000 250 "sua-senha" --sem-marca   # o mesmo, sem marca
 ```
 
 O teste de carga pelo navegador (`/teste-carga`) exige `ENABLE_LOAD_TEST=true` e login de administrador.
@@ -103,6 +109,6 @@ Se o participante recarregar a página ou perder o sinal, ele volta automaticame
 Limitações:
 - A restauração depende da **aba do telão aberta** (ou de reabri-la depois, no **mesmo navegador**). Se ela estiver fechada, abra /admin: a sessão aparece como "Interrompida" com o botão **Abrir telão para restaurar**. Em outro computador não há cópia.
 - A cópia pode estar até ~1 s atrás (até ~5 s durante uma pergunta). Respostas dadas nesse intervalo se perdem e o participante pode responder de novo.
-- As imagens não vão na cópia: são recuperadas do quiz salvo no navegador. Se o quiz foi excluído ou a imagem trocada, a sessão volta sem aquela imagem.
+- As imagens (e o logo da marca) não vão na cópia: são recuperadas do quiz salvo no navegador. Se o quiz foi excluído ou a imagem trocada, a sessão volta sem aquela imagem (a cor e as opções da marca voltam).
 - Se o navegador estiver sem espaço, a cópia não é gravada e o telão avisa.
 - Sessões com mais de 24 h não são restauradas.

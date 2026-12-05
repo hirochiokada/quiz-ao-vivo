@@ -5,11 +5,16 @@
 //   npm run loadtest -- [url] [participantes] [senhaAdmin]
 //   npm run loadtest -- http://localhost:3000 250 "sua-senha-de-12+"
 // Sem a senha no 3º argumento, usa a variável ADMIN_PASSWORD. Não há senha padrão.
+// Por padrão o quiz usa a marca do cliente ligada, com logo PNG transparente de ~80 KB (critério 23 da 3.0.0):
+// cada participante busca /info e o logo antes de entrar, como o celular de verdade. "--sem-marca" desliga.
 const { io } = require('socket.io-client');
+const { noisyLogo, dataUrl } = require('./tools/png');
 
-const BASE = process.argv[2] || 'http://localhost:3000';
-const N = Number(process.argv[3] || 250);
-const PASS = process.argv[4] || process.env.ADMIN_PASSWORD;
+const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
+const WITH_BRAND = !process.argv.includes('--sem-marca');
+const BASE = args[0] || 'http://localhost:3000';
+const N = Number(args[1] || 250);
+const PASS = args[2] || process.env.ADMIN_PASSWORD;
 if (!PASS) {
   console.error('Informe a senha do administrador: npm run loadtest -- <url> <participantes> <senha>  (ou defina ADMIN_PASSWORD).');
   process.exit(1);
@@ -31,13 +36,17 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   const quiz = {
       title: `Teste de carga ${N}`,
       settings: { speedScoring: true, rankingMode: 'during', rankingSize: 10 },
+      branding: WITH_BRAND ? { enabled: true, bg: '#0b4fa8', logo: dataUrl(noisyLogo(76)), logoPlate: 'auto', scope: 'all', logoLum: 0.5, logoOpaque: false } : undefined,
       questions: Array.from({ length: QUESTIONS }, (_, i) => ({
         text: `Pergunta ${i + 1}`, timeLimit: 8, points: 1000, multiple: i === 2,
         options: [{ text: 'A', correct: true }, { text: 'B', correct: i === 2 }, { text: 'C' }, { text: 'D' }],
       })),
   };
   const { code } = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ quiz }) }, token);
-  console.log(`Sessão ${code} criada. Conectando ${N} participantes…`);
+  console.log(`Sessão ${code} criada${WITH_BRAND ? ' com a marca do cliente ligada' : ' sem marca'}. Conectando ${N} participantes…`);
+  const info0 = await api(`/api/sessions/${code}/info`);
+  if (WITH_BRAND && !(info0.branding && info0.branding.logo)) throw new Error('a sessão deveria ter a marca com logo: ' + JSON.stringify(info0.branding));
+  let logoBytes = 0;
 
   const host = io(BASE, { transports: ['websocket'] });
   let hostState = null;
@@ -51,6 +60,15 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   const t0 = Date.now();
   await Promise.all(Array.from({ length: N }, async (_, i) => {
     await sleep(Math.random() * 3000); // chegadas espalhadas em 3 s
+    const pname = `Pessoa ${String(i + 1).padStart(3, '0')}`;
+    try { // como o celular: /info (tela de nome com a marca) e o logo
+      const info = await api(`/api/sessions/${code}/info`);
+      if (info.branding && info.branding.logo) {
+        const r = await fetch(BASE + info.branding.logo);
+        if (!r.ok) throw new Error('logo ' + r.status);
+        logoBytes = (await r.arrayBuffer()).byteLength;
+      } else if (WITH_BRAND) throw new Error('sem marca no /info');
+    } catch (e) { errors.push(`${pname} info/logo: ${e.message}`); }
     const c = io(BASE, { transports: ['websocket'], forceNew: true });
     const name = `Pessoa ${String(i + 1).padStart(3, '0')}`;
     c.state = null; c.name = name; c.correct = 0;
@@ -83,6 +101,7 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   await sleep(500);
   console.log(`Entradas: ${clients.length} em ${Date.now() - t0} ms | latência join p50=${pct(joinLat, .5)} p95=${pct(joinLat, .95)} máx=${Math.max(...joinLat)} ms`);
   console.log(`Telão vê: ${hostState.connected} conectados / ${hostState.total} inscritos`);
+  if (WITH_BRAND) console.log(`Marca: estado do telão com branding ${JSON.stringify({ ...hostState.quiz.branding, logo: hostState.quiz.branding && hostState.quiz.branding.logo ? '(url)' : null })}; logo baixado por participante: ${(logoBytes / 1024).toFixed(1)} KB`);
 
   const waitFor = async (pred, ms = 15000) => {
     const t = Date.now();

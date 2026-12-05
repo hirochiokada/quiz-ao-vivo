@@ -27,6 +27,7 @@ if (configErrors.length) {
 }
 
 const PORT = Number(process.env.PORT || 3000);
+const APP_VERSION = require('./package.json').version; // única fonte do número da versão
 const ADMIN_PASSWORD = config.adminPassword;
 const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
 
@@ -114,6 +115,8 @@ app.post('/api/login', smallJson, (req, res) => {
   res.json({ token: t });
 });
 app.get('/api/me', requireAdmin, (req, res) => res.json({ ok: true }));
+// público: só o número da versão (package.json é a única fonte), para o rodapé do /admin e a tela de login
+app.get('/api/version', (req, res) => res.set('Cache-Control', 'no-cache').json({ version: APP_VERSION }));
 // "Sair" invalida o token também no servidor
 app.post('/api/logout', requireAdmin, (req, res) => {
   adminTokens.delete(req.adminToken);
@@ -183,7 +186,7 @@ const joinUrl = (req, code) => `${PUBLIC_URL || `${req.protocol}://${req.get('ho
 app.get('/api/sessions/:code/info', (req, res) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sala não encontrada. Confira o código.' });
-  res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code) });
+  res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: s.brand });
 });
 app.get('/api/sessions/:code/qr.svg', async (req, res) => {
   const s = sessions.get(req.params.code);
@@ -195,7 +198,7 @@ app.get('/img/:code/:id', (req, res) => {
   const s = sessions.get(req.params.code);
   const img = s && s.images.get(req.params.id);
   if (!img) return res.status(404).end();
-  res.set('Content-Type', img.type).set('Cache-Control', 'public, max-age=86400, immutable').send(img.buf);
+  res.set('Content-Type', img.type).set('X-Content-Type-Options', 'nosniff').set('Cache-Control', 'public, max-age=86400, immutable').send(img.buf);
 });
 
 // ---------------- páginas e arquivos estáticos
@@ -205,10 +208,18 @@ const page = f => (req, res) => res.sendFile(path.join(pub, f));
 const STATIC = {
   '/css/app.css': 'app.css', '/css/play.css': 'play.css',
   '/js/common.js': 'common.js', '/js/play-ui.js': 'play-ui.js', '/js/editor.js': 'editor.js', '/js/host.js': 'host.js',
+  '/js/contrast.js': 'contrast.js', '/js/branding.js': 'branding.js',
   '/exemplo.json': 'exemplo.json',
+  '/fonts/OFL.txt': 'fonts/OFL.txt', // licença da fonte (SIL OFL 1.1), distribuída junto
 };
 for (const [url, file] of Object.entries(STATIC)) {
   app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=600').sendFile(path.join(pub, file)));
+}
+// Fonte da identidade 3.0 (Atkinson Hyperlegible Next, auto-hospedada: nenhuma requisição a domínio externo).
+// Cache longo: se o arquivo da fonte mudar, troque também o nome (e a URL em app.css).
+const FONTS = { '/fonts/atkinson-next-var.woff2': 'fonts/atkinson-next-var.woff2' };
+for (const [url, file] of Object.entries(FONTS)) {
+  app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=31536000, immutable').type('font/woff2').sendFile(path.join(pub, file)));
 }
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', page('admin.html'));
@@ -275,11 +286,11 @@ io.on('connection', socket => {
     ack(s.join(socket, { name, token }));
   });
 
-  socket.on('answer', ({ optionIds } = {}, ack) => {
+  socket.on('answer', ({ optionIds, trocas } = {}, ack) => {
     if (typeof ack !== 'function') return;
     const s = socket.data.code && sessions.get(socket.data.code);
     if (!s || !socket.data.pid) return ack({ error: 'Você não está em uma sala.' });
-    ack(s.answer(socket, optionIds));
+    ack(s.answer(socket, optionIds, trocas));
   });
 
   socket.on('disconnect', () => {
@@ -290,7 +301,7 @@ io.on('connection', socket => {
 
 // os testes importam o módulo e sobem o servidor numa porta livre
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`Quiz ao Vivo rodando em http://localhost:${PORT}  (apresentador: /admin)` +
+  server.listen(PORT, () => console.log(`Quiz ao Vivo ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
     (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
 }
 module.exports = { app, server, io };

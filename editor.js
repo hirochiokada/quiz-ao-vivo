@@ -40,7 +40,9 @@ function imageField(url, onChange, label = 'Adicionar imagem') {
   const draw = () => {
     wrap.innerHTML = url
       ? `<img src="${esc(url)}" alt=""><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/*" hidden></label><button type="button" class="small ghost danger" data-rm>Remover</button></div>`
-      : `<label class="btn small" style="margin:0">🖼 ${label}<input type="file" accept="image/*" hidden></label><div class="small" style="margin-top:.3rem">JPG, PNG, GIF ou WebP (reduzida automaticamente) — ou arraste aqui</div>`;
+      : `<label class="btn small" style="margin:0">🖼 ${label}<input type="file" accept="image/*" hidden></label>
+         <div class="small" style="margin-top:.3rem">JPG, PNG, WebP ou GIF. Imagens grandes são reduzidas automaticamente. Você também pode arrastar o arquivo até aqui.</div>
+         <p class="small muted help-2">GIFs animados ficam sem animação e fundos transparentes ficam brancos.</p>`;
   };
   const set = async file => {
     wrap.style.opacity = .5;
@@ -63,7 +65,8 @@ function newQuestion() {
   return {
     id: uid(), text: '', image: null, multiple: false,
     timeLimit: prev ? prev.timeLimit : 20, points: prev ? prev.points : 1000,
-    options: [{ id: uid(), text: '', correct: true }, { id: uid(), text: '', correct: false }, { id: uid(), text: '', correct: false }, { id: uid(), text: '', correct: false }],
+    // nenhuma correta pré-marcada: a pendência "marque a alternativa correta" aparece até o apresentador escolher
+    options: [{ id: uid(), text: '', correct: false }, { id: uid(), text: '', correct: false }, { id: uid(), text: '', correct: false }, { id: uid(), text: '', correct: false }],
   };
 }
 
@@ -233,6 +236,124 @@ function enableDrag(card, handle) {
   });
 }
 
+// ---------- cartão "Aparência": marca do cliente (H20, H21, H22)
+const HEX_ERROR = 'Use o formato #RRGGBB, por exemplo #0B4FA8.';
+const fmtRatio = r => (Math.floor(r * 10) / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+function brandingCard() {
+  const b = quiz.branding = Branding.normalize(quiz.branding);
+  const hex = $('#bHex'), color = $('#bColor'), hexErr = $('#bHexErr'), logoErr = $('#bLogoErr');
+  $('#bSwatches').innerHTML = Branding.SUGGESTIONS.map(s =>
+    `<button type="button" class="swatch" data-bg="${s.bg}" title="${esc(s.name)}" aria-label="${esc(s.name)} (${s.bg.toUpperCase()})"></button>`).join('');
+  $$('#bSwatches .swatch').forEach(el => { el.style.background = el.dataset.bg; }); // cor da sugestão (dado, não tema)
+
+  const showHexError = on => {
+    hexErr.textContent = on ? HEX_ERROR : '';
+    hex.setAttribute('aria-invalid', on ? 'true' : 'false');
+  };
+  const setColor = (c, { rewrite = true } = {}) => {
+    b.bg = c;
+    color.value = c;
+    if (rewrite) hex.value = c.toUpperCase();
+    showHexError(false);
+    refresh(); markDirty();
+  };
+
+  function contrastNote() {
+    const t = Branding.theme(b.bg);
+    const ink = t.tone === 'light' ? 'branco' : 'preto';
+    let html = t.contrast >= 7
+      ? `<span class="badge ok brand-note">Texto em ${ink} · contraste ${fmtRatio(t.contrast)}:1. Ótimo para projetor.</span>`
+      : `<span class="badge warn brand-note">Texto em ${ink} · contraste ${fmtRatio(t.contrast)}:1. Legível, mas em sala muito clara o projetor pode apagar a tela. Cores mais escuras ou mais claras funcionam melhor.</span>`;
+    if (t.luminance > 0.7) html += '<p class="small muted" style="margin:.4rem 0 0">ℹ Fundos muito claros perdem força no projetor. Se puder, teste na sala antes do evento.</p>';
+    return html;
+  }
+
+  function drawLogo() {
+    const box = $('#bLogo');
+    box.innerHTML = b.logo
+      ? `<div class="brand-logo-box stage">${Branding.logoHtml(b)}</div>
+         <div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/*" hidden></label><button type="button" class="small ghost danger" data-rmlogo>Remover</button></div>`
+      : `<label class="btn small" style="margin:0">🖼 Adicionar logo<input type="file" accept="image/*" hidden></label>
+         <div class="small" style="margin-top:.3rem">PNG com fundo transparente, na horizontal, com pelo menos 400 px de largura. Também aceita WebP e JPG. O logo é reduzido automaticamente.</div>`;
+    const lb = $('.brand-logo-box', box);
+    if (lb) Branding.apply(lb, b); // o logo aparece sobre a cor escolhida, com a placa quando ela se aplica
+    // H21: avisos do logo (recalculados a cada troca de cor, de logo ou de fundo do logo)
+    let msg = '';
+    if (b.logo && b.logoOpaque) msg = 'Este logo tem fundo próprio. Para ficar integrado à cor escolhida, use um PNG com fundo transparente.';
+    else if (b.logo && b.logoPlate === 'auto' && Branding.needsPlate(b)) msg = 'Seu logo ficaria pouco visível sobre esta cor, então ele aparece sobre uma placa branca. Para mudar, escolha Sem fundo.';
+    else if (b.logo && b.logoPlate === 'auto' && Branding.lightLogoLowVisibility(b)) msg = 'Seu logo é claro e ficaria pouco visível sobre esta cor. Escolha uma cor de fundo mais escura ou envie a versão colorida do logo.';
+    $('#bLogoMsg').textContent = msg;
+  }
+
+  function drawPreviews() {
+    const on = b.enabled ? b : null; // marca desligada: miniaturas no tema padrão 3.0
+    const title = esc(quiz.title || 'Seu quiz');
+    const tv = $('#miniTv'), ph = $('#miniPhone');
+    tv.innerHTML = `<div class="mini-join">Entre em ${esc(location.host)}/join · código ABC 123</div>
+      <div class="mini-body"><div class="mini-qr"></div><div class="mini-info">${on ? Branding.logoHtml(b) : ''}<div class="mini-title">${title}</div>
+      <div class="mini-chips"><span>Ana</span><span>Bruno</span><span>Carla</span><span>Davi</span></div></div></div>`;
+    ph.innerHTML = `${on ? Branding.logoHtml(b) : ''}<div class="mini-card"><div>Sala ABC123</div><div class="mini-ptitle">${title}</div><div class="mini-input">Seu nome</div><div class="mini-btn">Entrar</div></div>`;
+    Branding.apply(tv, on); Branding.apply(ph, on);
+  }
+
+  function refresh() {
+    $('#bEnabled').checked = b.enabled;
+    $('#bFields').disabled = !b.enabled; // desligado: controles visíveis, porém desabilitados (PD-26)
+    $$('input[name="bPlate"]').forEach(r => { r.checked = r.value === b.logoPlate; });
+    $('#bScope').checked = b.scope === 'all';
+    $('#bScopeHint').classList.toggle('hidden', b.scope === 'all');
+    $$('#bSwatches .swatch').forEach(s => s.setAttribute('aria-pressed', String(s.dataset.bg === b.bg)));
+    $('#bContrast').innerHTML = contrastNote();
+    drawLogo();
+    drawPreviews();
+  }
+  brandingCard.refresh = refresh;
+
+  async function setLogo(file) {
+    logoErr.textContent = '';
+    const r = await uploadLogo(file);
+    if (r.error) { logoErr.textContent = r.error; return; } // o logo anterior continua
+    Object.assign(b, { logo: r.logo, logoLum: r.logoLum, logoOpaque: r.logoOpaque });
+    refresh(); markDirty();
+  }
+
+  $('#bEnabled').addEventListener('change', e => { b.enabled = e.target.checked; refresh(); markDirty(); });
+  $$('input[name="bPlate"]').forEach(r => r.addEventListener('change', () => { if (r.checked) { b.logoPlate = r.value; refresh(); markDirty(); } }));
+  $('#bScope').addEventListener('change', e => { b.scope = e.target.checked ? 'all' : 'entry'; refresh(); markDirty(); });
+  color.addEventListener('input', () => setColor(Branding.normalizeColor(color.value) || b.bg));
+  // código digitado: aplica na hora quando já tem 6 dígitos; no fim (Enter/sair do campo) aceita #RGB, #RRGGBB, com ou sem "#"
+  hex.addEventListener('input', () => {
+    const v = hex.value.trim();
+    if (/^#?[0-9a-f]{6}$/i.test(v)) setColor(Branding.normalizeColor(v), { rewrite: false });
+  });
+  hex.addEventListener('change', () => {
+    const c = Branding.normalizeColor(hex.value.trim());
+    if (c) setColor(c); else showHexError(true); // a última cor válida é mantida
+  });
+  $('#bSwatches').addEventListener('click', e => { const s = e.target.closest('[data-bg]'); if (s) setColor(s.dataset.bg); });
+  const drop = $('#bLogo');
+  drop.addEventListener('change', e => { if (e.target.files && e.target.files[0]) setLogo(e.target.files[0]); e.target.value = ''; });
+  drop.addEventListener('click', e => {
+    if (!e.target.closest('[data-rmlogo]')) return;
+    Object.assign(b, { logo: null, logoLum: null, logoOpaque: false }); // só o logo sai
+    logoErr.textContent = '';
+    refresh(); markDirty();
+  });
+  drop.addEventListener('dragover', e => { if (!$('#bFields').disabled && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+  drop.addEventListener('drop', e => { e.preventDefault(); if (!$('#bFields').disabled && e.dataTransfer.files[0]) setLogo(e.dataTransfer.files[0]); });
+  $('#bReset').addEventListener('click', async () => {
+    if (!await confirmDialog('Remover o logo e a cor deste quiz e voltar à aparência padrão?', 'Voltar ao padrão')) return;
+    Object.assign(b, Branding.DEFAULTS); // PD-24: também desliga o interruptor
+    hex.value = b.bg.toUpperCase(); color.value = b.bg; showHexError(false); logoErr.textContent = '';
+    refresh(); markDirty();
+  });
+
+  hex.value = b.bg.toUpperCase();
+  color.value = b.bg;
+  refresh();
+}
+
 // ---------- início
 async function init() {
   if (!Auth.token) { location.href = '/admin?next=' + encodeURIComponent(location.pathname); return; }
@@ -242,8 +363,12 @@ async function init() {
   document.title = (quiz.title || 'Quiz') + ' · Editar';
   $$('[data-k]').forEach(inp => {
     inp.value = quiz[inp.dataset.k] || '';
-    inp.addEventListener('input', () => { quiz[inp.dataset.k] = inp.value; markDirty(); });
+    inp.addEventListener('input', () => {
+      quiz[inp.dataset.k] = inp.value; markDirty();
+      if (inp.dataset.k === 'title' && brandingCard.refresh) brandingCard.refresh(); // título nas miniaturas
+    });
   });
+  brandingCard();
   $$('[data-s]').forEach(inp => {
     const k = inp.dataset.s;
     if (inp.type === 'checkbox') inp.checked = !!quiz.settings[k]; else inp.value = String(quiz.settings[k]);

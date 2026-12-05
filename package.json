@@ -1,11 +1,11 @@
 {
   "name": "quiz-ao-vivo",
-  "version": "1.0.0",
+  "version": "3.0.0",
   "description": "Quiz interativo em tempo real para até 250 participantes",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test scoring.test.js config.test.js loginlimit.test.js session.test.js server.test.js server-flags.test.js",
+    "test": "node --test scoring.test.js config.test.js loginlimit.test.js quiz.test.js branding.test.js session.test.js design.test.js server.test.js server-flags.test.js",
     "loadtest": "node loadtest.js"
   },
   "license": "UNLICENSED",

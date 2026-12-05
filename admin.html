@@ -19,7 +19,7 @@
     <form class="card stack" id="loginForm">
       <h2>Área do apresentador</h2>
       <div><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required></div>
-      <p id="loginErr" class="small" role="alert" style="color:var(--bad);margin:0"></p>
+      <p id="loginErr" class="small" role="alert" style="color:var(--danger-ink);margin:0"></p>
       <button class="primary big" style="width:100%;justify-content:center">Entrar</button>
       <p class="muted small" style="margin:0">É a senha que você definiu na hospedagem (variável <code>ADMIN_PASSWORD</code>).</p>
     </form>
@@ -44,7 +44,11 @@
     <div class="card"><table class="list"><thead><tr><th>Data</th><th>Quiz</th><th>Sala</th><th>Participantes</th><th>1º lugar</th><th>Exportar</th></tr></thead><tbody id="resultList"></tbody></table></div>
   </section>
 </main>
+<!-- número da versão: vem do package.json pelo servidor (/api/version), nunca escrito à mão aqui -->
+<footer class="app-footer" id="appVersion"></footer>
 
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
 <script src="/js/common.js"></script>
 <script>
 const PHASES = { lobby: 'Sala de espera', question: 'Pergunta', reveal: 'Resposta', leaderboard: 'Classificação', ended: 'Encerrado' };
@@ -187,7 +191,7 @@ $('#importFile').onchange = async e => {
     for (const q of list) {
       if (!q || !Array.isArray(q.questions)) continue;
       if (QuizStore.get(q.id)) q.id = uid(); // não sobrescreve um quiz existente
-      if (QuizStore.save(q)) n++;
+      if (QuizStore.save(withBranding(q))) n++; // backup antigo (sem marca) entra com a marca desligada
     }
     toast(`${n} quiz${n === 1 ? '' : 'zes'} importado${n === 1 ? '' : 's'}.`);
     load();
@@ -236,6 +240,7 @@ document.addEventListener('click', async e => {
 setInterval(() => { if (!$('#dash').classList.contains('hidden') && !document.hidden) load().catch(() => {}); }, 10000);
 LiveStore.prune();
 boot();
+fetch('/api/version').then(r => r.json()).then(v => { if (v && v.version) $('#appVersion').textContent = `Quiz ao Vivo ${v.version}`; }).catch(() => {});
 </script>
 </body>
 </html>

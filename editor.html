@@ -46,6 +46,39 @@
       <div class="field"><label class="check"><input type="checkbox" data-s="shuffleQuestions"><span>Embaralhar a ordem das perguntas</span></label></div>
       <div class="field"><label class="check"><input type="checkbox" data-s="shuffleOptions"><span>Embaralhar a ordem das alternativas</span></label></div>
     </section>
+
+    <section class="card" aria-labelledby="brandTitle">
+      <h2 id="brandTitle" style="margin-bottom:.2rem">Aparência</h2>
+      <p class="muted small" style="margin-top:0">Mostre a marca do cliente no telão e no celular dos participantes.</p>
+      <div class="field"><label class="check"><input type="checkbox" role="switch" id="bEnabled"><span><b>Usar a marca do cliente neste quiz</b></span></label></div>
+      <fieldset id="bFields" class="brand-fields">
+        <legend class="sr-only">Opções da marca do cliente</legend>
+        <div class="field"><span class="label-like" id="bLogoLabel">Logo</span><div id="bLogo" class="img-drop" role="group" aria-labelledby="bLogoLabel"></div>
+          <p id="bLogoErr" class="small brand-err" role="alert"></p>
+          <p id="bLogoMsg" class="small muted" aria-live="polite"></p></div>
+        <fieldset class="field brand-plate"><legend class="label-like">Fundo do logo</legend>
+          <label class="check"><input type="radio" name="bPlate" value="auto"><span>Automático<br><span class="muted small">Usamos uma placa branca se o logo ficar pouco visível</span></span></label>
+          <label class="check"><input type="radio" name="bPlate" value="none"><span>Sem fundo</span></label>
+          <label class="check"><input type="radio" name="bPlate" value="white"><span>Placa branca</span></label>
+        </fieldset>
+        <div class="field">
+          <div class="row" style="align-items:flex-end">
+            <div><label for="bColor">Cor de fundo</label><input type="color" id="bColor" class="brand-color"></div>
+            <div class="grow"><label for="bHex">Código da cor</label><input type="text" id="bHex" maxlength="7" placeholder="#1D2A6B" autocomplete="off" spellcheck="false" aria-describedby="bHexErr bContrast"></div>
+          </div>
+          <p id="bHexErr" class="small brand-err"></p>
+          <div id="bSwatches" class="swatches" role="group" aria-label="Sugestões de cor"></div>
+          <div id="bContrast" aria-live="polite"></div>
+        </div>
+        <div class="field"><label class="check"><input type="checkbox" id="bScope" aria-describedby="bScopeHint"><span>Usar também durante as perguntas e a classificação</span></label>
+          <p id="bScopeHint" class="muted small" style="margin:.2rem 0 0 1.6rem">Desmarcado, a marca aparece só na entrada e no encerramento (pódio final).</p></div>
+        <div class="field brand-previews">
+          <figure><figcaption class="small">Prévia: telão</figcaption><div id="miniTv" class="mini-tv stage" aria-hidden="true"></div></figure>
+          <figure><figcaption class="small">Prévia: celular</figcaption><div id="miniPhone" class="mini-phone stage" aria-hidden="true"></div></figure>
+        </div>
+        <div class="field"><button type="button" id="bReset" class="small">Voltar ao padrão</button></div>
+      </fieldset>
+    </section>
   </div>
 
   <div class="section-title"><h2>Perguntas <span id="qCount" class="muted" style="font-weight:500"></span></h2>
@@ -61,6 +94,8 @@
   <button id="startBtn" class="primary">▶ Iniciar sessão</button>
 </div></div>
 
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/editor.js"></script>
 </body>

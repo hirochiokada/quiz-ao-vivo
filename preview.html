@@ -7,16 +7,19 @@
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/play.css">
 <style>
-  body { background: #eceaf6; }
+  body { background: var(--surface-2); }
   .wrap { display: flex; gap: 2rem; justify-content: center; align-items: flex-start; padding: 1.5rem; flex-wrap: wrap; }
-  .phone { width: 390px; height: 780px; max-width: 94vw; border-radius: 44px; border: 12px solid #17172b; overflow: hidden; position: relative; box-shadow: 0 30px 80px rgba(20, 10, 60, .3); background: linear-gradient(160deg, #2a1a8f 0%, #5b3df5 55%, #8e4ec6 100%); color: #fff; transform: translateZ(0); }
+  /* o celular simulado usa os mesmos tokens de palco de /j/:codigo */
+  .phone { width: 390px; height: 780px; max-width: 94vw; border-radius: 44px; border: 12px solid var(--ink); overflow: hidden; position: relative; box-shadow: var(--shadow-2); background: linear-gradient(160deg, var(--stage-bg) 0%, var(--stage-bg-2) 100%); color: var(--stage-ink); transform: translateZ(0); }
+  .phone :focus-visible { outline-color: var(--focus-ring-stage); }
+  .phone .pv-card :focus-visible { outline-color: var(--focus-ring); }
   .phone .pv { min-height: 100%; height: 100%; overflow-y: auto; }
   .phone .overlay { position: absolute; }
   .side { width: 360px; max-width: 94vw; }
   .steps { list-style: none; padding: 0; margin: .5rem 0 0; max-height: 360px; overflow: auto; }
-  .steps li { padding: .45rem .6rem; border-radius: 8px; font-size: .9rem; cursor: pointer; }
-  .steps li:hover { background: #f3f1fb; }
-  .steps li.cur { background: var(--brand-soft); color: var(--brand); font-weight: 700; }
+  .steps li { padding: .45rem .6rem; border-radius: var(--radius-sm); font-size: .9rem; cursor: pointer; }
+  .steps li:hover { background: var(--surface-2); }
+  .steps li.cur { background: var(--color-primary-soft); color: var(--color-primary); font-weight: var(--fw-bold); }
 </style>
 </head>
 <body>
@@ -41,6 +44,8 @@
   </div>
 </div>
 
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/play-ui.js"></script>
 <script>
@@ -81,7 +86,8 @@ function viewFor(step) {
   const mine = fake.find(r => r.name === 'Você (prévia)');
   const v = {
     code: 'PREVIA', phase: step.phase, paused: false,
-    quiz: { title: quiz.title, description: quiz.description, coverImage: quiz.coverImage, openingMessage: quiz.openingMessage, closingMessage: step.phase === 'ended' ? quiz.closingMessage : '', total: quiz.questions.length },
+    quiz: { title: quiz.title, description: quiz.description, coverImage: quiz.coverImage, openingMessage: quiz.openingMessage, closingMessage: step.phase === 'ended' ? quiz.closingMessage : '', total: quiz.questions.length,
+      branding: Branding.publicView(quiz.branding) }, // mesma regra do servidor: null com a marca desligada
     me: { name: 'Você (prévia)' },
   };
   if (st.showPersonalScore && step.phase !== 'lobby') v.me.score = total;
@@ -141,7 +147,7 @@ $('#steps').onclick = e => { const li = e.target.closest('[data-i]'); if (li) sh
   quiz.errors = validateQuiz(quiz);
   $('#qTitle').textContent = quiz.title || 'Sem título';
   if (quiz.errors && quiz.errors.length) $('#issues').innerHTML = `<div class="errors"><b>Pendências antes de iniciar:</b><ul>${quiz.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>`;
-  ui = createPlayUI($('#root'), { onAnswer });
+  ui = createPlayUI($('#root'), { onAnswer, brandTarget: $('.phone') }); // a marca vale só no celular simulado
   buildSteps();
   show(0);
 })().catch(e => toast(e.message, true));

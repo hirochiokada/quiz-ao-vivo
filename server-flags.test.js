@@ -30,6 +30,15 @@ test('servidor não sobe com TRUST_PROXY inválido', () => {
   assert.match(r.stderr, /TRUST_PROXY/);
 });
 
+test('H25: log de inicialização mostra "Quiz ao Vivo <versão do package.json>"', () => {
+  const r = spawnSync(process.execPath, ['server.js'], {
+    cwd: __dirname,
+    env: { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}), PORT: '0', ADMIN_PASSWORD: 'senha-de-teste-123' },
+    encoding: 'utf8', timeout: 4000, // o servidor fica no ar: é encerrado depois de subir
+  });
+  assert.ok(r.stdout.includes(`Quiz ao Vivo ${require('./package.json').version} rodando`), r.stdout + r.stderr);
+});
+
 // --- teste de carga ligado (no mesmo processo dos testes)
 const PASSWORD = 'senha-de-teste-123';
 process.env.ADMIN_PASSWORD = PASSWORD;

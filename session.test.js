@@ -63,6 +63,25 @@ test('restaura após a revelação mantendo código, participantes, pontuações
   assert.strictEqual(r.toResult().participants.find(p => p.name === 'Ana').score, 1000);
 });
 
+test('H05: dois pedidos de avanço para a mesma etapa avançam uma vez só', () => {
+  const s = new SessionManager(fakeIo()).create(makeQuiz());
+  s.join(fakeSocket(), { name: 'Ana' });
+  const at = () => ({ phase: s.phase, index: s.index });
+  let from = at(); // sala de espera
+  s.action('next', { from }); s.action('next', { from });
+  assert.deepStrictEqual(at(), { phase: 'question', index: 0 });
+  s.action('closeQuestion');
+  from = at(); // revelação da 1
+  s.action('next', { from }); s.action('next', { from }); s.action('next', { from });
+  assert.deepStrictEqual(at(), { phase: 'leaderboard', index: 0 }); // não pulou a classificação
+  s.action('next', { from: at() });
+  assert.deepStrictEqual(at(), { phase: 'question', index: 1 });
+  // sem "from" (ou com valor inválido) continua avançando como antes
+  s.action('next', null);
+  assert.strictEqual(s.phase, 'reveal');
+  s.action('end');
+});
+
 test('pergunta em andamento volta pausada, com tempo cheio e respostas já dadas', () => {
   const s = new SessionManager(fakeIo()).create(makeQuiz());
   const ana = fakeSocket(), bia = fakeSocket();
@@ -168,4 +187,131 @@ test('snapshot é enviado ao telão só quando há telão conectado', async () =
   assert.strictEqual(snaps[0].room, s.hostRoom);
   assert.strictEqual(snaps[0].data.participants.length, 2);
   assert.ok(snaps[0].data.participants.every(p => p.token)); // tokens necessários para a reconexão
+});
+
+// ---------- marca do cliente (H15) e métricas (H26)
+const { testLogo, dataUrl } = require('./tools/png');
+const logoBuf = testLogo();
+const LOGO = dataUrl(logoBuf);
+const BRAND = { enabled: true, bg: '#0B4FA8', logo: LOGO, logoPlate: 'auto', scope: 'all', logoLum: 0.8, logoOpaque: false }; // logo claro: sem placa sobre azul
+
+test('H15 (crit. 8): sessão guarda o branding, separa o logo em /img e o envia ao telão e aos celulares', () => {
+  const s = new SessionManager(fakeIo()).create(makeQuiz({ branding: BRAND }));
+  const b = s.quiz.branding;
+  assert.strictEqual(b.bg, '#0b4fa8');
+  assert.strictEqual(b.scope, 'all');
+  assert.strictEqual(b.logoPlate, 'auto');
+  const m = new RegExp(`^/img/${s.code}/([\\w-]+)$`).exec(b.logo);
+  assert.ok(m, `logo vira /img/<código>/<id>: ${b.logo}`);
+  const img = s.images.get(m[1]);
+  assert.strictEqual(img.type, 'image/png');
+  assert.ok(img.buf.equals(logoBuf), 'mesmo conteúdo enviado');
+  const view = { enabled: true, bg: '#0b4fa8', logo: b.logo, logoPlate: 'auto', scope: 'all', plate: false };
+  assert.deepStrictEqual(s.baseView().quiz.branding, view);
+  assert.deepStrictEqual(s.hostView().quiz.branding, view);
+  const ana = fakeSocket();
+  s.join(ana, { name: 'Ana' });
+  assert.deepStrictEqual(s.viewFor([...s.participants.values()][0]).quiz.branding, view);
+  // placa automática: logo escuro sobre azul-marinho
+  const navy = new SessionManager(fakeIo()).create(makeQuiz({ branding: { ...BRAND, bg: '#1d2a6b', logoLum: 0.02 } }));
+  assert.strictEqual(navy.baseView().quiz.branding.plate, true);
+});
+
+test('H15 (crit. 7): marca desligada não separa nem serve o logo e não aparece no estado', () => {
+  const s = new SessionManager(fakeIo()).create(makeQuiz({ branding: { ...BRAND, enabled: false } }));
+  assert.strictEqual(s.images.size, 0);
+  assert.strictEqual(s.quiz.branding.logo, null);
+  assert.strictEqual(s.baseView().quiz.branding, null);
+  assert.strictEqual(s.hostView().quiz.branding, null);
+});
+
+test('H14/H15 (crit. 9): quiz antigo sem branding inicia com a aparência padrão', () => {
+  const s = new SessionManager(fakeIo()).create(normalizeQuiz({ title: 'Antigo', questions: makeQuiz().questions }));
+  assert.strictEqual(s.quiz.branding.enabled, false);
+  assert.strictEqual(s.baseView().quiz.branding, null);
+});
+
+test('H15 (crit. 8): restauração preserva cor, abrangência, fundo do logo e repõe o logo do quiz local', () => {
+  const s = new SessionManager(fakeIo()).create(makeQuiz({ branding: { ...BRAND, scope: 'entry', logoPlate: 'white' } }));
+  s.join(fakeSocket(), { name: 'Ana' });
+  const snap = roundTrip(s.snapshot());
+  assert.match(snap.quiz.branding.logo, /^\/img\//); // a cópia não leva a imagem
+  // como o telão faz em withLocalImages: logo atual do quiz salvo no navegador
+  const withLogo = roundTrip(snap);
+  Object.assign(withLogo.quiz.branding, { logo: LOGO, logoLum: 0.02, logoOpaque: false });
+  const { session: r } = new SessionManager(fakeIo()).restore(withLogo);
+  const v = r.baseView().quiz.branding;
+  assert.strictEqual(v.bg, '#0b4fa8');
+  assert.strictEqual(v.scope, 'entry');
+  assert.strictEqual(v.logoPlate, 'white');
+  assert.match(v.logo, new RegExp(`^/img/${r.code}/`));
+  assert.ok(r.images.get(v.logo.split('/').pop()).buf.equals(logoBuf));
+  // quiz local sem o logo (removido ou excluído): volta com a cor e sem logo, sem erro
+  const noLogo = roundTrip(snap);
+  noLogo.quiz.branding.logo = null;
+  const { session: r2 } = new SessionManager(fakeIo()).restore(noLogo);
+  assert.deepStrictEqual(r2.baseView().quiz.branding, { enabled: true, bg: '#0b4fa8', logo: null, logoPlate: 'white', scope: 'entry', plate: false });
+  // referência /img antiga que sobrou na cópia é descartada (não aponta para imagem inexistente)
+  const { session: r3 } = new SessionManager(fakeIo()).restore(snap);
+  assert.strictEqual(r3.baseView().quiz.branding.logo, null);
+  assert.strictEqual(r3.images.size, 0);
+});
+
+test('H15: cópia de segurança antiga (sessão da 1.0.0, sem branding) restaura com a aparência padrão', () => {
+  const s = new SessionManager(fakeIo()).create(makeQuiz());
+  const snap = roundTrip(s.snapshot());
+  delete snap.quiz.branding;
+  const { session: r } = new SessionManager(fakeIo()).restore(snap);
+  assert.strictEqual(r.baseView().quiz.branding, null);
+  assert.strictEqual(r.quiz.branding.enabled, false);
+});
+
+const captureLog = fn => {
+  const lines = [], orig = console.log;
+  console.log = (...a) => lines.push(a.join(' '));
+  try { fn(); } finally { console.log = orig; }
+  return lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(x => x && x.metrica === 'sessao_encerrada');
+};
+
+test('H26: métrica com marca, abrangência e respostas com troca; valor inválido do celular é ignorado', () => {
+  const quiz = makeQuiz({ branding: BRAND });
+  quiz.questions.push(...Array.from({ length: 4 }, (_, i) => ({ id: 'x' + i, text: 'Extra ' + i, image: null, timeLimit: 20, points: 100, multiple: false, showRanking: false,
+    options: [{ id: 'y' + i, text: 'S', correct: true }, { id: 'z' + i, text: 'N', correct: false }] })));
+  const s = new SessionManager(fakeIo()).create(quiz);
+  const a = fakeSocket(), b = fakeSocket();
+  s.join(a, { name: 'Ana' }); s.join(b, { name: 'Bia' });
+  // 5 perguntas × 2 participantes = 10 respostas; 2 com troca; inválidos contam como sem troca
+  const trocasA = [1, 0, -3, 'muitas', 1e9], trocasB = [0, 2, 0.5, null, undefined];
+  for (let i = 0; i < 5; i++) {
+    s.action('next', { from: { phase: s.phase, index: s.index } });
+    if (s.phase === 'leaderboard') s.action('next');
+    assert.strictEqual(s.phase, 'question');
+    const ids = s.question.options.map(o => o.id);
+    assert.deepStrictEqual(s.answer(a, [ids[0]], trocasA[i]), { ok: true });
+    assert.deepStrictEqual(s.answer(b, [ids[1]], trocasB[i]), { ok: true });
+    s.action('closeQuestion');
+  }
+  const [m] = captureLog(() => s.action('end'));
+  assert.ok(m, 'linha sessao_encerrada');
+  assert.strictEqual(m.marca, true);
+  assert.strictEqual(m.marcaEscopo, 'all');
+  assert.strictEqual(m.respostas, 10);
+  assert.strictEqual(m.respostasComTroca, 2);
+  assert.strictEqual(m.participantes, 2);
+  const txt = JSON.stringify(m);
+  for (const secret of ['Ana', 'Bia', 'Extra', [...s.participants.values()][0].token]) assert.ok(!txt.includes(secret), `sem dados pessoais/textos: ${secret}`);
+  // a troca sobrevive à cópia de segurança
+  const { session: r } = new SessionManager(fakeIo()).restore(roundTrip(s.snapshot()));
+  assert.strictEqual(r.metrics().respostasComTroca, 2);
+});
+
+test('H26: sem marca, marca false e escopo null', () => {
+  const s = new SessionManager(fakeIo()).create(makeQuiz());
+  s.join(fakeSocket(), { name: 'Ana' });
+  s.action('next');
+  const [m] = captureLog(() => s.action('end'));
+  assert.strictEqual(m.marca, false);
+  assert.strictEqual(m.marcaEscopo, null);
+  assert.strictEqual(m.respostas, 0);
+  assert.strictEqual(m.respostasComTroca, 0);
 });

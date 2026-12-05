@@ -3,16 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#3b25b8">
+<meta name="theme-color" id="themeColor">
 <title>Participar do quiz</title>
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/play.css">
 </head>
 <body class="play">
+<script>
+// cor da barra do navegador = fundo do palco (token --stage-bg), sem cor escrita à mão
+document.getElementById('themeColor').content = getComputedStyle(document.documentElement).getPropertyValue('--stage-bg').trim();
+</script>
 <div id="conn" class="conn hidden">Reconectando…</div>
 <div class="pv" id="root"></div>
 
 <script src="/socket.io/socket.io.js"></script>
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/play-ui.js"></script>
 <script>
@@ -26,14 +32,16 @@ const remember = (c, d) => { try { d ? localStorage.setItem(key(c), JSON.stringi
 let socket = null, ui = null, joined = false;
 
 function screenCode(err) {
+  Branding.apply(document.body, null); // tela de código: ainda não se sabe o quiz, sempre o tema padrão
   root.innerHTML = `<div class="pv-main"><div class="pv-card pv-center">
     <h1>Entrar no quiz</h1><p class="muted">Digite o código exibido na tela</p>
-    <form id="f"><input class="code-input" id="c" type="text" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="CÓDIGO" required>
+    <form id="f"><label for="c" class="sr-only">Código da sala</label>
+    <input class="code-input" id="c" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="CÓDIGO" required>
     <p class="pv-err">${esc(err || '')}</p><button class="primary">Continuar</button></form></div></div>`;
   $('#c').focus();
   $('#f').onsubmit = e => {
     e.preventDefault();
-    const c = $('#c').value.trim().toUpperCase();
+    const c = $('#c').value.replace(/\s+/g, '').toUpperCase(); // o telão mostra "ABC 123": o espaço é aceito
     if (c) location.href = '/j/' + encodeURIComponent(c);
   };
 }
@@ -45,8 +53,11 @@ async function screenName(err) {
     if (!r.ok) throw new Error((await r.json()).error);
     info = await r.json();
   } catch (e) { return screenCode(e.message || 'Sala não encontrada.'); }
-  if (info.phase === 'ended') return message('🏁', 'Este quiz já foi encerrado.', 'Obrigado pelo interesse!');
-  root.innerHTML = `<div class="pv-main"><div class="pv-card pv-center">
+  // marca do cliente nas telas de entrada (nome) e em "encerrado" (PD-19)
+  const brand = Branding.activeFor(info.branding, 'entry') ? info.branding : null;
+  Branding.apply(document.body, brand);
+  if (info.phase === 'ended') return message('🏁', 'Este quiz já foi encerrado.', 'Obrigado pelo interesse!', Branding.logoHtml(brand, 'pv-logo'));
+  root.innerHTML = `<div class="pv-main">${Branding.logoHtml(brand, 'pv-logo')}<div class="pv-card pv-center">
     ${info.coverImage ? `<img class="pv-cover" src="${esc(info.coverImage)}" alt="">` : ''}
     <div class="muted small">Sala ${esc(info.code)}</div>
     <h1>${esc(info.title)}</h1>
@@ -71,8 +82,8 @@ async function screenName(err) {
   };
 }
 
-function message(emoji, title, sub) {
-  root.innerHTML = `<div class="pv-main pv-center"><div style="font-size:3rem">${emoji}</div><div class="pv-big">${esc(title)}</div><div class="pv-sub">${esc(sub || '')}</div></div>`;
+function message(emoji, title, sub, logo = '') {
+  root.innerHTML = `<div class="pv-main pv-center">${logo}<div style="font-size:3rem">${emoji}</div><div class="pv-big">${esc(title)}</div><div class="pv-sub">${esc(sub || '')}</div></div>`;
 }
 
 function connect(creds) {
@@ -122,11 +133,11 @@ function tryJoin(creds) {
   });
 }
 
-function onAnswer(ids) {
+function onAnswer(ids, trocas) {
   return new Promise(resolve => {
     if (!socket || !socket.connected) return resolve({ error: 'Sem conexão. Aguarde reconectar e tente de novo.' });
     const t = setTimeout(() => resolve({ error: 'Sem resposta do servidor. Tente de novo.' }), 8000);
-    socket.emit('answer', { optionIds: ids }, r => { clearTimeout(t); resolve(r); });
+    socket.emit('answer', { optionIds: ids, trocas }, r => { clearTimeout(t); resolve(r); });
   });
 }
 

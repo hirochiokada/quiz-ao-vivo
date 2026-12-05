@@ -10,3 +10,4 @@ docs
 *.log
 *.test.js
 loadtest.js
+tools

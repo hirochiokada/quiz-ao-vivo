@@ -43,7 +43,7 @@ function confirmDialog(message, okLabel = 'Confirmar', danger = false) {
     const bg = document.createElement('div');
     bg.className = 'modal-bg';
     bg.innerHTML = `<div class="modal"><p style="margin-top:0">${esc(message)}</p>
-      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="${danger ? 'primary" style="background:var(--bad);border-color:var(--bad)' : 'primary'}">${esc(okLabel)}</button></div></div>`;
+      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="${danger ? 'primary" style="background:var(--danger);border-color:var(--danger)' : 'primary'}">${esc(okLabel)}</button></div></div>`;
     bg.addEventListener('click', e => {
       const r = e.target.dataset && e.target.dataset.r;
       if (e.target === bg || r != null) { bg.remove(); resolve(r === '1'); }
@@ -79,18 +79,58 @@ async function uploadImage(file, maxSide = 1024) {
   } catch (e) { toast(e.message, true); return null; }
 }
 
+// ---------- logo do cliente (H19): caminho próprio, preserva a transparência (o uploadImage acima põe fundo branco)
+const LOGO_MSG = {
+  svg: 'Use PNG com fundo transparente. SVG ainda não é aceito.',
+  format: 'Formato não aceito para o logo. Use PNG (de preferência com fundo transparente), WebP ou JPG.',
+  read: 'Não foi possível ler a imagem.',
+  heavy: 'Não conseguimos deixar o logo leve o suficiente. Use um arquivo mais simples (PNG com poucas cores) e tente de novo.',
+};
+// Resolve com { logo, logoLum, logoOpaque } ou com { error } (o logo anterior continua). Lado maior 512 px
+// (384 px se passar de 150 KB), sem ampliar logos pequenos; WebP com transparência ou PNG quando o navegador não gera WebP.
+async function uploadLogo(file) {
+  if (!file) return { error: LOGO_MSG.format };
+  const type = (file.type || '').toLowerCase(), name = (file.name || '').toLowerCase();
+  if (type === 'image/svg+xml' || name.endsWith('.svg')) return { error: LOGO_MSG.svg };
+  if (!['image/png', 'image/webp', 'image/jpeg'].includes(type)) return { error: LOGO_MSG.format };
+  let img;
+  try { img = await readImage(file); } catch { return { error: LOGO_MSG.read }; }
+  if (!img.naturalWidth || !img.naturalHeight) return { error: LOGO_MSG.read };
+  for (const side of [512, 384]) {
+    const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, c.width, c.height); // sem preencher o fundo: a transparência continua
+    let url = c.toDataURL('image/webp', 0.9);
+    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/png');
+    if (Branding.logoBytes(url) > Branding.MAX_LOGO_BYTES) continue;
+    // "Automático" do fundo do logo: calculado aqui, no navegador do apresentador (o servidor não lê pixels)
+    let stats = { lum: null, opaque: false };
+    try { stats = Branding.logoStats(ctx.getImageData(0, 0, c.width, c.height).data); } catch {}
+    return { logo: url, logoLum: stats.lum, logoOpaque: stats.opaque };
+  }
+  return { error: LOGO_MSG.heavy };
+}
+
 // ---------- quizzes e resultados ficam salvos NESTE navegador (localStorage)
 const uid = () => Math.random().toString(36).slice(2, 12);
+// marca do cliente: quizzes e backups antigos (sem o campo) ou com valores inválidos voltam ao padrão (marca desligada)
+const withBranding = q => {
+  if (q && typeof q === 'object' && typeof Branding !== 'undefined') q.branding = Branding.normalize(q.branding);
+  return q;
+};
 const QuizStore = {
   list() {
     const out = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.startsWith('quiz_q_')) { try { out.push(JSON.parse(localStorage.getItem(k))); } catch {} }
+      if (k && k.startsWith('quiz_q_')) { try { out.push(withBranding(JSON.parse(localStorage.getItem(k)))); } catch {} }
     }
-    return out.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    return out.filter(Boolean).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   },
-  get(id) { try { return JSON.parse(localStorage.getItem('quiz_q_' + id)); } catch { return null; } },
+  get(id) { try { return withBranding(JSON.parse(localStorage.getItem('quiz_q_' + id))); } catch { return null; } },
   save(q) {
     q.updatedAt = new Date().toISOString();
     try { localStorage.setItem('quiz_q_' + q.id, JSON.stringify(q)); return true; }
@@ -104,7 +144,7 @@ const QuizStore = {
       questions: [], createdAt: new Date().toISOString(), ...data,
     };
     if (data.settings) q.settings = { ...this.create.defaults, ...data.settings };
-    return q;
+    return withBranding(q); // quiz novo: { enabled: false, bg: '#1d2a6b', logo: null, logoPlate: 'auto', scope: 'all' }
   },
 };
 QuizStore.create.defaults = { speedScoring: true, showCorrectAnswer: true, rankingMode: 'during', rankingSize: 5, showPersonalScore: true, shuffleQuestions: false, shuffleOptions: false };
@@ -215,7 +255,7 @@ function choiceDialog(html, choices) {
     const bg = document.createElement('div');
     bg.className = 'modal-bg';
     bg.innerHTML = `<div class="modal"><div style="margin-top:0">${html}</div>
-      <div class="row end" style="flex-wrap:wrap">${choices.map((c, i) => `<button data-i="${i}" class="${c.primary ? 'primary' : ''}" ${c.danger ? 'style="color:var(--bad)"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>`;
+      <div class="row end" style="flex-wrap:wrap">${choices.map((c, i) => `<button data-i="${i}" class="${c.primary ? 'primary' : ''}" ${c.danger ? 'style="color:var(--danger-ink)"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>`;
     bg.addEventListener('click', e => {
       const b = e.target.closest('[data-i]');
       if (e.target === bg || b) { const v = b ? choices[+b.dataset.i].value : null; bg.remove(); resolve(v); }
@@ -240,7 +280,7 @@ function pickResultsDialog(preselected) {
       <span class="small muted">A exclusão não pode ser desfeita. Exporte antes o que quiser guardar.</span></p>
       <div style="max-height:45vh;overflow:auto">${all.map(r => `<label class="row" style="gap:.5rem;font-weight:400;margin:.3rem 0">
         <input type="checkbox" value="${esc(r.sessionId)}" ${pre.has(r.sessionId) ? 'checked' : ''} style="width:auto">${resultLabel(r)}</label>`).join('')}</div>
-      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="primary" style="background:var(--bad);border-color:var(--bad)">Excluir selecionados</button></div></div>`;
+      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="primary" style="background:var(--danger);border-color:var(--danger)">Excluir selecionados</button></div></div>`;
     bg.addEventListener('click', e => {
       const r = e.target.dataset && e.target.dataset.r;
       if (e.target !== bg && r == null) return;
@@ -249,6 +289,38 @@ function pickResultsDialog(preselected) {
     });
     document.body.appendChild(bg);
   });
+}
+
+// Exporta resultados antigos (um Excel por resultado) e pergunta se os arquivos chegaram.
+// true = o apresentador confirmou que pode apagar; false = nada deve ser apagado (cancelou, falhou ou fechou o diálogo).
+async function exportOldResults(old) {
+  const n = old.length, files = n === 1 ? '1 arquivo Excel' : `${n} arquivos Excel`;
+  const go = await choiceDialog(`<p style="margin-top:0">Vamos baixar ${files}. Se o navegador pedir, clique em <b>Permitir downloads múltiplos</b>.</p>`, [
+    { value: false, label: 'Cancelar' },
+    { value: true, label: 'Baixar', primary: true },
+  ]);
+  if (!go) return false;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = '<div class="modal"><p style="margin:0" role="status" aria-live="polite"></p></div>';
+  document.body.appendChild(bg);
+  const status = bg.querySelector('[role=status]');
+  try {
+    for (let i = 0; i < n; i++) {
+      status.textContent = `Baixando ${i + 1} de ${n}…`;
+      if (!await downloadPost('/api/export.xlsx', old[i], 'resultado.xlsx')) {
+        bg.remove();
+        await alertDialog(`<p style="margin-top:0"><b>O download ${n > 1 ? `${i + 1} de ${n} ` : ''}falhou.</b> Nada foi apagado.</p><p class="small muted">Tente de novo mais tarde ou exporte os resultados em Administração › Resultados.</p>`);
+        return false;
+      }
+    }
+  } finally { bg.remove(); }
+  const ok = await choiceDialog(`<p style="margin-top:0"><b>${n === 1 ? 'O arquivo aparece' : `Os ${n} arquivos aparecem`} na sua pasta Downloads?</b></p>
+    <p class="small muted">Nada foi apagado até aqui.</p>`, [
+    { value: false, label: 'Não, manter os resultados' },
+    { value: true, label: 'Sim, liberar espaço', primary: true },
+  ]);
+  return ok === true; // fechar o diálogo (clique fora) também não apaga nada
 }
 
 // Salva um resultado neste navegador SEM descartar resultados antigos em silêncio.
@@ -270,15 +342,15 @@ async function persistResult(r, { interactive = true } = {}) {
     const choice = await choiceDialog(`<p style="margin-top:0"><b>Falta espaço neste navegador para salvar o resultado.</b></p>
       <p>Para caber, ${old.length === 1 ? 'este resultado antigo precisaria ser removido' : `estes ${old.length} resultados antigos precisariam ser removidos`}:</p>
       <ul class="small">${old.map(o => `<li>${resultLabel(o)}</li>`).join('')}</ul>
-      <p class="small muted">Nada foi apagado ainda.</p>`, [
+      <p class="small muted">Nada foi apagado ainda.</p>
+      <p class="small muted">Se cancelar, este resultado não é salvo, mas você pode exportá-lo em Excel ou CSV enquanto a sessão estiver no servidor.</p>`, [
       { value: 'cancel', label: 'Cancelar' },
       { value: 'pick', label: 'Escolher o que excluir' },
       { value: 'export', label: 'Exportar os antigos e liberar espaço', primary: true },
     ]);
     if (choice === 'export') {
-      for (const o of old) {
-        if (!await downloadPost('/api/export.xlsx', o, 'resultado.xlsx')) return { ok: false, reason: 'cancel' }; // não apaga o que não foi exportado
-      }
+      // H23: só apaga depois que o apresentador confirma que os arquivos chegaram (o navegador pode bloquear downloads múltiplos)
+      if (!await exportOldResults(old)) return { ok: false, reason: 'cancel' };
       ResultStore.removeMany(old.map(o => o.sessionId));
     } else if (choice === 'pick') {
       const ids = await pickResultsDialog(old.map(o => o.sessionId));

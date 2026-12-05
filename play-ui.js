@@ -1,9 +1,12 @@
 // Renderização da tela do participante a partir do "view" enviado pelo servidor.
 // Compartilhado entre a página real (/j/CODIGO) e a pré-visualização do administrador.
-function createPlayUI(root, { onAnswer }) {
+// brandTarget: elemento que recebe a marca do cliente (o body na página real; o celular simulado na prévia).
+function createPlayUI(root, { onAnswer, brandTarget = document.body }) {
   let view = null;
   let selected = [];
   let selQ = -1;
+  let changes = 0; // trocas de seleção antes de confirmar (métrica H26)
+  let brandKey = null;
   let sending = false;
   let endsAt = 0;
   let tick = null;
@@ -15,8 +18,8 @@ function createPlayUI(root, { onAnswer }) {
     </div>`;
 
   function timerSvg() {
-    return `<div class="timer" id="pvTimer"><svg width="46" height="46"><circle cx="23" cy="23" r="20" stroke="rgba(255,255,255,.25)" stroke-width="5" fill="none"/>
-      <circle id="pvArc" cx="23" cy="23" r="20" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="125.66" stroke-dashoffset="0"/></svg><span class="t" id="pvT"></span></div>`;
+    return `<div class="timer" id="pvTimer"><svg width="48" height="48" viewBox="0 0 46 46" aria-hidden="true"><circle class="track" cx="23" cy="23" r="20" stroke-width="5" fill="none"/>
+      <circle class="arc" id="pvArc" cx="23" cy="23" r="20" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="125.66" stroke-dashoffset="0"/></svg><span class="t" id="pvT"></span></div>`;
   }
 
   function updateTimer() {
@@ -58,7 +61,7 @@ function createPlayUI(root, { onAnswer }) {
     view = v;
     const q = v.question;
     if (q && v.phase === 'question') {
-      if (selQ !== q.index) { selQ = q.index; selected = []; sending = false; }
+      if (selQ !== q.index) { selQ = q.index; selected = []; sending = false; changes = 0; }
       endsAt = performance.now() + q.remainingMs;
     }
     draw();
@@ -68,10 +71,17 @@ function createPlayUI(root, { onAnswer }) {
     const v = view;
     const q = v.question;
     clearInterval(tick);
+    // marca do cliente: entrada e encerramento sempre; pergunta, resultado e classificação só com scope "all".
+    // Logo só na entrada e no encerramento (a tela das perguntas é da pergunta e do botão Confirmar).
+    const b = v.quiz.branding, on = Branding.activeFor(b, v.phase);
+    const key = on ? b.bg : '';
+    if (key !== brandKey) { Branding.apply(brandTarget, on ? b : null); brandKey = key; }
+    const logo = on ? Branding.logoHtml(b, 'pv-logo') : '';
     let html = '';
     switch (v.phase) {
       case 'lobby':
         html = `${top(v)}<div class="pv-main pv-center">
+          ${logo}
           ${v.quiz.coverImage ? `<img class="pv-cover" src="${esc(v.quiz.coverImage)}" alt="">` : ''}
           <div class="spinner"></div>
           <div class="pv-big">Você está dentro!</div>
@@ -90,11 +100,11 @@ function createPlayUI(root, { onAnswer }) {
           ${done ? `<div class="pv-main pv-center"><div class="pv-result neutral"><div class="emoji">✅</div>
                 <div class="pv-big">Resposta registrada!</div><div class="pv-sub pulse">Aguarde o fim do tempo…</div></div>
                 <div style="margin-top:1rem">${optionButtons(q, { interactive: false, mine: v.myAnswer })}</div></div>`
-            : `<div class="small" style="opacity:.9;margin-bottom:.5rem">${q.multiple ? 'Selecione <b>todas</b> as corretas e confirme' : 'Toque em uma alternativa e confirme'}</div>
+            : `<div class="pv-hint">${q.multiple ? 'Selecione <b>todas</b> as corretas e confirme' : 'Toque em uma alternativa e confirme'}</div>
                ${optionButtons(q, { interactive: true })}
                <div class="pv-confirm"><button class="primary" id="pvConfirm" ${selected.length && !sending ? '' : 'disabled'}>${sending ? 'Enviando…' : 'Confirmar resposta'}</button>
                <p class="pv-err" id="pvErr"></p></div>`}
-          ${v.paused ? '<div class="overlay">⏸<br>Quiz pausado<br><span style="font-weight:500;font-size:1rem">Aguarde o apresentador</span></div>' : ''}`;
+          ${v.paused ? '<div class="overlay">⏸<br>Quiz pausado<br><span class="sub">Aguarde o apresentador</span></div>' : ''}`;
         break;
       }
 
@@ -129,6 +139,7 @@ function createPlayUI(root, { onAnswer }) {
 
       case 'ended':
         html = `${top(v)}<div class="pv-main pv-center">
+          ${logo}
           <div class="emoji" style="font-size:3rem">🏁</div>
           <div class="pv-big">Fim do quiz!</div>
           ${myRankLine(v)}
@@ -138,8 +149,7 @@ function createPlayUI(root, { onAnswer }) {
         break;
     }
     // evita "piscar" a tela com estados idênticos (ex.: reconexão)
-    const key = html;
-    if (key !== lastKey) { root.innerHTML = html; lastKey = key; }
+    if (html !== lastKey) { root.innerHTML = html; lastKey = html; }
     if (v.phase === 'question' && !(v.myAnswer && v.myAnswer.length)) bindQuestion(q);
     if (v.phase === 'question') { updateTimer(); if (!v.paused) tick = setInterval(updateTimer, 200); }
   }
@@ -149,8 +159,9 @@ function createPlayUI(root, { onAnswer }) {
       b.onclick = () => {
         if (sending || view.paused) return;
         const id = b.dataset.opt;
-        if (q.multiple) selected = selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id];
-        else selected = [id];
+        // troca (PD-27): na escolha única, tocar numa alternativa diferente da já selecionada; em várias corretas, desmarcar uma marcada
+        if (q.multiple) { if (selected.includes(id)) { selected = selected.filter(x => x !== id); changes++; } else selected = [...selected, id]; }
+        else { if (selected.length && selected[0] !== id) changes++; selected = [id]; }
         if (navigator.vibrate) try { navigator.vibrate(15); } catch {}
         lastKey = '';
         draw();
@@ -160,7 +171,7 @@ function createPlayUI(root, { onAnswer }) {
     if (c) c.onclick = async () => {
       if (!selected.length || sending) return;
       sending = true; lastKey = ''; draw();
-      const res = await onAnswer(selected.slice());
+      const res = await onAnswer(selected.slice(), changes);
       sending = false;
       if (res && res.ok) { view = { ...view, myAnswer: selected.slice() }; lastKey = ''; draw(); }
       else { lastKey = ''; draw(); const e = document.getElementById('pvErr'); if (e) e.textContent = (res && res.error) || 'Não foi possível enviar. Tente de novo.'; }

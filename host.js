@@ -2,9 +2,15 @@
 const code = location.pathname.split('/').pop().toUpperCase();
 const stage = $('#stage');
 let S = null;              // último estado recebido
-let endsAt = 0, tick = null, lastStageKey = '';
-let showGab = false;
+let endsAt = 0, tick = null, lastStageKey = '', lastBrandKey = '';
+let showGab = false;       // gabarito: desliga a cada pergunta nova, ao recarregar e ao restaurar a sessão
 const seenChips = new Set();
+const MAX_CHIPS = 60;      // sala de espera: só os 60 mais recentes (o resto vira "+N participantes")
+let joinHost = null, joinHostPending = false; // endereço público (PUBLIC_URL), o mesmo do QR Code
+
+// código agrupado 3+3 só na exibição ("K7M 2QX"); QR e link continuam sem espaço
+const fmtCode = c => (c && c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c || '');
+const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1 });
 
 const goLogin = () => { Auth.token = null; setTimeout(() => location.href = '/admin?next=' + encodeURIComponent(location.pathname), 1200); };
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
@@ -22,7 +28,8 @@ function watch() {
       if (out === true) return watch();
       if (out) msg = `${r.error} ${out}`;
     }
-    stage.innerHTML = `<div class="empty" style="color:#fff;margin:auto"><h2>${esc(msg)}</h2><a class="btn" href="/admin">Voltar ao painel</a></div>`;
+    stage.classList.remove('is-lobby');
+    stage.innerHTML = `<div class="empty" style="margin:auto"><h2>${esc(msg)}</h2><a class="btn" href="/admin">Voltar ao painel</a></div>`;
     if (/login/i.test(r.error)) goLogin();
   });
 }
@@ -30,6 +37,7 @@ socket.on('connect', watch);
 socket.on('disconnect', () => { $('#stat').textContent = 'Reconectando…'; });
 socket.on('host:state', s => {
   const prevPhase = S && S.phase, prevIdx = S && S.question && S.question.index, prevPaused = S && S.paused;
+  if (stepOf(s).index !== (S ? stepOf(S).index : -1)) showGab = false; // pergunta mudou (pausar/retomar não desliga)
   S = s;
   // salva sempre que o telão vê uma sessão encerrada ainda não salva (inclusive ao abrir/recarregar depois do fim)
   if (s.phase === 'ended') saveResult();
@@ -40,10 +48,23 @@ socket.on('host:state', s => {
   draw();
 });
 
-const act = (action, payload) => new Promise(res => socket.emit('host:action', { action, payload }, r => {
+// ações do apresentador; sem resposta do servidor em 10 s conta como erro (libera a trava de avanço)
+const act = (action, payload) => new Promise(res => socket.timeout(10000).emit('host:action', { action, payload }, (err, r) => {
+  if (err) r = { error: 'Sem resposta do servidor. Tente de novo.' };
   if (r && r.error) { toast(r.error, true); if (/login/i.test(r.error)) goLogin(); }
   res(r);
 }));
+
+// Avançar (teclado, passador de slides e botão): uma trava só, liberada 800 ms depois da confirmação do servidor.
+// O servidor também confere a etapa ("from"): um pedido repetido para a mesma etapa é ignorado.
+let advancing = false;
+async function advance() {
+  if (advancing || !S) return;
+  advancing = true;
+  const r = await act('next', { from: stepOf(S) });
+  if (!r || r.error) { advancing = false; return; } // erro: libera para nova tentativa
+  setTimeout(() => { advancing = false; }, 800);
+}
 
 // ---------- cópia de segurança da sessão (snapshot) e restauração após reinício do servidor
 let snapWarned = false;
@@ -64,6 +85,14 @@ function withLocalImages(snap) {
   const s = JSON.parse(JSON.stringify(snap));
   s.quiz.coverImage = s.quiz.coverImage && local ? local.coverImage || null : null;
   s.quiz.questions.forEach(q => { q.image = q.image ? byId.get(q.id) || null : null; });
+  // logo da marca: também vem do quiz local (o logo atual; se foi removido ou o quiz excluído, volta só a cor)
+  const b = s.quiz.branding;
+  if (b && typeof b === 'object') {
+    const lb = b.logo && local && local.branding && local.branding.logo ? local.branding : null;
+    b.logo = lb ? lb.logo : null;
+    b.logoLum = lb ? lb.logoLum : null;
+    b.logoOpaque = lb ? lb.logoOpaque === true : false;
+  }
   return s;
 }
 
@@ -71,7 +100,9 @@ function withLocalImages(snap) {
 async function restoreSession() {
   const rec = LiveStore.get(code);
   if (!rec || !rec.snap) return null;
-  stage.innerHTML = '<div class="empty" style="color:#fff;margin:auto"><h2>Restaurando a sessão…</h2><p>O servidor foi reiniciado. Usando a cópia guardada neste navegador.</p></div>';
+  showGab = false;
+  stage.classList.remove('is-lobby');
+  stage.innerHTML = '<div class="empty" style="margin:auto"><h2>Restaurando a sessão…</h2><p>O servidor foi reiniciado. Usando a cópia guardada neste navegador.</p></div>';
   lastStageKey = '';
   try {
     await api('/api/sessions/restore', { method: 'POST', body: JSON.stringify({ snapshot: withLocalImages(rec.snap) }) });
@@ -87,11 +118,25 @@ async function restoreSession() {
 // ---------- aviso fixo (falhas que o apresentador não pode deixar passar)
 function showNotice(msg, retry) {
   const n = $('#notice');
-  n.innerHTML = `<span class="grow">${esc(msg)}</span>${retry ? '<button class="small" data-notice-retry>Tentar de novo</button>' : ''}<button class="small ghost" data-notice-close title="Fechar">✕</button>`;
+  n.innerHTML = `<span class="grow">${esc(msg)}</span>${retry ? '<button class="small" data-notice-retry>Tentar de novo</button>' : ''}<button class="small ghost" data-notice-close title="Fechar" aria-label="Fechar">✕</button>`;
   n.classList.remove('hidden');
   n._retry = retry || null;
 }
 const hideNotice = () => $('#notice').classList.add('hidden');
+
+// ---------- faixa de entrada: endereço público vem de /info (joinUrl), não do host do navegador do telão
+function loadJoinHost() {
+  if (joinHost || joinHostPending) return;
+  joinHostPending = true;
+  fetch(`/api/sessions/${code}/info`).then(r => (r.ok ? r.json() : null)).then(i => {
+    if (!i || !i.joinUrl) return;
+    joinHost = new URL(i.joinUrl).host;
+    if (S) { lastStageKey = ''; draw(); }
+  }).catch(() => {}).finally(() => { joinHostPending = false; });
+}
+// some com entradas bloqueadas e no encerramento
+const joinBar = big => (!S || S.locked || S.phase === 'ended' || !joinHost ? '' :
+  `<div class="joinbar${big ? ' big' : ''}"><span>Entre em <b>${esc(joinHost)}/join</b></span> <span class="nowrap">· código <b class="code">${esc(fmtCode(code))}</b></span></div>`);
 
 // ---------- desenho do palco
 function draw() {
@@ -99,60 +144,103 @@ function draw() {
   $('#pausedBanner').classList.toggle('hidden', !(S.phase === 'question' && S.paused));
   renderControls();
   renderDrawer();
+  loadJoinHost();
+  // marca do cliente: entrada e encerramento sempre; perguntas/revelação/classificação só com scope "all"
+  const brand = S.quiz.branding, branded = Branding.activeFor(brand, S.phase);
+  const brandKey = branded ? brand.bg : '';
+  if (brandKey !== lastBrandKey) { Branding.apply(document.body, branded ? brand : null); lastBrandKey = brandKey; }
   let html = '';
-  const top = `<div class="s-top"><span class="pill">Sala <b style="letter-spacing:.1em">${esc(code)}</b></span>${S.question && S.phase !== 'ended' ? `<span class="pill">Pergunta ${S.question.index + 1}/${S.question.total}</span>` : ''}
-    <span class="grow"></span><span class="pill">👥 ${S.connected}</span></div>`;
+  const top = `<div class="s-top">${branded ? Branding.logoHtml(brand, 'top-logo') : ''}<span class="pill">Sala <b class="code">${esc(fmtCode(code))}</b></span>${S.question && S.phase !== 'ended' ? `<span class="pill">Pergunta ${S.question.index + 1}/${S.question.total}</span>` : ''}
+    <span class="grow"></span>${joinBar(false)}<span class="pill">👥 ${S.connected}</span></div>`;
 
   if (S.phase === 'lobby') {
-    html = `<div class="lobby">
-      <div><div class="qrbox"><img src="/api/sessions/${code}/qr.svg" alt="QR Code para entrar"></div>
-        <div class="joininfo"><div class="url" id="joinUrl"></div><div class="small" style="opacity:.75;margin-top:.6rem">ou acesse <b>${esc(location.host)}/join</b> e digite</div><div class="bigcode">${esc(code)}</div></div></div>
-      <div>
-        <h1 class="title">${esc(S.quiz.title)}</h1>
-        ${S.quiz.openingMessage ? `<div class="msg" style="margin-top:1.2rem">${esc(S.quiz.openingMessage)}</div>` : S.quiz.description ? `<div class="msg" style="margin-top:1.2rem">${esc(S.quiz.description)}</div>` : ''}
-        <div class="count">👥 ${S.total} participante${S.total === 1 ? '' : 's'} ${S.locked ? '<span class="badge warn">entradas bloqueadas</span>' : ''}</div>
-        <div class="names">${S.participants.map(p => `<span class="chip ${p.connected ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}">${esc(p.name)}<button data-kick="${p.id}" title="Remover">✕</button></span>`).join('') || '<span style="opacity:.7">Aguardando participantes… Aponte a câmera do celular para o QR Code.</span>'}</div>
-      </div></div>`;
+    const recent = S.participants.slice().reverse(); // mais recentes primeiro
+    const shown = recent.slice(0, MAX_CHIPS), extra = recent.length - shown.length;
+    html = `<div class="lobby">${joinBar(true)}
+      <div class="lobby-grid">
+        <div class="qrbox"><img src="/api/sessions/${code}/qr.svg" alt="QR Code para entrar na sala ${esc(fmtCode(code))}"></div>
+        <div class="lobby-info">
+          ${branded ? Branding.logoHtml(brand, 'lobby-logo') : ''}
+          <h1 class="title">${esc(S.quiz.title)}</h1>
+          ${S.quiz.openingMessage ? `<div class="msg">${esc(S.quiz.openingMessage)}</div>` : S.quiz.description ? `<div class="msg">${esc(S.quiz.description)}</div>` : ''}
+          <div class="count">👥 ${S.total} participante${S.total === 1 ? '' : 's'} ${S.locked ? '<span class="badge warn">entradas bloqueadas</span>' : ''}</div>
+          <div class="names">${shown.map(p => `<span class="chip ${p.connected ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}">${esc(p.name)}<button data-kick="${p.id}" title="Remover ${esc(p.name)}" aria-label="Remover ${esc(p.name)}">✕</button></span>`).join('')
+            || '<span class="wait">Aguardando participantes… Aponte a câmera do celular para o QR Code.</span>'}</div>
+          <div class="more" data-extra="${extra}"></div>
+        </div></div></div>`;
   } else if (S.phase === 'question' || S.phase === 'reveal') {
     const q = S.question, rv = S.reveal;
     const max = rv ? Math.max(1, ...Object.values(rv.counts)) : 1;
+    // .qbody = pergunta + imagem + alternativas (a parte que rola no caso extremo); timer e contador ficam fora
+    const opts = q.options.map((o, j) => {
+      let cls = `hopt o${j + 1}`;
+      const right = rv && rv.correctIds && rv.correctIds.includes(o.id);
+      if (rv && rv.correctIds) cls += right ? ' right' : ' dim';
+      const n = rv ? rv.counts[o.id] : 0;
+      return `<div class="${cls}">${rv ? `<div class="bar" style="width:${(n / max) * 100}%"></div>` : ''}<span class="l">${LETTERS[j]}</span><span class="txt">${esc(o.text)}</span>${rv ? `<span class="n">${n}</span>` : ''}${right ? '<span class="ck">✓</span>' : ''}</div>`;
+    }).join('');
     html = `${top}<div class="qwrap">
-      <div class="qhead"><div class="qtext">${esc(q.text)}</div>
-        ${S.phase === 'question' ? `<div class="htimer"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" stroke="rgba(255,255,255,.2)" stroke-width="9" fill="none"/><circle id="arc" cx="50" cy="50" r="44" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="276.46"/></svg><span class="t" id="tt"></span></div>` : ''}
-      </div>
-      ${q.image ? `<img class="qimg" src="${esc(q.image)}" alt="">` : ''}
+      <div class="qbody"><div class="qtext">${esc(q.text)}</div>
+        ${q.image ? `<img class="qimg" src="${esc(q.image)}" alt="">` : ''}
+        <div class="hopts">${opts}</div></div>
+      ${S.phase === 'question' ? `<div class="htimer" id="htimer"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="44" stroke-width="9" fill="none"/><circle class="arc" id="arc" cx="50" cy="50" r="44" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="276.46"/></svg><span class="t" id="tt"></span></div>` : ''}
       <div class="answered">${S.phase === 'question'
         ? `${S.answered} de ${S.connected} responderam${q.multiple ? ' · várias respostas corretas' : ''}`
-        : `${rv.answered} respostas${rv.correctIds ? ` · ${rv.correct} acerto${rv.correct === 1 ? '' : 's'}` : ''}`}</div>
-      <div class="hopts">${q.options.map((o, j) => {
-        let cls = `hopt o${j + 1}`;
-        const right = rv && rv.correctIds && rv.correctIds.includes(o.id);
-        if (rv && rv.correctIds) cls += right ? ' right' : ' dim';
-        const n = rv ? rv.counts[o.id] : 0;
-        return `<div class="${cls}">${rv ? `<div class="bar" style="width:${(n / max) * 100}%"></div>` : ''}<span class="l" style="position:relative">${LETTERS[j]}</span><span class="txt">${esc(o.text)}</span>${rv ? `<span class="n">${n}</span>` : ''}${right ? '<span class="ck">✓</span>' : ''}</div>`;
-      }).join('')}</div></div>`;
+        : `${rv.answered} respostas${rv.correctIds ? ` · ${rv.correct} acerto${rv.correct === 1 ? '' : 's'}` : ''}`}</div></div>`;
   } else if (S.phase === 'leaderboard') {
-    html = `${top}<div class="board"><h2>Classificação</h2><div class="lb-scroll">${S.leaderboard.map((r, i) => `<div class="lbrow" style="animation-delay:${i * 60}ms"><span class="pos">${r.rank}º</span><span class="nm">${esc(r.name)}</span><span>${r.score}</span></div>`).join('')}</div></div>`;
+    html = `${top}<div class="board"><h2>Classificação</h2><div class="lb-scroll">${S.leaderboard.map((r, i) => `<div class="lbrow${i < 3 ? ` r${i + 1}` : ''}" style="animation-delay:${i * 60}ms"><span class="pos">${r.rank}º</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.score}</span></div>`).join('')}</div></div>`;
   } else if (S.phase === 'ended') {
     const showRank = S.settings.rankingMode !== 'never';
     const lb = S.leaderboard || [];
     const pod = [lb[1], lb[0], lb[2]];
-    const hs = [26, 36, 18], colors = ['#a9b4c2', '#f5b301', '#d08a4f'];
+    const hs = [26, 36, 18], places = ['r2', 'r1', 'r3'];
     html = `${top}<div class="board" style="text-align:center">
       <h2>🏁 Fim do quiz!</h2>
-      ${showRank && lb.length ? `<div class="podium">${pod.map((r, i) => r ? `<div class="pod"><div class="nm">${esc(r.name)}</div><div class="sc">${r.score} pts</div><div class="blk" style="height:${hs[i]}vh;background:${colors[i]}">${r.rank}º</div></div>` : '<div class="pod"></div>').join('')}</div>` : ''}
+      ${showRank && lb.length ? `<div class="podium">${pod.map((r, i) => r ? `<div class="pod ${places[i]}"><div class="nm">${esc(r.name)}</div><div class="sc">${r.score} pts</div><div class="blk" style="height:${hs[i]}vh">${r.rank}º</div></div>` : '<div class="pod"></div>').join('')}</div>` : ''}
       ${S.quiz.closingMessage ? `<div class="msg" style="margin:1rem auto;max-width:800px">${esc(S.quiz.closingMessage)}</div>` : ''}
-      ${showRank && lb.length > 3 ? `<div class="lb-scroll" style="text-align:left;max-height:30vh">${lb.slice(3).map(r => `<div class="lbrow" style="background:rgba(255,255,255,.12)"><span class="pos">${r.rank}º</span><span class="nm">${esc(r.name)}</span><span>${r.score}</span></div>`).join('')}</div>` : ''}
-      <p style="opacity:.8">${S.total} participante${S.total === 1 ? '' : 's'}</p></div>`;
+      ${showRank && lb.length > 3 ? `<div class="lb-scroll" style="text-align:left;max-height:30vh">${lb.slice(3).map(r => `<div class="lbrow"><span class="pos">${r.rank}º</span><span class="nm">${esc(r.name)}</span><span class="sc">${r.score}</span></div>`).join('')}</div>` : ''}
+      <p class="final-count">${S.total} participante${S.total === 1 ? '' : 's'}</p></div>`;
   }
-  if (html !== lastStageKey) { stage.innerHTML = html; lastStageKey = html; }
+  stage.classList.toggle('is-lobby', S.phase === 'lobby');
+  if (html !== lastStageKey) {
+    stage.innerHTML = html; lastStageKey = html;
+    fitStage();
+    stage.querySelectorAll('img.qimg, .brand-logo img').forEach(i => { if (!i.complete) i.addEventListener('load', fitStage, { once: true }); });
+  }
   S.participants.forEach(p => seenChips.add(p.id));
-  const ju = $('#joinUrl');
-  if (ju && !ju.textContent) fetch(`/api/sessions/${code}/info`).then(r => r.json()).then(i => { ju.textContent = i.joinUrl; }).catch(() => {});
 
   clearInterval(tick);
   if (S.phase === 'question') { updateTimer(); if (!S.paused) tick = setInterval(updateTimer, 200); }
 }
+
+// Sala de espera sem rolagem: chips que não cabem na área (os mais antigos, que ficam no fim) são ocultados
+// e somados ao "+N participantes", para o número bater com o que aparece na tela.
+function fitChips() {
+  const names = stage.querySelector('.names'), more = stage.querySelector('.more');
+  if (!names || !more) return;
+  let hidden = Number(more.dataset.extra) || 0, cut = false;
+  const chips = [...names.querySelectorAll('.chip')];
+  chips.forEach(c => { c.style.display = ''; });
+  chips.forEach(c => {
+    cut = cut || c.offsetTop - names.offsetTop + c.offsetHeight > names.clientHeight;
+    if (cut) { c.style.display = 'none'; hidden++; }
+  });
+  more.textContent = hidden > 0 ? `+${hidden} participante${hidden === 1 ? '' : 's'}` : '';
+}
+
+// Pergunta, imagem e alternativas cabem na altura da tela (projetor 4:3/16:10): reduz --fit até caber,
+// sem descer abaixo de --tv-caption (piso garantido no CSS com max()). Se nem assim couber (caso extremo, V5 do PM),
+// liga .scrolling: só pergunta + imagem + alternativas rolam; timer, contador e faixa de entrada ficam visíveis.
+function fitStage() {
+  fitChips();
+  stage.classList.remove('scrolling');
+  stage.style.setProperty('--fit', '1');
+  if (!S || (S.phase !== 'question' && S.phase !== 'reveal')) return;
+  for (let f = 0.95; f >= 0.4 && stage.offsetHeight > innerHeight + 1; f -= 0.05) stage.style.setProperty('--fit', f.toFixed(2));
+  if (stage.offsetHeight > innerHeight + 1) stage.classList.add('scrolling');
+}
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { syncBarHeight(); fitStage(); }, 150); });
 
 function updateTimer() {
   const t = $('#tt');
@@ -161,9 +249,12 @@ function updateTimer() {
   const left = S.paused ? S.question.remainingMs : Math.max(0, endsAt - performance.now());
   t.textContent = Math.ceil(left / 1000);
   $('#arc').setAttribute('stroke-dashoffset', String(276.46 * (1 - left / total)));
+  $('#htimer').classList.toggle('low', left < 5000);
 }
 
 // ---------- controles
+// espaço reservado no fim do palco = altura real da barra (que pode quebrar em duas linhas)
+const syncBarHeight = () => document.body.style.setProperty('--bar-h', $('#controls').offsetHeight + 'px');
 function renderControls() {
   const last = S.question && S.question.index >= S.question.total - 1;
   const during = !!(S.question && S.question.rankingNext);
@@ -185,20 +276,25 @@ function renderControls() {
     b.push('<button class="small" data-exp="xlsx">⬇ Excel</button>', '<button class="small" data-exp="csv">⬇ CSV</button>');
     b.push('<button class="small" data-a="restart">↻ Reiniciar sessão</button>');
   }
-  if (S.phase !== 'ended' && S.phase !== 'lobby') b.unshift('<button class="small" data-a="end" style="opacity:.8">■ Encerrar quiz</button>');
-  if (S.phase === 'lobby' && S.total) b.unshift('<button class="small" data-a="restart" style="opacity:.8" title="Remove as pontuações; mantém os inscritos">↻ Reiniciar</button>');
+  if (S.phase !== 'ended' && S.phase !== 'lobby') b.unshift('<button class="small" data-a="end">■ Encerrar quiz</button>');
+  if (S.phase === 'lobby' && S.total) b.unshift('<button class="small" data-a="restart" title="Remove as pontuações; mantém os inscritos">↻ Reiniciar</button>');
   $('#ctlButtons').innerHTML = b.join('');
 
   const q = S.question;
   $('#gab').innerHTML = q && q.correctIds && S.phase === 'question'
-    ? `<button class="small ghost" data-gab style="color:#fff">${showGab ? '🙈' : '👁'} Gabarito</button>${showGab ? ` <span class="gab">${q.options.map((o, j) => q.correctIds.includes(o.id) ? LETTERS[j] : null).filter(Boolean).join(', ')}</span>` : ''}`
+    ? `<button class="small ghost" data-gab aria-pressed="${showGab}">${showGab ? '🙈 Ocultar gabarito' : '👁 Mostrar gabarito (aparece no telão)'}</button>${showGab ? ` <span class="gab">${q.options.map((o, j) => q.correctIds.includes(o.id) ? LETTERS[j] : null).filter(Boolean).join(', ')}</span>` : ''}`
     : '';
+  syncBarHeight();
 }
 
 document.addEventListener('click', async e => {
+  // clique com o mouse não deixa o foco preso no botão (Espaço/Enter seguem avançando); teclado mantém o foco
+  const ctl = e.target.closest('#controls button');
+  if (ctl && e.detail > 0) ctl.blur();
   const a = e.target.closest('[data-a]');
   if (a) {
     const action = a.dataset.a;
+    if (action === 'next') { a.disabled = true; await advance(); a.disabled = false; return; }
     if (action === 'end' && !await confirmDialog('Encerrar o quiz agora? Os participantes verão o resultado final.', 'Encerrar', true)) return;
     if (action === 'restart' && !await confirmRestart()) return;
     a.disabled = true;
@@ -227,7 +323,7 @@ function renderDrawer() {
   $('#dList').innerHTML = list.map(p => `<div class="prow"><span class="dotc ${p.connected ? '' : 'off'}" title="${p.connected ? 'Conectado' : 'Desconectado'}"></span>
     <span class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.name)}</span>
     ${S.phase === 'question' ? (p.answered ? '<span class="badge ok">respondeu</span>' : '<span class="badge">aguardando</span>') : ''}
-    ${S.phase !== 'lobby' ? `<span class="small muted" title="Posição · pontos">${ranks.get(p.name) || '–'}º · ${p.score}</span>` : ''}
+    ${S.phase !== 'lobby' ? `<span class="small muted tnum" title="Posição · pontos">${ranks.get(p.name) || '–'}º · ${p.score}</span>` : ''}
     <button class="small ghost danger" data-kick="${p.id}">Remover</button></div>`).join('') || '<div class="empty">Ninguém por aqui ainda.</div>';
 }
 $('#peopleBtn').onclick = () => { $('#drawer').classList.toggle('open'); renderDrawer(); };
@@ -236,16 +332,31 @@ $('#dSearch').oninput = renderDrawer;
 
 // ---------- tela cheia / ocultar controles / atalhos
 const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
-const toggleCtl = () => { $('#controls').classList.toggle('hide'); $('#showCtl').classList.toggle('hidden', !$('#controls').classList.contains('hide')); };
+const toggleCtl = () => {
+  const hide = $('#controls').classList.toggle('hide');
+  $('#showCtl').classList.toggle('hidden', !hide);
+  document.body.classList.toggle('ctl-hidden', hide);
+  fitStage();
+};
 $('#fsBtn').onclick = toggleFs;
 $('#hideBtn').onclick = toggleCtl;
 $('#showCtl').onclick = toggleCtl;
+// Avançar: Espaço, →, PageDown e Enter (passadores de slides enviam PageDown). PageUp não faz nada (não há voltar).
+const ADVANCE_KEYS = [' ', 'ArrowRight', 'PageDown', 'Enter'];
 document.addEventListener('keydown', e => {
-  if (e.target.matches('input, textarea') || document.querySelector('.modal-bg')) return;
+  if (e.target.matches('input, textarea, select, [contenteditable]') || document.querySelector('.modal-bg')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'f' || e.key === 'F') toggleFs();
   if (e.key === 'h' || e.key === 'H') toggleCtl();
   if (!S) return;
-  if ((e.key === ' ' || e.key === 'ArrowRight') && ['lobby', 'reveal', 'leaderboard'].includes(S.phase) && (S.phase !== 'lobby' || S.total)) { e.preventDefault(); act('next'); }
+  if (ADVANCE_KEYS.includes(e.key)) {
+    // Enter/Espaço sobre um botão ou link focado acionam o próprio botão e não avançam
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('button, a, [role="button"]')) return;
+    e.preventDefault();
+    if (e.repeat) return; // tecla mantida pressionada (repetição automática): um avanço só
+    // durante a pergunta nada avança pelo teclado (encerrar continua só pelo botão)
+    if (['lobby', 'reveal', 'leaderboard'].includes(S.phase) && (S.phase !== 'lobby' || S.total)) advance();
+  }
   if ((e.key === 'p' || e.key === 'P') && S.phase === 'question') act(S.paused ? 'resume' : 'pause');
 });
 
