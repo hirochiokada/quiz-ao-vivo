@@ -2,6 +2,7 @@
 // Servidor do Quiz ao Vivo.
 // Não grava nada em disco: os quizzes ficam no navegador do apresentador e são enviados
 // ao iniciar uma sessão. Assim funciona em hospedagens gratuitas (ex.: Render), cujo disco é apagado.
+const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
@@ -11,16 +12,32 @@ const { Server } = require('socket.io');
 const { nanoid } = require('nanoid');
 
 const { normalizeQuiz, validateForLive } = require('./quiz');
-const { SessionManager } = require('./session');
+const { SessionManager, MAX_PARTICIPANTS } = require('./session');
 const { toCsv, toXlsx, fileName } = require('./export');
+const { loadConfig } = require('./config');
+const { createLoginLimiter } = require('./loginlimit');
+
+// configuração: o servidor NÃO sobe sem ADMIN_PASSWORD válida
+const { config, errors: configErrors, warnings: configWarnings } = loadConfig(process.env);
+configWarnings.forEach(w => console.warn('[aviso] ' + w));
+if (configErrors.length) {
+  configErrors.forEach(e => console.error('[erro de configuração] ' + e));
+  console.error('O servidor não foi iniciado. Corrija as variáveis de ambiente acima e inicie de novo.');
+  process.exit(1);
+}
 
 const PORT = Number(process.env.PORT || 3000);
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
+const ADMIN_PASSWORD = config.adminPassword;
 const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/$/, '');
-if (!process.env.ADMIN_PASSWORD) console.warn('[aviso] ADMIN_PASSWORD não definido — usando a senha padrão "admin".');
 
 const app = express();
-app.set('trust proxy', true);
+try {
+  // quantos proxies há na frente (Render = 1). Define qual IP o Express considera o do cliente (req.ip).
+  app.set('trust proxy', config.trustProxy);
+} catch (e) {
+  console.error(`[erro de configuração] TRUST_PROXY="${process.env.TRUST_PROXY}" é inválido: use um número (ex.: 1), true/false ou uma lista de IPs/sub-redes.`);
+  process.exit(1);
+}
 app.disable('x-powered-by');
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -37,7 +54,7 @@ const TOKEN_TTL = 24 * 3600e3;
 const checkToken = t => {
   const exp = t && adminTokens.get(t);
   if (!exp) return false;
-  if (exp < Date.now()) { adminTokens.delete(t); return false; }
+  if (exp < Date.now()) { adminTokens.delete(t); revokeHostSockets(t); return false; }
   return true;
 };
 const safeEqual = (a, b) => {
@@ -45,25 +62,64 @@ const safeEqual = (a, b) => {
   const hb = crypto.createHash('sha256').update(String(b)).digest();
   return crypto.timingSafeEqual(ha, hb);
 };
+// o token só é aceito no cabeçalho Authorization (nunca na URL, para não vazar em histórico, logs ou Referer)
 function requireAdmin(req, res, next) {
   const h = req.get('authorization') || '';
-  const t = h.startsWith('Bearer ') ? h.slice(7) : req.query.t;
+  const t = h.startsWith('Bearer ') ? h.slice(7) : null;
   if (!checkToken(t)) return res.status(401).json({ error: 'Faça login novamente.' });
+  req.adminToken = t;
   next();
 }
 
 const smallJson = express.json({ limit: '100kb' });
 const bigJson = express.json({ limit: '25mb' }); // quizzes com imagens embutidas
 
+// limite de tentativas de login por IP (padrão: 5 erradas em 15 min → bloqueio de 15 min)
+const loginLimiter = createLoginLimiter({ maxAttempts: config.loginMaxAttempts, windowMs: config.loginWindowMs, blockMs: config.loginBlockMs });
+setInterval(() => {
+  loginLimiter.sweep();
+  for (const [t, exp] of adminTokens) if (exp < Date.now()) { adminTokens.delete(t); revokeHostSockets(t); }
+}, 60e3).unref();
+// Telões autenticados com um token que deixou de valer (logout ou expirado) saem da sala do apresentador:
+// host:state e host:snapshot (com tokens e respostas dos participantes) só vão a quem tem token válido.
+function revokeHostSockets(token) {
+  for (const socket of io.sockets.sockets.values()) {
+    if (!socket.data.host || socket.data.token !== token) continue;
+    const s = sessions.get(socket.data.hostCode);
+    if (s) socket.leave(s.hostRoom);
+    socket.data.host = false;
+    socket.data.hostCode = null;
+    socket.data.token = null;
+  }
+}
+const tooManyAttempts = (res, retryAfterSec) => {
+  const min = Math.max(1, Math.ceil(retryAfterSec / 60));
+  res.set('Retry-After', String(retryAfterSec)).status(429)
+    .json({ error: `Muitas tentativas. Tente de novo em ${min} minuto${min === 1 ? '' : 's'}.`, retryAfter: retryAfterSec });
+};
+
 app.post('/api/login', smallJson, (req, res) => {
+  const ip = req.ip || 'desconhecido';
+  const blocked = loginLimiter.check(ip);
+  if (blocked) return tooManyAttempts(res, blocked.retryAfterSec);
   if (!safeEqual(req.body && req.body.password || '', ADMIN_PASSWORD)) {
+    // contado na hora (síncrono): tentativas em paralelo não escapam do limite
+    const r = loginLimiter.fail(ip);
+    if (r.blocked) console.warn(`[login] ${new Date().toISOString()} IP ${ip} bloqueado por ${Math.round(config.loginBlockMs / 60e3)} min após ${r.attempts} tentativas erradas.`);
     return setTimeout(() => res.status(401).json({ error: 'Senha incorreta.' }), 400);
   }
+  loginLimiter.success(ip);
   const t = nanoid(32);
   adminTokens.set(t, Date.now() + TOKEN_TTL);
   res.json({ token: t });
 });
 app.get('/api/me', requireAdmin, (req, res) => res.json({ ok: true }));
+// "Sair" invalida o token também no servidor
+app.post('/api/logout', requireAdmin, (req, res) => {
+  adminTokens.delete(req.adminToken);
+  revokeHostSockets(req.adminToken);
+  res.json({ ok: true });
+});
 
 // ---------------- sessões
 app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
@@ -73,10 +129,24 @@ app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
   const s = sessions.create(quiz);
   res.json({ code: s.code });
 });
+const iso = t => (t ? new Date(t).toISOString() : null);
 app.get('/api/sessions', requireAdmin, (req, res) => res.json(sessions.list().map(s => ({
   code: s.code, title: s.quiz.title, phase: s.phase, participants: s.participants.size,
-  createdAt: new Date(s.createdAt).toISOString(),
+  sessionId: s.sessionId,
+  createdAt: iso(s.createdAt), startedAt: iso(s.startedAt), endedAt: iso(s.endedAt),
+  expiresAt: iso(s.expiresAt()), // até quando fica no servidor (se ele não reiniciar antes)
 }))));
+// restaura uma sessão a partir da cópia guardada no navegador do telão (servidor reiniciou ou "dormiu")
+app.post('/api/sessions/restore', requireAdmin, bigJson, (req, res) => {
+  try {
+    const { session: s, restored } = sessions.restore(req.body && req.body.snapshot);
+    if (restored) console.log(`[sessão] ${s.code} restaurada pelo apresentador: ${s.participants.size} participantes, fase ${s.phase}.`);
+    res.json({ code: s.code, restored });
+  } catch (e) {
+    if (!e.status) console.error(e);
+    res.status(e.status || 400).json({ error: e.status ? e.message : 'Não foi possível restaurar a sessão.' });
+  }
+});
 app.get('/api/sessions/:code/result', requireAdmin, (req, res) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sessão não encontrada.' });
@@ -100,7 +170,7 @@ app.get('/api/export/:code.:fmt', requireAdmin, async (req, res) => {
   if (!['csv', 'xlsx'].includes(req.params.fmt)) return res.status(404).end();
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sessão não encontrada.' });
-  sendExport(res, s.toResult(), req.params.fmt);
+  await sendExport(res, s.toResult(), req.params.fmt);
 });
 app.post('/api/export.:fmt', requireAdmin, bigJson, async (req, res) => {
   if (!['csv', 'xlsx'].includes(req.params.fmt)) return res.status(404).end();
@@ -145,27 +215,51 @@ app.get('/admin', page('admin.html'));
 app.get('/admin/quiz/:id', page('editor.html'));
 app.get('/admin/preview/:id', page('preview.html'));
 app.get('/host/:code', page('host.html'));
-app.get('/teste-carga', page('stress.html'));
+// teste de carga: desligado por padrão (ENABLE_LOAD_TEST). A página é só uma casca; o código dos robôs
+// vem de uma rota que exige token de administrador válido, conferido no servidor.
+if (config.enableLoadTest) {
+  const stressJs = fs.readFileSync(path.join(pub, 'stress.js'), 'utf8');
+  app.get('/teste-carga', page('stress.html'));
+  app.get('/api/load-test/stress.js', requireAdmin, (req, res) => {
+    res.set('Content-Type', 'application/javascript; charset=utf-8').set('Cache-Control', 'no-store')
+      .send(`const MAX_BOTS = ${MAX_PARTICIPANTS};\n${stressJs}`);
+  });
+}
 app.get('/join', page('play.html'));
 app.get('/j/:code', page('play.html'));
 app.get('/favicon.ico', (req, res) => res.status(204).end());
 app.get('/healthz', (req, res) => res.json({ ok: true, sessions: sessions.list().length }));
+
+// erros não tratados (ex.: JSON inválido, corpo grande demais): resposta JSON genérica, sem stack nem caminhos
+// do servidor, qualquer que seja o NODE_ENV. O detalhe fica só no log.
+// Erros do cliente (4xx, ex.: 400 JSON inválido, 413 corpo grande) mantêm o status; o resto vira 500.
+app.use((err, req, res, next) => {
+  const st = Number(err.status || err.statusCode);
+  const status = st >= 400 && st < 500 ? st : 500;
+  console.error(`[erro] ${new Date().toISOString()} ${req.method} ${req.path} → ${status}:`, status === 500 ? err : err.message);
+  if (res.headersSent) return next(err);
+  const msg = status === 500 ? 'Erro interno no servidor.' : status === 413 ? 'Conteúdo grande demais.' : 'Requisição inválida.';
+  res.status(status).json({ error: msg });
+});
 
 // ---------------- tempo real
 io.on('connection', socket => {
   socket.on('host:watch', ({ code, token } = {}, ack) => {
     if (!checkToken(token)) return ack && ack({ error: 'Faça login novamente.' });
     const s = sessions.get(code);
-    if (!s) return ack && ack({ error: 'Sessão não encontrada (o servidor pode ter sido reiniciado).' });
+    if (!s) return ack && ack({ error: 'Sessão não encontrada (o servidor pode ter sido reiniciado).', notFound: true });
     socket.data.host = true;
     socket.data.hostCode = s.code;
+    socket.data.token = token;
     socket.join(s.hostRoom);
     socket.emit('host:state', s.hostView());
+    socket.emit('host:snapshot', s.snapshot()); // cópia de segurança imediata para o navegador do telão
     ack && ack({ ok: true });
   });
 
   socket.on('host:action', ({ action, payload } = {}, ack) => {
     if (!socket.data.host) return ack && ack({ error: 'Não autorizado.' });
+    if (!checkToken(socket.data.token)) return ack && ack({ error: 'Faça login novamente.' }); // ex.: saiu no /admin
     const s = sessions.get(socket.data.hostCode);
     if (!s) return ack && ack({ error: 'Sessão não encontrada.' });
     try { s.action(action, payload); ack && ack({ ok: true }); } catch (e) {
@@ -194,5 +288,9 @@ io.on('connection', socket => {
   });
 });
 
-server.listen(PORT, () => console.log(`Quiz ao Vivo rodando em http://localhost:${PORT}  (apresentador: /admin)`));
-module.exports = { app, server };
+// os testes importam o módulo e sobem o servidor numa porta livre
+if (require.main === module) {
+  server.listen(PORT, () => console.log(`Quiz ao Vivo rodando em http://localhost:${PORT}  (apresentador: /admin)` +
+    (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
+}
+module.exports = { app, server, io };

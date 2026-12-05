@@ -10,9 +10,11 @@ Stack: Node.js 18+ · Express · Socket.IO (WebSocket) · front-end em HTML/JS p
 
 ```bash
 npm install
-ADMIN_PASSWORD=minhasenha npm start
+ADMIN_PASSWORD=uma-senha-com-12+ npm start
 # abra http://localhost:3000/admin
 ```
+
+A senha é **obrigatória sempre** (inclusive em desenvolvimento) e precisa ter **pelo menos 12 caracteres**. Sem ela, o servidor não inicia e explica o motivo no log. Não existe senha padrão.
 
 Para testar com celulares na mesma rede Wi-Fi, acesse pelo IP da máquina (ex.: `http://192.168.0.10:3000/admin`). Assim o QR Code aponta para um endereço que o celular alcança.
 
@@ -20,21 +22,30 @@ Para testar com celulares na mesma rede Wi-Fi, acesse pelo IP da máquina (ex.: 
 
 | Variável | Padrão | Uso |
 |---|---|---|
-| `ADMIN_PASSWORD` | `admin` | Senha da área administrativa. **Troque em produção.** |
+| `ADMIN_PASSWORD` | (nenhum, **obrigatória**) | Senha da área administrativa, com no mínimo 12 caracteres. Sem ela o servidor não sobe. |
 | `PUBLIC_URL` | (endereço acessado) | URL pública usada no QR Code, ex.: `https://quiz.suaempresa.com.br` |
 | `PORT` | `3000` | Porta HTTP |
-| `MAX_PARTICIPANTS` | `250` | Limite por sessão |
+| `NODE_ENV` | (vazio) | **Recomendado `production`** em qualquer publicação (a imagem Docker já define). Ativa os modos otimizados do Express e reforça que erros não exponham detalhes internos. |
+| `MAX_PARTICIPANTS` | `250` | Limite por sessão (também limita os robôs do teste de carga) |
+| `TRUST_PROXY` | `1` | Quantos proxies reversos há na frente do servidor (Render = 1). Define o IP real usado no limite de login. Use `0` se o servidor for acessado direto, sem proxy. Aceita também uma lista de IPs/sub-redes. Evite `true` (aceita IP forjado). |
+| `LOGIN_MAX_ATTEMPTS` | `5` | Senhas erradas permitidas por IP dentro da janela abaixo |
+| `LOGIN_WINDOW_MINUTES` | `15` | Janela de contagem das tentativas erradas |
+| `LOGIN_BLOCK_MINUTES` | `15` | Tempo de bloqueio do IP (o login responde HTTP 429 com `Retry-After`) |
+| `ENABLE_LOAD_TEST` | `false` | Liga a página `/teste-carga`. Desligada, a rota responde 404. Ligada, só funciona para o administrador logado. |
+
+Valores inválidos nessas variáveis impedem o servidor de subir, com a explicação no log. Veja `.env.example`.
 
 ## Publicação
 
 O app precisa de **um único processo Node com WebSocket**. Funciona em qualquer VPS, Render, Railway, Fly.io etc.
 
-**Render (gratuito):** New › Web Service › conectar o repositório › Build `npm install` › Start `npm start` › Instance type **Free** › variável `ADMIN_PASSWORD`. O endereço do QR Code é detectado sozinho. O serviço dorme após 15 min sem uso: abra o link 1–2 min antes do evento.
+**Render (gratuito):** New › Web Service › conectar o repositório › Build `npm install` › Start `npm start` › Instance type **Free** › variável `ADMIN_PASSWORD` (12+ caracteres; sem ela o deploy falha ao iniciar) e `NODE_ENV=production` (recomendada). `TRUST_PROXY` já vem com o valor certo para o Render (1). O endereço do QR Code é detectado sozinho. O serviço dorme após 15 min sem uso: abra o link 1–2 min antes do evento.
 
 **Docker:**
 ```bash
 docker build -t quiz-ao-vivo .
 docker run -d -p 3000:3000 -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://... quiz-ao-vivo
+# exposto direto, sem proxy na frente: acrescente -e TRUST_PROXY=0
 ```
 
 - Use HTTPS (a câmera do celular abre links https sem aviso).
@@ -48,7 +59,13 @@ docker run -d -p 3000:3000 -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://... quiz-
 3. **Iniciar**: abre a tela do apresentador com QR Code, código da sala e nomes de quem entrou. Ponha em tela cheia (F) no projetor.
 4. Os participantes escaneiam o QR Code, digitam o nome e esperam. Também podem acessar `/join` e digitar o código.
 5. Para conduzir o quiz, use os botões da barra inferior ou os atalhos: **Espaço/→** avança, **P** pausa ou retoma, **H** oculta os controles. Pelo painel 👥 você remove participantes. Também dá para bloquear novas entradas.
-6. No final, exporte para **Excel** ou **CSV**. O resultado também fica salvo no navegador, em /admin › Resultados.
+6. No final, exporte para **Excel** ou **CSV**. O resultado também fica salvo no navegador, em /admin › Resultados. Ele é salvo quando o telão vê a sessão encerrada (também ao abrir ou recarregar o telão depois do fim) e, com o /admin aberto, automaticamente para sessões iniciadas neste navegador. Em /admin › Sessões ao vivo, sessões encerradas mostram "salvo / não salvo", com **Salvar resultado**, **Excel** e **CSV**. Se faltar espaço no navegador, nenhum resultado antigo é apagado sem você confirmar.
+
+## Segurança
+
+- O token do apresentador só é aceito no cabeçalho `Authorization` (nunca na URL). "Sair" invalida o token no servidor.
+- Login com limite por IP: após 5 senhas erradas em 15 min, o IP fica bloqueado por 15 min (configurável).
+- `/teste-carga` fica desligado por padrão (`ENABLE_LOAD_TEST`). Ligado, o código dos robôs só é entregue a um administrador logado. A entrada de participantes não é limitada por IP, para não bloquear redes corporativas atrás do mesmo NAT.
 
 ## Regras de pontuação
 
@@ -65,12 +82,27 @@ Pontuação por tempo · mostrar a resposta correta · mostrar a pontuação ind
 ## Testes
 
 ```bash
-npm test                                        # regras de pontuação, validação, CSV
-npm run loadtest -- http://localhost:3000 250 senha   # 250 participantes simulados
+npm test                                        # pontuação, validação, CSV, configuração, limite de login, rotas, snapshot
+npm run loadtest -- http://localhost:3000 250 "sua-senha"   # 250 participantes simulados (sem senha padrão)
 ```
+
+O teste de carga pelo navegador (`/teste-carga`) exige `ENABLE_LOAD_TEST=true` e login de administrador.
 
 Resultado do teste de carga com 250 clientes: entradas em p95 = 2 ms; respostas em p99 = 3 ms; 1.250/1.250 respostas registradas; 0 erros.
 
 ## Reconexão
 
-Se o participante recarregar a página ou perder o sinal, ele volta automaticamente com o mesmo nome e a mesma pontuação (o identificador fica salvo no navegador). Se o servidor reiniciar durante uma sessão, essa sessão se perde; os quizzes e os resultados já encerrados continuam salvos no navegador do apresentador.
+Se o participante recarregar a página ou perder o sinal, ele volta automaticamente com o mesmo nome e a mesma pontuação (o identificador fica salvo no navegador).
+
+**Servidor reiniciou durante a sessão** (o Render "dormiu", caiu ou recebeu um novo deploy): o servidor não grava nada em disco, mas o telão guarda no navegador do apresentador uma **cópia de segurança** da sessão (código da sala, participantes, pontuações, respostas e pergunta atual), atualizada a cada mudança. Quando o servidor volta:
+
+1. O telão reconecta. Como o servidor reiniciado não conhece mais os logins, o apresentador faz login de novo e volta direto ao telão.
+2. O telão envia a cópia e a sessão é recriada com o **mesmo código**. Se estava numa pergunta, ela volta **pausada e com o tempo cheio**: clique em Retomar quando o público reconectar.
+3. Os celulares ficam em "Reconectando… aguardando o apresentador" por até 10 minutos e voltam sozinhos, com o mesmo nome e pontuação.
+
+Limitações:
+- A restauração depende da **aba do telão aberta** (ou de reabri-la depois, no **mesmo navegador**). Se ela estiver fechada, abra /admin: a sessão aparece como "Interrompida" com o botão **Abrir telão para restaurar**. Em outro computador não há cópia.
+- A cópia pode estar até ~1 s atrás (até ~5 s durante uma pergunta). Respostas dadas nesse intervalo se perdem e o participante pode responder de novo.
+- As imagens não vão na cópia: são recuperadas do quiz salvo no navegador. Se o quiz foi excluído ou a imagem trocada, a sessão volta sem aquela imagem.
+- Se o navegador estiver sem espaço, a cópia não é gravada e o telão avisa.
+- Sessões com mais de 24 h não são restauradas.

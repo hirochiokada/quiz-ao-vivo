@@ -19,6 +19,7 @@
     <form class="card stack" id="loginForm">
       <h2>Área do apresentador</h2>
       <div><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required></div>
+      <p id="loginErr" class="small" role="alert" style="color:var(--bad);margin:0"></p>
       <button class="primary big" style="width:100%;justify-content:center">Entrar</button>
       <p class="muted small" style="margin:0">É a senha que você definiu na hospedagem (variável <code>ADMIN_PASSWORD</code>).</p>
     </form>
@@ -65,18 +66,67 @@ function showLogin() {
 }
 $('#loginForm').onsubmit = async e => {
   e.preventDefault();
+  $('#loginErr').textContent = '';
   try {
     const r = await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('#pw').value }) });
     Auth.token = r.token;
     boot();
-  } catch (err) { toast(err.message, true); }
+  } catch (err) { $('#loginErr').textContent = err.message; } // inclui "Muitas tentativas. Tente de novo em X minutos."
 };
-$('#logout').onclick = () => { Auth.token = null; location.href = '/admin'; };
+// "Sair" invalida o token também no servidor
+$('#logout').onclick = async () => {
+  try { await fetch('/api/logout', { method: 'POST', headers: { authorization: 'Bearer ' + Auth.token } }); } catch {}
+  Auth.token = null; location.href = '/admin';
+};
+
+// 7.3: salva sozinho o resultado de sessões encerradas que foram iniciadas/conduzidas NESTE navegador
+const autoTried = new Set();
+async function autoSave(live) {
+  for (const s of live) {
+    if (s.phase !== 'ended' || !s.startedAt || !LiveStore.get(s.code) || ResultStore.has(s.sessionId) || autoTried.has(s.sessionId)) continue;
+    autoTried.add(s.sessionId);
+    try {
+      const out = await persistResult(await api(`/api/sessions/${encodeURIComponent(s.code)}/result`), { interactive: false });
+      if (out.ok && !out.already) { LiveStore.dropSnap(s.code); toast(`Resultado de ${s.title} salvo.`); }
+      else if (!out.ok) toast(`Não foi possível salvar sozinho o resultado de ${s.title}: falta espaço. Clique em "Salvar resultado".`, true);
+    } catch {}
+  }
+}
+
+function liveRow(s) {
+  const ended = s.phase === 'ended';
+  let status = `<span class="badge ${ended ? '' : 'ok'}">${PHASES[s.phase] || s.phase}</span>`, note = '';
+  const btns = [];
+  if (ended && s.startedAt) {
+    const saved = ResultStore.has(s.sessionId);
+    status = saved ? '<span class="badge ok">Encerrado · salvo</span>' : '<span class="badge warn">Encerrado · não salvo</span>';
+    if (!saved) {
+      note = `<div class="small muted" style="margin-top:.3rem">Fica no servidor até ${fmtDate(s.expiresAt)}. Um reinício do servidor apaga a sessão antes disso.</div>`;
+      btns.push(`<button class="small primary" data-save="${esc(s.code)}">Salvar resultado</button>`);
+    }
+    btns.push(`<button class="small" data-live-exp="xlsx" data-code="${esc(s.code)}">Excel</button>`, `<button class="small" data-live-exp="csv" data-code="${esc(s.code)}">CSV</button>`);
+  } else if (ended) {
+    status = '<span class="badge">Encerrado · sem respostas</span>';
+  }
+  btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/host/${esc(s.code)}" target="_blank">Abrir painel</a>`);
+  return `<tr><td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)}</td><td>${status}${note}</td><td>${s.participants}</td>
+    <td><div class="row end" style="gap:.3rem">${btns.join('')}</div></td></tr>`;
+}
+// sessão que tem cópia de segurança neste navegador mas sumiu do servidor (reinício, "sono" ou novo deploy)
+const interruptedRow = r => `<tr><td><b style="letter-spacing:.08em">${esc(r.code)}</b></td><td>${esc(r.snap.quiz && r.snap.quiz.title)}</td>
+  <td><span class="badge warn">Interrompida</span><div class="small muted" style="margin-top:.3rem">O servidor reiniciou. Abra o telão para restaurar a sessão com a cópia guardada neste navegador (cópia de ${fmtDate(r.updatedAt ? new Date(r.updatedAt).toISOString() : null)}).</div></td>
+  <td>${(r.snap.participants || []).length}</td>
+  <td><div class="row end" style="gap:.3rem"><a class="btn small primary" href="/host/${esc(r.code)}" target="_blank">Abrir telão para restaurar</a><button class="small ghost danger" data-discard="${esc(r.code)}">Descartar</button></div></td></tr>`;
 
 async function load() {
   const quizzes = QuizStore.list();
+  let live = await api('/api/sessions').catch(() => null);
+  const serverOk = !!live;
+  live = live || [];
+  await autoSave(live);
   const results = ResultStore.list();
-  const live = await api('/api/sessions').catch(() => []);
+  const liveCodes = new Set(live.map(s => s.code));
+  const interrupted = serverOk ? LiveStore.list().filter(r => r.snap && !liveCodes.has(r.code)) : [];
 
   $('#quizList').innerHTML = quizzes.length ? quizzes.map(q => {
     const errors = validateQuiz(q);
@@ -97,12 +147,8 @@ async function load() {
       </div>
     </div>`; }).join('') : '<div class="card empty" style="grid-column:1/-1">Nenhum quiz ainda. Clique em <b>+ Novo quiz</b> para começar<br><button class="small" id="loadExample" style="margin-top:1rem">ou carregue um quiz de exemplo</button></div>';
 
-  $('#liveWrap').classList.toggle('hidden', !live.length);
-  $('#liveList').innerHTML = live.map(s => `<tr>
-    <td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)}</td>
-    <td><span class="badge ${s.phase === 'ended' ? '' : 'ok'}">${PHASES[s.phase] || s.phase}</span></td>
-    <td>${s.participants}</td>
-    <td style="text-align:right"><a class="btn small primary" href="/host/${esc(s.code)}" target="_blank">Abrir painel</a></td></tr>`).join('');
+  $('#liveWrap').classList.toggle('hidden', !live.length && !interrupted.length);
+  $('#liveList').innerHTML = live.map(liveRow).join('') + interrupted.map(interruptedRow).join('');
 
   $('#resultList').innerHTML = results.length ? results.map(r => `<tr>
     <td>${fmtDate(r.endedAt)}</td><td>${esc(r.quizTitle)}</td><td>${esc(r.code)}</td><td>${r.participants.length}</td><td>${esc(r.participants[0] ? r.participants[0].name : '—')}</td>
@@ -171,8 +217,24 @@ document.addEventListener('click', async e => {
   }
   const del = e.target.closest('[data-del-result]');
   if (del && await confirmDialog('Excluir este resultado?', 'Excluir', true)) { ResultStore.remove(del.dataset.delResult); load(); }
+  // sessões ao vivo encerradas: salvar e exportar sem precisar do telão
+  const sv = e.target.closest('[data-save]');
+  if (sv) {
+    sv.disabled = true;
+    try {
+      const out = await persistResult(await api(`/api/sessions/${encodeURIComponent(sv.dataset.save)}/result`));
+      if (out.ok) { LiveStore.dropSnap(sv.dataset.save); toast('Resultado salvo em Resultados.'); }
+      else if (out.reason !== 'cancel') toast('O resultado não foi salvo. Exporte em Excel ou CSV.', true);
+    } catch (err) { toast(`Não foi possível buscar o resultado: ${err.message}`, true); }
+    load();
+  }
+  const lx = e.target.closest('[data-live-exp]');
+  if (lx) { lx.disabled = true; await downloadSessionExport(lx.dataset.code, lx.dataset.liveExp); lx.disabled = false; }
+  const dc = e.target.closest('[data-discard]');
+  if (dc && await confirmDialog('Descartar a cópia de segurança desta sessão? Ela não poderá mais ser restaurada.', 'Descartar', true)) { LiveStore.remove(dc.dataset.discard); load(); }
 });
 setInterval(() => { if (!$('#dash').classList.contains('hidden') && !document.hidden) load().catch(() => {}); }, 10000);
+LiveStore.prune();
 boot();
 </script>
 </body>

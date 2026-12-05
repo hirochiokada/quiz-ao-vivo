@@ -4,11 +4,19 @@
 const crypto = require('crypto');
 const { nanoid } = require('nanoid');
 const { scoreAnswer, rank } = require('./scoring');
+const { normalizeQuiz } = require('./quiz');
 
 const MAX_PARTICIPANTS = Number(process.env.MAX_PARTICIPANTS || 250);
 const ANSWER_GRACE_MS = 600;      // tolerância de rede após o fim do tempo
 const HOST_THROTTLE_MS = 150;     // agrega atualizações para o telão
 const NAME_MAX = 24;
+const ENDED_TTL_MS = 6 * 3600e3;  // sessão encerrada fica no servidor por 6 h
+const MAX_AGE_MS = 24 * 3600e3;   // qualquer sessão sai do servidor 24 h após criada
+// Cópia de segurança (snapshot) enviada ao telão, que a guarda no navegador para restaurar
+// a sessão se o servidor reiniciar. Durante a pergunta, com respostas chegando, o intervalo é maior.
+const SNAPSHOT_DELAY_MS = 1000;
+const SNAPSHOT_DELAY_QUESTION_MS = 5000;
+const PHASES = ['lobby', 'question', 'reveal', 'leaderboard', 'ended'];
 
 const shuffle = arr => {
   const a = [...arr];
@@ -255,6 +263,16 @@ class LiveSession {
     this.phase = 'ended';
     this.endedAt = Date.now();
     this.pushAll(); this.pushHost();
+    // métrica mínima de uso (sem nomes nem textos), para o log da hospedagem
+    console.log(JSON.stringify({
+      metrica: 'sessao_encerrada', data: new Date(this.endedAt).toISOString(),
+      perguntas: this.questions.length, perguntasRealizadas: this.index + 1, participantes: this.participants.size,
+    }));
+  }
+
+  // até quando a sessão fica no servidor (se ele não reiniciar antes)
+  expiresAt() {
+    return Math.min(this.endedAt ? this.endedAt + ENDED_TTL_MS : Infinity, this.createdAt + MAX_AGE_MS);
   }
 
   // ---------------- visões
@@ -363,6 +381,7 @@ class LiveSession {
       ...base,
       settings: this.settings,
       sessionId: this.sessionId,
+      startedAt: this.startedAt,
       participants: [...this.participants.values()]
         .sort((a, b) => a.joinedAt - b.joinedAt)
         .map(p => ({ id: p.id, name: p.name, connected: p.sockets.size > 0, score: p.score, answered: !!(q && p.answers[q.id]) })),
@@ -376,11 +395,80 @@ class LiveSession {
   }
 
   pushHost() {
+    this.scheduleSnapshot();
     if (this._hostTimer) return;
     this._hostTimer = setTimeout(() => {
       this._hostTimer = null;
       this.io.to(this.hostRoom).emit('host:state', this.hostView());
     }, HOST_THROTTLE_MS);
+  }
+
+  // ---------------- cópia de segurança para o telão (snapshot)
+  scheduleSnapshot() {
+    const delay = this.phase === 'question' ? SNAPSHOT_DELAY_QUESTION_MS : SNAPSHOT_DELAY_MS;
+    const due = Date.now() + delay;
+    if (this._snapTimer && this._snapDue <= due) return; // já há uma cópia agendada para antes
+    clearTimeout(this._snapTimer);
+    this._snapDue = due;
+    this._snapTimer = setTimeout(() => {
+      this._snapTimer = null;
+      const room = this.io.sockets && this.io.sockets.adapter && this.io.sockets.adapter.rooms.get(this.hostRoom);
+      if (room && room.size) this.io.to(this.hostRoom).emit('host:snapshot', this.snapshot());
+    }, delay);
+    if (this._snapTimer.unref) this._snapTimer.unref();
+  }
+
+  // Estado completo da sessão (inclui gabarito e tokens dos participantes: vai só para o telão autenticado).
+  // As imagens não entram: o telão as recupera do quiz salvo no navegador ao restaurar.
+  snapshot() {
+    return {
+      v: 1,
+      code: this.code,
+      sessionId: this.sessionId,
+      quizId: this.quizId,
+      createdAt: this.createdAt,
+      quiz: { ...this.quiz, questions: this.questions }, // perguntas na ordem desta sessão
+      phase: this.phase,
+      index: this.index,
+      locked: this.locked,
+      startedAt: this.startedAt,
+      endedAt: this.endedAt,
+      banned: [...this.banned],
+      participants: [...this.participants.values()].map(p => ({
+        id: p.id, token: p.token, name: p.name, joinedAt: p.joinedAt,
+        score: p.score, correctCount: p.correctCount, correctTimeMs: p.correctTimeMs,
+        answers: p.answers, lastResult: p.lastResult,
+      })),
+    };
+  }
+
+  // Aplica uma cópia já validada por sanitizeSnapshot (usado só na restauração).
+  applySnapshot(d) {
+    clearTimeout(this._qTimer);
+    this.sessionId = d.sessionId;
+    this.createdAt = d.createdAt;
+    this.questions = this.quiz.questions.map(q => ({ ...q, options: q.options.map(o => ({ ...o })) }));
+    this.phase = d.phase;
+    this.index = d.index;
+    this.locked = d.locked;
+    this.startedAt = d.startedAt;
+    this.endedAt = d.endedAt;
+    this.paused = false;
+    this.remainingMs = 0;
+    this.deadline = 0;
+    if (this.phase === 'question') {
+      // pergunta em andamento: volta PAUSADA e com o tempo cheio; o apresentador retoma quando o público reconectar
+      this.paused = true;
+      this.remainingMs = this.question.timeLimit * 1000;
+      this.deadline = Date.now() + this.remainingMs;
+    }
+    this.banned = new Set(d.banned);
+    this.participants.clear();
+    this.tokens.clear();
+    for (const p of d.participants) {
+      this.participants.set(p.id, { ...p, sockets: new Set() });
+      this.tokens.set(p.token, p.id);
+    }
   }
 
   // ---------------- resultado para exportação
@@ -424,6 +512,68 @@ function extractImages(quiz, code) {
   return { quiz: q, images };
 }
 
+// Valida e limpa uma cópia de segurança enviada pelo telão. Lança Error (com .status) se for inválida.
+const CODE_RE = /^[A-HJ-NP-Z2-9]{6}$/;
+function sanitizeSnapshot(snap) {
+  const bad = msg => Object.assign(new Error(msg), { status: 400 });
+  if (!snap || typeof snap !== 'object' || snap.v !== 1) throw bad('Cópia da sessão inválida ou de versão desconhecida.');
+  const code = String(snap.code || '').toUpperCase();
+  if (!CODE_RE.test(code)) throw bad('Cópia da sessão inválida (código da sala).');
+  const shortStr = (v, max) => (typeof v === 'string' && v && v.length <= max ? v : null);
+  const num = (v, max) => (Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : 0);
+  const time = v => (Number.isFinite(v) && v > 0 ? v : null);
+
+  const quiz = normalizeQuiz(snap.quiz && typeof snap.quiz === 'object' ? snap.quiz : {}, {
+    id: shortStr(snap.quizId, 40) || nanoid(10), createdAt: new Date().toISOString(),
+  });
+  if (!quiz.questions.length || quiz.questions.some(q => q.options.length < 2)) throw bad('Cópia da sessão inválida (perguntas).');
+  const qById = new Map(quiz.questions.map(q => [q.id, q]));
+
+  let phase = PHASES.includes(snap.phase) ? snap.phase : 'lobby';
+  let index = Number.isInteger(snap.index) ? snap.index : -1;
+  if ((phase === 'question' || phase === 'reveal' || phase === 'leaderboard') && (index < 0 || index >= quiz.questions.length)) phase = 'lobby';
+  if (phase === 'lobby') index = -1;
+  if (phase === 'ended') index = Math.min(Math.max(index, -1), quiz.questions.length - 1);
+
+  const participants = [];
+  const ids = new Set(), tokens = new Set(), names = new Set();
+  for (const p of (Array.isArray(snap.participants) ? snap.participants : []).slice(0, MAX_PARTICIPANTS)) {
+    if (!p || typeof p !== 'object') continue;
+    const id = shortStr(p.id, 40), token = shortStr(p.token, 64), name = cleanName(p.name);
+    const lower = name.toLocaleLowerCase('pt-BR');
+    if (!id || !token || name.length < 2 || ids.has(id) || tokens.has(token) || names.has(lower)) continue;
+    ids.add(id); tokens.add(token); names.add(lower);
+    const answers = {};
+    if (p.answers && typeof p.answers === 'object') {
+      for (const [qid, a] of Object.entries(p.answers)) {
+        const q = qById.get(qid);
+        if (!q || !a || typeof a !== 'object') continue;
+        const valid = new Set(q.options.map(o => o.id));
+        const chosen = [...new Set((Array.isArray(a.ids) ? a.ids : []).map(String))].filter(x => valid.has(x));
+        if (!chosen.length) continue;
+        answers[qid] = { ids: chosen, elapsedMs: num(a.elapsedMs, q.timeLimit * 1000), correct: !!a.correct, points: Math.round(num(a.points, q.points)) };
+      }
+    }
+    const lr = p.lastResult && typeof p.lastResult === 'object' ? p.lastResult : null;
+    participants.push({
+      id, token, name, joinedAt: time(p.joinedAt) || Date.now(),
+      score: Math.round(num(p.score, 1e9)), correctCount: Math.round(num(p.correctCount, 1e4)), correctTimeMs: num(p.correctTimeMs, 1e10),
+      answers, lastResult: lr ? { answered: !!lr.answered, correct: !!lr.correct, points: Math.round(num(lr.points, 1e5)) } : null,
+    });
+  }
+
+  const startedAt = phase === 'lobby' ? time(snap.startedAt) : (time(snap.startedAt) || Date.now());
+  return {
+    code, quiz, phase, index, participants,
+    sessionId: shortStr(snap.sessionId, 40) || nanoid(12),
+    createdAt: Math.min(time(snap.createdAt) || Date.now(), Date.now()),
+    locked: !!snap.locked,
+    startedAt,
+    endedAt: phase === 'ended' ? (time(snap.endedAt) || Date.now()) : null,
+    banned: (Array.isArray(snap.banned) ? snap.banned : []).filter(t => shortStr(t, 64)).slice(0, 1000),
+  };
+}
+
 class SessionManager {
   constructor(io) {
     this.io = io;
@@ -432,9 +582,25 @@ class SessionManager {
     setInterval(() => {
       const now = Date.now();
       for (const [code, s] of this.sessions) {
-        if ((s.endedAt && now - s.endedAt > 6 * 3600e3) || now - s.createdAt > 24 * 3600e3) this.sessions.delete(code);
+        if (now > s.expiresAt()) this.sessions.delete(code);
       }
     }, 10 * 60e3).unref();
+  }
+  // Recria uma sessão a partir da cópia guardada pelo telão (após reinício do servidor).
+  // Mantém código da sala, participantes (com seus tokens de reconexão), pontuações e pergunta atual.
+  restore(snap) {
+    const d = sanitizeSnapshot(snap);
+    const cur = this.sessions.get(d.code);
+    if (cur) {
+      if (cur.sessionId === d.sessionId) return { session: cur, restored: false }; // já restaurada (ex.: outra aba)
+      throw Object.assign(new Error('Já existe outra sessão ativa com esse código.'), { status: 409 });
+    }
+    if (Date.now() - d.createdAt > MAX_AGE_MS) throw Object.assign(new Error('Esta sessão tem mais de 24 horas e não pode ser restaurada.'), { status: 410 });
+    const { quiz, images } = extractImages(d.quiz, d.code);
+    const s = new LiveSession(this.io, quiz, d.code, images);
+    s.applySnapshot(d);
+    this.sessions.set(d.code, s);
+    return { session: s, restored: true };
   }
   create(quiz) {
     const code = makeCode(this.sessions);
@@ -447,4 +613,4 @@ class SessionManager {
   list() { return [...this.sessions.values()]; }
 }
 
-module.exports = { SessionManager, LiveSession, MAX_PARTICIPANTS };
+module.exports = { SessionManager, LiveSession, MAX_PARTICIPANTS, sanitizeSnapshot, ENDED_TTL_MS, MAX_AGE_MS };

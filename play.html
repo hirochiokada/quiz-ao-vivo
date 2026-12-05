@@ -83,17 +83,43 @@ function connect(creds) {
     socket.on('disconnect', () => { if (joined) $('#conn').classList.remove('hidden'); });
     socket.on('connect', () => {
       $('#conn').classList.add('hidden');
-      const s = saved(code);
-      const payload = s ? { code, token: s.token } : { code, name: creds.name };
-      socket.emit('join', payload, res => {
-        if (res.ok) { joined = true; remember(code, { token: res.token, name: res.name }); return; }
-        if (s) { remember(code, null); }                    // token inválido → pede nome de novo
-        socket.disconnect(); socket = null; ui = null;
-        if (res.notFound) return screenCode(res.error);
-        screenName(res.error);
-      });
+      tryJoin(creds);
     });
   }
+}
+
+// Se o servidor reiniciar, a sala some até o apresentador restaurá-la (o telão guarda uma cópia).
+// Quem já estava na sala espera, com o mesmo token, em vez de perder o lugar e a pontuação.
+const RESTORE_WAIT_MS = 10 * 60e3;
+let waitingSince = 0, joinTimer = null;
+function tryJoin(creds) {
+  clearTimeout(joinTimer);
+  const s = saved(code);
+  const payload = s ? { code, token: s.token } : { code, name: creds.name };
+  socket.emit('join', payload, res => {
+    if (res.ok) {
+      waitingSince = 0; joined = true;
+      $('#conn').classList.add('hidden'); $('#conn').textContent = 'Reconectando…';
+      remember(code, { token: res.token, name: res.name, at: Date.now() });
+      return;
+    }
+    // só espera por salas usadas nas últimas 24 h (o servidor nunca mantém uma sessão por mais tempo)
+    if (s && res.notFound && s.at && Date.now() - s.at < 24 * 3600e3) {
+      if (!waitingSince) waitingSince = Date.now();
+      if (Date.now() - waitingSince < RESTORE_WAIT_MS) {
+        $('#conn').textContent = 'Reconectando… aguardando o apresentador retomar a sala.';
+        $('#conn').classList.remove('hidden');
+        joinTimer = setTimeout(() => { if (socket && socket.connected) tryJoin(creds); }, 3000);
+        return;
+      }
+    }
+    waitingSince = 0;
+    $('#conn').classList.add('hidden'); $('#conn').textContent = 'Reconectando…';
+    if (s) { remember(code, null); }                    // token inválido → pede nome de novo
+    socket.disconnect(); socket = null; ui = null;
+    if (res.notFound) return screenCode(res.error);
+    screenName(res.error);
+  });
 }
 
 function onAnswer(ids) {

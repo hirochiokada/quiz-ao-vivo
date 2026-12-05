@@ -2,13 +2,18 @@
 'use strict';
 // Teste de carga: N participantes simulados entram, respondem todas as perguntas
 // e o resultado é conferido. Uso:
-//   node scripts/loadtest.js [url] [participantes] [senhaAdmin]
-//   node scripts/loadtest.js http://localhost:3000 250 admin
+//   npm run loadtest -- [url] [participantes] [senhaAdmin]
+//   npm run loadtest -- http://localhost:3000 250 "sua-senha-de-12+"
+// Sem a senha no 3º argumento, usa a variável ADMIN_PASSWORD. Não há senha padrão.
 const { io } = require('socket.io-client');
 
 const BASE = process.argv[2] || 'http://localhost:3000';
 const N = Number(process.argv[3] || 250);
-const PASS = process.argv[4] || process.env.ADMIN_PASSWORD || 'admin';
+const PASS = process.argv[4] || process.env.ADMIN_PASSWORD;
+if (!PASS) {
+  console.error('Informe a senha do administrador: npm run loadtest -- <url> <participantes> <senha>  (ou defina ADMIN_PASSWORD).');
+  process.exit(1);
+}
 const QUESTIONS = 5;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const api = async (path, opts = {}, token) => {
@@ -91,9 +96,11 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
     // fecha sozinha quando todos respondem (ou quando o tempo esgota)
     await waitFor(s => s.phase === 'reveal');
     console.log(`P${q + 1}: ${hostState.reveal.answered} respostas, ${hostState.reveal.correct} corretas, fechou em ${Date.now() - start} ms`);
-    await act('next'); // reveal -> leaderboard
-    await waitFor(s => s.phase === 'leaderboard');
-    await act('next'); // leaderboard -> próxima / fim
+    // reveal -> classificação, próxima pergunta ou fim: o servidor só mostra a classificação no modo "durante",
+    // nas perguntas marcadas e nunca depois da última (showsRankingAfter em session.js)
+    await act('next');
+    await waitFor(s => s.phase === 'leaderboard' || s.phase === 'ended' || (s.phase === 'question' && s.question.index === q + 1));
+    if (hostState.phase === 'leaderboard') await act('next'); // leaderboard -> próxima / fim
   }
   await waitFor(s => s.phase === 'ended');
   await sleep(500);

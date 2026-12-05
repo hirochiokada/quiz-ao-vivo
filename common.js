@@ -110,16 +110,61 @@ const QuizStore = {
 QuizStore.create.defaults = { speedScoring: true, showCorrectAnswer: true, rankingMode: 'during', rankingSize: 5, showPersonalScore: true, shuffleQuestions: false, shuffleOptions: false };
 
 const ResultStore = {
-  list() { try { return JSON.parse(localStorage.getItem('quiz_results') || '[]'); } catch { return []; } },
+  KEY: 'quiz_results',
+  list() { try { return JSON.parse(localStorage.getItem(this.KEY) || '[]'); } catch { return []; } },
+  has(id) { return !!id && this.list().some(x => x.sessionId === id); },
+  // Nunca apaga resultados antigos sozinho: se faltar espaço, retorna false e quem chamou decide (persistResult).
   add(r) {
-    let all = this.list().filter(x => x.sessionId !== r.sessionId);
+    const all = this.list().filter(x => x.sessionId !== r.sessionId);
     all.unshift(r);
-    for (;;) {
-      try { localStorage.setItem('quiz_results', JSON.stringify(all)); return true; }
-      catch { if (all.length <= 1) return false; all = all.slice(0, -1); } // descarta os mais antigos se faltar espaço
-    }
+    try { localStorage.setItem(this.KEY, JSON.stringify(all)); return true; } catch { return false; }
   },
-  remove(id) { localStorage.setItem('quiz_results', JSON.stringify(this.list().filter(x => x.sessionId !== id))); },
+  remove(id) { this.removeMany([id]); },
+  removeMany(ids) {
+    const set = new Set(ids);
+    try { localStorage.setItem(this.KEY, JSON.stringify(this.list().filter(x => !set.has(x.sessionId)))); } catch {}
+  },
+  // Quais resultados antigos (os mais antigos primeiro) precisariam sair para "r" caber, SEM apagar nada.
+  // [] = já cabe · null = não cabe nem sozinho. Mede o espaço livre gravando um texto temporário em outra chave.
+  spaceNeeded(r) {
+    const prev = localStorage.getItem(this.KEY) || '';
+    const old = this.list().filter(x => x.sessionId !== r.sessionId);
+    const fits = extra => {
+      if (extra <= 0) return true;
+      try { localStorage.setItem('quiz_space_probe', 'x'.repeat(extra)); return true; } catch { return false; }
+      finally { try { localStorage.removeItem('quiz_space_probe'); } catch {} }
+    };
+    for (let k = 0; k <= old.length; k++) {
+      const keep = old.slice(0, old.length - k);
+      if (fits(JSON.stringify([r, ...keep]).length - prev.length)) return old.slice(old.length - k).reverse();
+    }
+    return null;
+  },
+};
+
+// Sessões ao vivo iniciadas ou conduzidas NESTE navegador, com a cópia de segurança (snapshot)
+// enviada pelo servidor. Se o servidor reiniciar, o telão usa a cópia para restaurar a sessão.
+const LiveStore = {
+  PREFIX: 'quiz_live_',
+  MAX_AGE: 24 * 3600e3, // o servidor nunca mantém uma sessão por mais de 24 h
+  get(code) { try { return JSON.parse(localStorage.getItem(this.PREFIX + code)); } catch { return null; } },
+  list() {
+    const out = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(this.PREFIX)) { try { out.push(JSON.parse(localStorage.getItem(k))); } catch {} }
+    }
+    return out.filter(Boolean);
+  },
+  _put(rec) { try { localStorage.setItem(this.PREFIX + rec.code, JSON.stringify(rec)); return true; } catch { return false; } },
+  claim(code, quizId) { return this._put({ ...(this.get(code) || {}), code, quizId, createdAt: Date.now(), updatedAt: Date.now() }); },
+  saveSnap(code, snap) {
+    const rec = this.get(code) || { code, quizId: null, createdAt: Date.now() };
+    return this._put({ ...rec, snap, updatedAt: Date.now() });
+  },
+  dropSnap(code) { const rec = this.get(code); if (rec && rec.snap) { delete rec.snap; this._put(rec); } },
+  remove(code) { try { localStorage.removeItem(this.PREFIX + code); } catch {} },
+  prune() { const now = Date.now(); this.list().forEach(r => { if (!r.code || now - (r.createdAt || 0) > this.MAX_AGE) this.remove(r.code); }); },
 };
 
 // mesma validação do servidor, para mostrar pendências no editor
@@ -139,12 +184,111 @@ function validateQuiz(quiz) {
   return errors;
 }
 
-// baixa um arquivo gerado pelo servidor a partir de um POST
-async function downloadPost(path, body, fallbackName) {
-  const res = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + Auth.token }, body: JSON.stringify(body) });
-  if (!res.ok) { toast('Não foi possível gerar o arquivo.', true); return; }
+// Baixa um arquivo gerado pelo servidor, com o token no cabeçalho (nunca na URL). Retorna true se baixou.
+// notFoundMsg: mensagem para 404 (ex.: a sessão saiu do servidor).
+async function downloadFile(path, init, fallbackName, notFoundMsg) {
+  let res;
+  try {
+    res = await fetch(path, { ...init, headers: { ...(init && init.headers), authorization: 'Bearer ' + Auth.token } });
+  } catch { toast('Sem conexão com o servidor. Tente de novo.', true); return false; }
+  if (!res.ok) {
+    let msg = 'Não foi possível gerar o arquivo.';
+    if (res.status === 404 && notFoundMsg) msg = notFoundMsg;
+    else if (res.status === 401) msg = 'Sua sessão de administrador expirou. Faça login de novo em /admin.';
+    toast(msg, true);
+    return false;
+  }
   const name = (/filename="?([^";]+)"?/.exec(res.headers.get('content-disposition') || '') || [])[1] || fallbackName;
   downloadBlob(await res.blob(), name);
+  return true;
+}
+// a partir de um resultado guardado no navegador (POST)
+const downloadPost = (path, body, fallbackName) =>
+  downloadFile(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, fallbackName);
+// de uma sessão que ainda está no servidor (GET)
+const SESSION_GONE_MSG = 'A sessão não está mais no servidor (reinício ou limpeza automática). Exporte pelo resultado salvo em Administração › Resultados, se houver.';
+const downloadSessionExport = (code, fmt) => downloadFile(`/api/export/${encodeURIComponent(code)}.${fmt}`, {}, `resultado-${code}.${fmt}`, SESSION_GONE_MSG);
+
+// Diálogo com várias escolhas. "html" já deve vir escapado. Resolve com o "value" escolhido (ou null ao fechar).
+function choiceDialog(html, choices) {
+  return new Promise(resolve => {
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.innerHTML = `<div class="modal"><div style="margin-top:0">${html}</div>
+      <div class="row end" style="flex-wrap:wrap">${choices.map((c, i) => `<button data-i="${i}" class="${c.primary ? 'primary' : ''}" ${c.danger ? 'style="color:var(--bad)"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>`;
+    bg.addEventListener('click', e => {
+      const b = e.target.closest('[data-i]');
+      if (e.target === bg || b) { const v = b ? choices[+b.dataset.i].value : null; bg.remove(); resolve(v); }
+    });
+    document.body.appendChild(bg);
+    const p = bg.querySelector('.primary') || bg.querySelector('button');
+    if (p) p.focus();
+  });
+}
+const alertDialog = html => choiceDialog(html, [{ value: true, label: 'Entendi', primary: true }]);
+
+const resultLabel = r => `${fmtDate(r.endedAt)} · ${esc(r.quizTitle || 'Quiz')} (${r.participants ? r.participants.length : 0} participantes)`;
+
+// Escolher resultados para excluir. Resolve com a lista de sessionIds ou null (cancelou).
+function pickResultsDialog(preselected) {
+  const all = ResultStore.list();
+  const pre = new Set(preselected);
+  return new Promise(resolve => {
+    const bg = document.createElement('div');
+    bg.className = 'modal-bg';
+    bg.innerHTML = `<div class="modal"><p style="margin-top:0"><b>Escolha os resultados que serão excluídos deste navegador.</b><br>
+      <span class="small muted">A exclusão não pode ser desfeita. Exporte antes o que quiser guardar.</span></p>
+      <div style="max-height:45vh;overflow:auto">${all.map(r => `<label class="row" style="gap:.5rem;font-weight:400;margin:.3rem 0">
+        <input type="checkbox" value="${esc(r.sessionId)}" ${pre.has(r.sessionId) ? 'checked' : ''} style="width:auto">${resultLabel(r)}</label>`).join('')}</div>
+      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="primary" style="background:var(--bad);border-color:var(--bad)">Excluir selecionados</button></div></div>`;
+    bg.addEventListener('click', e => {
+      const r = e.target.dataset && e.target.dataset.r;
+      if (e.target !== bg && r == null) return;
+      const ids = r === '1' ? $$('input[type=checkbox]:checked', bg).map(i => i.value) : null;
+      bg.remove(); resolve(ids);
+    });
+    document.body.appendChild(bg);
+  });
+}
+
+// Salva um resultado neste navegador SEM descartar resultados antigos em silêncio.
+// Se faltar espaço e interactive=true, pergunta ao apresentador o que fazer.
+// Retorna { ok: true, already?: true } ou { ok: false, reason: 'space' | 'nospace' | 'cancel' }.
+async function persistResult(r, { interactive = true } = {}) {
+  if (ResultStore.has(r.sessionId)) return { ok: true, already: true };
+  for (let attempt = 0; attempt < 6; attempt++) {
+    if (ResultStore.add(r)) return { ok: true };
+    if (!interactive) return { ok: false, reason: 'space' };
+    const old = ResultStore.spaceNeeded(r);
+    if (old === null) {
+      await alertDialog(`<p style="margin-top:0"><b>Não há espaço neste navegador nem para este resultado.</b></p>
+        <p>Exporte agora em <b>Excel</b> ou <b>CSV</b> enquanto a sessão está no servidor.</p>
+        <p class="small muted">Para liberar espaço: em Administração, faça um <b>Backup</b> e exclua quizzes com muitas imagens.</p>`);
+      return { ok: false, reason: 'nospace' };
+    }
+    if (!old.length) continue; // o espaço apareceu nesse meio-tempo: tenta de novo
+    const choice = await choiceDialog(`<p style="margin-top:0"><b>Falta espaço neste navegador para salvar o resultado.</b></p>
+      <p>Para caber, ${old.length === 1 ? 'este resultado antigo precisaria ser removido' : `estes ${old.length} resultados antigos precisariam ser removidos`}:</p>
+      <ul class="small">${old.map(o => `<li>${resultLabel(o)}</li>`).join('')}</ul>
+      <p class="small muted">Nada foi apagado ainda.</p>`, [
+      { value: 'cancel', label: 'Cancelar' },
+      { value: 'pick', label: 'Escolher o que excluir' },
+      { value: 'export', label: 'Exportar os antigos e liberar espaço', primary: true },
+    ]);
+    if (choice === 'export') {
+      for (const o of old) {
+        if (!await downloadPost('/api/export.xlsx', o, 'resultado.xlsx')) return { ok: false, reason: 'cancel' }; // não apaga o que não foi exportado
+      }
+      ResultStore.removeMany(old.map(o => o.sessionId));
+    } else if (choice === 'pick') {
+      const ids = await pickResultsDialog(old.map(o => o.sessionId));
+      if (!ids) return { ok: false, reason: 'cancel' };
+      ResultStore.removeMany(ids);
+    } else {
+      return { ok: false, reason: 'cancel' };
+    }
+  }
+  return { ok: false, reason: 'space' };
 }
 function downloadBlob(blob, name) {
   const a = document.createElement('a');
@@ -157,6 +301,8 @@ async function startSession(quiz) {
   const win = window.open('about:blank', '_blank');
   try {
     const r = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ quiz }) });
+    LiveStore.prune();
+    LiveStore.claim(r.code, quiz.id); // a sessão foi iniciada neste navegador (cópia de segurança e salvamento automático)
     if (win) win.location = '/host/' + r.code; else location.href = '/host/' + r.code;
   } catch (e) {
     if (win) win.close();

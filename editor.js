@@ -40,7 +40,7 @@ function imageField(url, onChange, label = 'Adicionar imagem') {
   const draw = () => {
     wrap.innerHTML = url
       ? `<img src="${esc(url)}" alt=""><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/*" hidden></label><button type="button" class="small ghost danger" data-rm>Remover</button></div>`
-      : `<label class="btn small" style="margin:0">🖼 ${label}<input type="file" accept="image/*" hidden></label><div class="small" style="margin-top:.3rem">JPG, PNG, GIF ou WebP até 5 MB — ou arraste aqui</div>`;
+      : `<label class="btn small" style="margin:0">🖼 ${label}<input type="file" accept="image/*" hidden></label><div class="small" style="margin-top:.3rem">JPG, PNG, GIF ou WebP (reduzida automaticamente) — ou arraste aqui</div>`;
   };
   const set = async file => {
     wrap.style.opacity = .5;

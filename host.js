@@ -6,22 +6,33 @@ let endsAt = 0, tick = null, lastStageKey = '';
 let showGab = false;
 const seenChips = new Set();
 
+const goLogin = () => { Auth.token = null; setTimeout(() => location.href = '/admin?next=' + encodeURIComponent(location.pathname), 1200); };
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
+LiveStore.prune();
 
 const socket = io({ transports: ['websocket', 'polling'] });
-socket.on('connect', () => {
-  socket.emit('host:watch', { code, token: Auth.token }, r => {
-    if (r && r.error) {
-      stage.innerHTML = `<div class="empty" style="color:#fff;margin:auto"><h2>${esc(r.error)}</h2><a class="btn" href="/admin">Voltar ao painel</a></div>`;
-      if (/login/i.test(r.error)) { Auth.token = null; setTimeout(() => location.href = '/admin?next=' + encodeURIComponent(location.pathname), 1200); }
+let restoreAttempts = 0;
+function watch() {
+  socket.emit('host:watch', { code, token: Auth.token }, async r => {
+    if (!r || !r.error) { restoreAttempts = 0; return; }
+    let msg = r.error;
+    // o servidor reiniciou ("dormiu" ou novo deploy): tenta restaurar com a cópia guardada neste navegador
+    if (r.notFound && restoreAttempts++ < 2) {
+      const out = await restoreSession();
+      if (out === true) return watch();
+      if (out) msg = `${r.error} ${out}`;
     }
+    stage.innerHTML = `<div class="empty" style="color:#fff;margin:auto"><h2>${esc(msg)}</h2><a class="btn" href="/admin">Voltar ao painel</a></div>`;
+    if (/login/i.test(r.error)) goLogin();
   });
-});
+}
+socket.on('connect', watch);
 socket.on('disconnect', () => { $('#stat').textContent = 'Reconectando…'; });
 socket.on('host:state', s => {
   const prevPhase = S && S.phase, prevIdx = S && S.question && S.question.index, prevPaused = S && S.paused;
   S = s;
-  if (s.phase === 'ended' && prevPhase && prevPhase !== 'ended') saveResult();
+  // salva sempre que o telão vê uma sessão encerrada ainda não salva (inclusive ao abrir/recarregar depois do fim)
+  if (s.phase === 'ended') saveResult();
   if (s.question && s.phase === 'question' && (prevPhase !== 'question' || prevIdx !== s.question.index || prevPaused !== s.paused || !endsAt)) {
     endsAt = performance.now() + s.question.remainingMs;
   }
@@ -30,9 +41,57 @@ socket.on('host:state', s => {
 });
 
 const act = (action, payload) => new Promise(res => socket.emit('host:action', { action, payload }, r => {
-  if (r && r.error) toast(r.error, true);
+  if (r && r.error) { toast(r.error, true); if (/login/i.test(r.error)) goLogin(); }
   res(r);
 }));
+
+// ---------- cópia de segurança da sessão (snapshot) e restauração após reinício do servidor
+let snapWarned = false;
+socket.on('host:snapshot', snap => {
+  if (!snap || snap.code !== code) return;
+  if (snap.phase === 'ended' && ResultStore.has(snap.sessionId)) return LiveStore.dropSnap(code); // resultado já guardado
+  if (!LiveStore.saveSnap(code, snap) && !snapWarned) {
+    snapWarned = true;
+    showNotice('Não foi possível guardar neste navegador a cópia de segurança da sessão (espaço cheio). Se o servidor reiniciar, a sessão pode não ser restaurada ou voltar desatualizada.');
+  }
+});
+
+// As imagens não vão na cópia (ocupariam muito espaço): vêm do quiz salvo neste navegador, pelo id da pergunta.
+function withLocalImages(snap) {
+  const rec = LiveStore.get(code);
+  const local = rec && rec.quizId ? QuizStore.get(rec.quizId) : null;
+  const byId = new Map((local && local.questions || []).map(q => [q.id, q.image]));
+  const s = JSON.parse(JSON.stringify(snap));
+  s.quiz.coverImage = s.quiz.coverImage && local ? local.coverImage || null : null;
+  s.quiz.questions.forEach(q => { q.image = q.image ? byId.get(q.id) || null : null; });
+  return s;
+}
+
+// true = restaurou; texto = motivo da falha; null = não há cópia neste navegador
+async function restoreSession() {
+  const rec = LiveStore.get(code);
+  if (!rec || !rec.snap) return null;
+  stage.innerHTML = '<div class="empty" style="color:#fff;margin:auto"><h2>Restaurando a sessão…</h2><p>O servidor foi reiniciado. Usando a cópia guardada neste navegador.</p></div>';
+  lastStageKey = '';
+  try {
+    await api('/api/sessions/restore', { method: 'POST', body: JSON.stringify({ snapshot: withLocalImages(rec.snap) }) });
+    toast(rec.snap.phase === 'question'
+      ? 'Sessão restaurada. A pergunta foi pausada: clique em Retomar quando os participantes voltarem.'
+      : 'Sessão restaurada após reinício do servidor. Os participantes estão voltando.');
+    return true;
+  } catch (e) {
+    return `Não foi possível restaurar a cópia deste navegador: ${e.message}`;
+  }
+}
+
+// ---------- aviso fixo (falhas que o apresentador não pode deixar passar)
+function showNotice(msg, retry) {
+  const n = $('#notice');
+  n.innerHTML = `<span class="grow">${esc(msg)}</span>${retry ? '<button class="small" data-notice-retry>Tentar de novo</button>' : ''}<button class="small ghost" data-notice-close title="Fechar">✕</button>`;
+  n.classList.remove('hidden');
+  n._retry = retry || null;
+}
+const hideNotice = () => $('#notice').classList.add('hidden');
 
 // ---------- desenho do palco
 function draw() {
@@ -122,8 +181,8 @@ function renderControls() {
   } else if (S.phase === 'leaderboard') {
     b.push(`<button class="primary" data-a="next">${last ? 'Resultado final →' : 'Próxima pergunta →'}</button>`);
   } else if (S.phase === 'ended') {
-    const t = encodeURIComponent(Auth.token);
-    b.push(`<a class="btn small" href="/api/export/${code}.xlsx?t=${t}">⬇ Excel</a>`, `<a class="btn small" href="/api/export/${code}.csv?t=${t}">⬇ CSV</a>`);
+    // download via fetch com o token no cabeçalho (nunca na URL)
+    b.push('<button class="small" data-exp="xlsx">⬇ Excel</button>', '<button class="small" data-exp="csv">⬇ CSV</button>');
     b.push('<button class="small" data-a="restart">↻ Reiniciar sessão</button>');
   }
   if (S.phase !== 'ended' && S.phase !== 'lobby') b.unshift('<button class="small" data-a="end" style="opacity:.8">■ Encerrar quiz</button>');
@@ -141,11 +200,15 @@ document.addEventListener('click', async e => {
   if (a) {
     const action = a.dataset.a;
     if (action === 'end' && !await confirmDialog('Encerrar o quiz agora? Os participantes verão o resultado final.', 'Encerrar', true)) return;
-    if (action === 'restart' && !await confirmDialog('Reiniciar a sessão? Pontuações e respostas serão zeradas; os participantes conectados voltam para a sala de espera. As perguntas são mantidas.', 'Reiniciar', true)) return;
+    if (action === 'restart' && !await confirmRestart()) return;
     a.disabled = true;
     await act(action, action === 'lock' ? { locked: !S.locked } : undefined);
     a.disabled = false;
   }
+  const ex = e.target.closest('[data-exp]');
+  if (ex) { ex.disabled = true; await downloadSessionExport(code, ex.dataset.exp); ex.disabled = false; }
+  if (e.target.closest('[data-notice-close]')) hideNotice();
+  if (e.target.closest('[data-notice-retry]')) { const fn = $('#notice')._retry; hideNotice(); if (fn) fn(); }
   if (e.target.closest('[data-gab]')) { showGab = !showGab; renderControls(); }
   const k = e.target.closest('[data-kick]');
   if (k) {
@@ -186,13 +249,46 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'p' || e.key === 'P') && S.phase === 'question') act(S.paused ? 'resume' : 'pause');
 });
 
-// guarda o resultado final neste navegador (o servidor gratuito pode apagar tudo ao "dormir")
+// guarda o resultado final neste navegador (o servidor gratuito pode apagar tudo ao "dormir").
+// Uma tentativa por sessão; falhas ficam num aviso fixo com "Tentar de novo" (nunca em silêncio).
 let savedFor = null;
 async function saveResult() {
-  if (savedFor === S.sessionId) return;
-  savedFor = S.sessionId;
+  if (!S || S.phase !== 'ended' || !S.startedAt) return; // encerrada sem ter começado: nada a salvar
+  const sid = S.sessionId;
+  if (savedFor === sid) return;
+  savedFor = sid;
+  if (ResultStore.has(sid)) { LiveStore.dropSnap(code); return; } // já salvo (ex.: pelo /admin ou antes de recarregar)
+  const retry = () => { savedFor = null; saveResult(); };
+  let r;
   try {
-    const r = await api(`/api/sessions/${code}/result`);
-    if (r.startedAt && ResultStore.add(r)) toast('Resultado salvo em Administração › Resultados.');
-  } catch {}
+    r = await api(`/api/sessions/${code}/result`);
+  } catch (e) {
+    return showNotice(`Não foi possível buscar o resultado para salvar (${e.message}). Os botões Excel e CSV continuam disponíveis.`, retry);
+  }
+  const out = await persistResult(r);
+  if (out.ok) {
+    hideNotice();
+    LiveStore.dropSnap(code);
+    if (!out.already) toast('Resultado salvo em Administração › Resultados.');
+  } else {
+    showNotice('O resultado NÃO foi salvo neste navegador. Exporte agora em Excel ou CSV enquanto a sessão está no servidor.', retry);
+  }
+}
+
+// Reiniciar uma sessão encerrada apaga o resultado atual do servidor: protege o que não foi salvo
+async function confirmRestart() {
+  if (S.phase === 'ended' && S.startedAt && !ResultStore.has(S.sessionId)) {
+    const c = await choiceDialog(`<p style="margin-top:0"><b>O resultado desta sessão ainda não foi salvo neste navegador.</b></p>
+      <p>Ao reiniciar, pontuações e respostas são zeradas e o resultado atual será perdido.</p>`, [
+      { value: 'cancel', label: 'Cancelar' },
+      { value: 'nosave', label: 'Reiniciar sem salvar', danger: true },
+      { value: 'save', label: 'Salvar e reiniciar', primary: true },
+    ]);
+    if (c === 'nosave') return true;
+    if (c !== 'save') return false;
+    savedFor = null;
+    await saveResult();
+    return ResultStore.has(S.sessionId); // só reinicia se o resultado ficou salvo
+  }
+  return confirmDialog('Reiniciar a sessão? Pontuações e respostas serão zeradas; os participantes conectados voltam para a sala de espera. As perguntas são mantidas.', 'Reiniciar', true);
 }
