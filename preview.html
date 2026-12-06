@@ -10,7 +10,7 @@
   body { background: var(--surface-2); }
   .wrap { display: flex; gap: 2rem; justify-content: center; align-items: flex-start; padding: 1.5rem; flex-wrap: wrap; }
   /* o celular simulado usa os mesmos tokens de palco de /j/:codigo */
-  .phone { width: 390px; height: 780px; max-width: 94vw; border-radius: 44px; border: 12px solid var(--ink); overflow: hidden; position: relative; box-shadow: var(--shadow-2); background: linear-gradient(160deg, var(--stage-bg) 0%, var(--stage-bg-2) 100%); color: var(--stage-ink); transform: translateZ(0); }
+  .phone { width: 390px; height: 780px; max-width: 94vw; border-radius: 44px; border: 12px solid var(--ink); overflow: hidden; position: relative; box-shadow: var(--shadow-2); background: var(--stage-bg); color: var(--stage-ink); transform: translateZ(0); }
   .phone :focus-visible { outline-color: var(--focus-ring-stage); }
   .phone .pv-card :focus-visible { outline-color: var(--focus-ring); }
   .phone .pv { min-height: 100%; height: 100%; overflow-y: auto; }
@@ -87,7 +87,7 @@ function viewFor(step) {
   const v = {
     code: 'PREVIA', phase: step.phase, paused: false,
     quiz: { title: quiz.title, description: quiz.description, coverImage: quiz.coverImage, openingMessage: quiz.openingMessage, closingMessage: step.phase === 'ended' ? quiz.closingMessage : '', total: quiz.questions.length,
-      branding: Branding.publicView(quiz.branding) }, // mesma regra do servidor: null com a marca desligada
+      branding: step.phase === 'lobby' ? Branding.publicView(quiz.branding, 'player') : null }, // mesma regra do servidor: só na capa, sem imagem
     me: { name: 'Você (prévia)' },
   };
   if (st.showPersonalScore && step.phase !== 'lobby') v.me.score = total;

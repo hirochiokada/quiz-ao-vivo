@@ -163,18 +163,19 @@ test('restauração exige login e valida a cópia', async () => {
   assert.ok((await bad.json()).error);
 });
 
-// ---------- marca do cliente (H15) e versão (H25)
-const { testLogo, dataUrl } = require('./tools/png');
-const brandQuiz = branding => ({ title: 'Marca', branding, questions: [{ text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] }] });
+// ---------- capa personalizada (3.1.0) e versão (H10)
+const { testLogo, noisyLogo, dataUrl } = require('./tools/png');
+const brandQuiz = branding => ({ title: 'Marca', branding, questions: [{ text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] }, { text: 'P2', options: [{ text: 'A', correct: true }, { text: 'B' }] }] });
 const startSession = async (t, quiz) => (await fetch(`${base}/api/sessions`, { method: 'POST', headers: { ...auth(t), 'content-type': 'application/json' }, body: JSON.stringify({ quiz }) })).json();
 
-test('H15: branding chega ao /info, ao host:state e ao state; logo servido com o tipo preservado', async () => {
+test('H04/H08: telão recebe a capa com imagem; /info e o celular só cor, texto, fonte e logo; nada fora da capa', async () => {
   const { io: ioc } = require('socket.io-client');
   const t = await getToken('10.0.10.1');
-  const logo = testLogo();
-  const { code } = await startSession(t, brandQuiz({ enabled: true, bg: '0B4FA8', logo: dataUrl(logo), logoPlate: 'auto', scope: 'all', logoLum: 0.9, logoOpaque: false, script: 'x' }));
+  const logo = testLogo(), bg = noisyLogo(200);
+  const { code } = await startSession(t, brandQuiz({ enabled: true, bg: '0B4FA8', logo: dataUrl(logo), logoPlate: 'auto', logoLum: 0.9, logoOpaque: false, script: 'x',
+    textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage: dataUrl(bg), bgImageLum: 0.4, overlay: 40, scope: 'all' }));
   const info = await (await fetch(`${base}/api/sessions/${code}/info`)).json();
-  assert.deepStrictEqual(Object.keys(info.branding).sort(), ['bg', 'enabled', 'logo', 'logoPlate', 'plate', 'scope']);
+  assert.deepStrictEqual(Object.keys(info.branding).sort(), ['bg', 'enabled', 'font', 'logo', 'logoPlate', 'plate', 'textColor']);
   assert.strictEqual(info.branding.bg, '#0b4fa8');
   assert.match(info.branding.logo, new RegExp(`^/img/${code}/[\\w-]+$`));
   const img = await fetch(base + info.branding.logo);
@@ -187,40 +188,102 @@ test('H15: branding chega ao /info, ao host:state e ao state; logo servido com o
   try {
     const hostState = new Promise(r => h.once('host:state', r));
     assert.deepStrictEqual(await new Promise(r => h.emit('host:watch', { code, token: t }, r)), { ok: true });
-    assert.deepStrictEqual((await hostState).quiz.branding, info.branding);
+    const hb = (await hostState).quiz.branding;
+    assert.deepStrictEqual({ ...hb, bgImage: 0 }, { ...info.branding, scale: 150, overlay: 40, bgImage: 0 });
+    assert.match(hb.bgImage, new RegExp(`^/img/${code}/[\\w-]+$`));
+    const bgr = await fetch(base + hb.bgImage); // a imagem de fundo é validada e servida como o logo
+    assert.strictEqual(bgr.headers.get('content-type'), 'image/png');
+    assert.strictEqual(bgr.headers.get('x-content-type-options'), 'nosniff');
+    assert.ok(Buffer.from(await bgr.arrayBuffer()).equals(bg));
     const st = new Promise(r => p.once('state', r));
     assert.ok((await new Promise(r => p.emit('join', { code, name: 'Ana' }, r))).ok);
-    assert.deepStrictEqual((await st).quiz.branding, info.branding);
+    const ps = await st;
+    assert.deepStrictEqual(ps.quiz.branding, info.branding);
+    assert.ok(!JSON.stringify(ps).includes(hb.bgImage), 'o celular não recebe a imagem de fundo');
+    // primeira pergunta: telão e celular sem marca
+    const hq = new Promise(r => h.on('host:state', s => { if (s.phase === 'question') r(s); }));
+    const pq = new Promise(r => p.on('state', s => { if (s.phase === 'question') r(s); }));
+    assert.deepStrictEqual(await new Promise(r => h.emit('host:action', { action: 'next' }, r)), { ok: true });
+    assert.strictEqual((await hq).quiz.branding, null);
+    assert.strictEqual((await pq).quiz.branding, null);
+    // B1 (crit. 3): celular que entra durante a pergunta vê a tela de nome sem marca
+    const iq = await (await fetch(`${base}/api/sessions/${code}/info`)).json();
+    assert.strictEqual(iq.phase, 'question');
+    assert.strictEqual(iq.branding, null);
+    // encerrado: celular que abre /j/CODIGO vê o padrão, sem marca
+    const pe = new Promise(r => p.on('state', s => { if (s.phase === 'ended') r(s); }));
+    await new Promise(r => h.emit('host:action', { action: 'end' }, r));
+    assert.strictEqual((await pe).quiz.branding, null);
+    assert.strictEqual((await (await fetch(`${base}/api/sessions/${code}/info`)).json()).branding, null);
   } finally { h.close(); p.close(); }
 });
 
-test('H15 (crit. 7): marca desligada não expõe o logo em /info nem em rota /img', async () => {
+test('H08: imagem de fundo inválida (SVG, GIF, MIME trocado, URL externa, grande demais) é descartada sem recusar a sessão', async () => {
+  const t = await getToken('10.0.10.4');
+  const bad = [
+    'data:image/svg+xml;base64,' + Buffer.from('<svg/>').toString('base64'),
+    'data:image/gif;base64,' + Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1').toString('base64'),
+    'data:image/png;base64,' + Buffer.from('<html>x</html>').toString('base64'),
+    'https://externo.example/x.jpg',
+    dataUrl(noisyLogo(320)),
+  ];
+  for (const bgImage of bad) {
+    const r = await startSession(t, brandQuiz({ enabled: true, bg: '#0b4fa8', bgImage }));
+    assert.ok(r.code, bgImage.slice(0, 30));
+    const { io: ioc } = require('socket.io-client');
+    const h = await new Promise(res => { const c = ioc(base, { transports: ['websocket'], forceNew: true }); c.on('connect', () => res(c)); });
+    try {
+      const hs = new Promise(res => h.once('host:state', res));
+      await new Promise(res => h.emit('host:watch', { code: r.code, token: t }, res));
+      assert.strictEqual((await hs).quiz.branding.bgImage, null, bgImage.slice(0, 30));
+    } finally { h.close(); }
+  }
+});
+
+test('H04 (crit. 7 da 3.0.0): marca desligada não expõe logo nem imagem em /info', async () => {
   const t = await getToken('10.0.10.2');
-  const { code } = await startSession(t, brandQuiz({ enabled: false, bg: '#0b4fa8', logo: dataUrl(testLogo()) }));
+  const { code } = await startSession(t, brandQuiz({ enabled: false, bg: '#0b4fa8', logo: dataUrl(testLogo()), bgImage: dataUrl(testLogo()) }));
   const info = await (await fetch(`${base}/api/sessions/${code}/info`)).json();
   assert.strictEqual(info.branding, null);
-  const list = await (await fetch(`${base}/api/sessions`, { headers: auth(t) })).json();
-  assert.ok(list.some(s => s.code === code));
-  // quiz antigo, sem o campo: sessão abre normalmente, com a aparência padrão
+  // quiz antigo, sem o campo: sessão abre normalmente, com a capa padrão
   const old = await startSession(t, { title: 'Antigo', questions: [{ text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] }] });
   assert.strictEqual((await (await fetch(`${base}/api/sessions/${old.code}/info`)).json()).branding, null);
 });
 
-test('H15: logo inválido (SVG) é descartado sem recusar a sessão (PD-12)', async () => {
+test('H01: logo inválido (SVG) e fonte fora da lista são descartados sem recusar a sessão (PD-12)', async () => {
   const t = await getToken('10.0.10.3');
   const svg = 'data:image/svg+xml;base64,' + Buffer.from('<svg/>').toString('base64');
-  const r = await startSession(t, brandQuiz({ enabled: true, bg: '#ffe680', logo: svg }));
+  const r = await startSession(t, brandQuiz({ enabled: true, bg: '#ffe680', logo: svg, font: 'comic', scale: 999 }));
   assert.ok(r.code);
   const info = await (await fetch(`${base}/api/sessions/${r.code}/info`)).json();
-  assert.deepStrictEqual(info.branding, { enabled: true, bg: '#ffe680', logo: null, logoPlate: 'auto', scope: 'all', plate: false });
+  assert.deepStrictEqual(info.branding, { enabled: true, bg: '#ffe680', textColor: '#000000', font: 'atkinson', logo: null, logoPlate: 'auto', plate: false });
 });
 
-test('H25: versão pública vem do package.json e não aparece escrita à mão no cliente', async () => {
+test('H06: as 4 fontes servidas pelo próprio servidor como font/woff2, no teto de peso, com as licenças OFL', async () => {
+  const sizes = {};
+  for (const f of ['atkinson-next-var', 'montserrat-latin-var', 'domine-var', 'oswald-var']) {
+    const r = await fetch(`${base}/fonts/${f}.woff2`);
+    assert.strictEqual(r.status, 200, f);
+    assert.strictEqual(r.headers.get('content-type'), 'font/woff2', f);
+    const buf = Buffer.from(await r.arrayBuffer());
+    assert.strictEqual(buf.toString('latin1', 0, 4), 'wOF2', f);
+    sizes[f] = buf.length;
+  }
+  for (const f of ['montserrat-latin-var', 'domine-var', 'oswald-var']) assert.ok(sizes[f] <= 90 * 1024, `${f}: ${sizes[f]} bytes`);
+  assert.ok(sizes['montserrat-latin-var'] + sizes['domine-var'] + sizes['oswald-var'] <= 250 * 1024, JSON.stringify(sizes));
+  for (const lic of ['OFL', 'OFL-montserrat', 'OFL-domine', 'OFL-oswald']) {
+    const r = await fetch(`${base}/fonts/${lic}.txt`);
+    assert.strictEqual(r.status, 200, lic);
+    assert.match(await r.text(), /SIL OPEN FONT LICENSE Version 1\.1/, lic);
+  }
+});
+
+test('H10: versão 3.1.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
   const pkg = require('./package.json');
-  assert.strictEqual(pkg.version, '3.0.0');
+  assert.strictEqual(pkg.version, '3.1.0');
   const r = await fetch(`${base}/api/version`);
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { version: pkg.version });
+  assert.deepStrictEqual(await r.json(), { version: '3.1.0' });
   const fs = require('fs');
   for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js']) {
     assert.ok(!fs.readFileSync(require('path').join(__dirname, f), 'utf8').includes(pkg.version), `${f} não pode ter a versão escrita à mão`);

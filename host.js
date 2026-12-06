@@ -85,13 +85,18 @@ function withLocalImages(snap) {
   const s = JSON.parse(JSON.stringify(snap));
   s.quiz.coverImage = s.quiz.coverImage && local ? local.coverImage || null : null;
   s.quiz.questions.forEach(q => { q.image = q.image ? byId.get(q.id) || null : null; });
-  // logo da marca: também vem do quiz local (o logo atual; se foi removido ou o quiz excluído, volta só a cor)
+  // logo e imagem de fundo da capa: também vêm do quiz local (os atuais; se foram removidos ou o quiz excluído,
+  // a capa volta só com a cor). Quiz local da 3.0.0 é normalizado (Branding.normalize) antes de ser usado.
   const b = s.quiz.branding;
   if (b && typeof b === 'object') {
-    const lb = b.logo && local && local.branding && local.branding.logo ? local.branding : null;
+    const loc = local ? Branding.normalize(local.branding) : null;
+    const lb = b.logo && loc && loc.logo ? loc : null;
     b.logo = lb ? lb.logo : null;
     b.logoLum = lb ? lb.logoLum : null;
     b.logoOpaque = lb ? lb.logoOpaque === true : false;
+    const ib = b.bgImage && loc && loc.bgImage ? loc : null;
+    b.bgImage = ib ? ib.bgImage : null;
+    b.bgImageLum = ib ? ib.bgImageLum : null;
   }
   return s;
 }
@@ -145,12 +150,12 @@ function draw() {
   renderControls();
   renderDrawer();
   loadJoinHost();
-  // marca do cliente: entrada e encerramento sempre; perguntas/revelação/classificação só com scope "all"
+  // capa personalizada: só na sala de espera (versão 3.1). Da primeira pergunta em diante, palco padrão branco e preto, sem logo.
   const brand = S.quiz.branding, branded = Branding.activeFor(brand, S.phase);
-  const brandKey = branded ? brand.bg : '';
-  if (brandKey !== lastBrandKey) { Branding.apply(document.body, branded ? brand : null); lastBrandKey = brandKey; }
+  const brandKey = branded ? Branding.key(brand) : '';
+  if (brandKey !== lastBrandKey) { Branding.apply(document.body, branded ? brand : null); lastBrandKey = brandKey; lastStageKey = ''; }
   let html = '';
-  const top = `<div class="s-top">${branded ? Branding.logoHtml(brand, 'top-logo') : ''}<span class="pill">Sala <b class="code">${esc(fmtCode(code))}</b></span>${S.question && S.phase !== 'ended' ? `<span class="pill">Pergunta ${S.question.index + 1}/${S.question.total}</span>` : ''}
+  const top = `<div class="s-top"><span class="pill">Sala <b class="code">${esc(fmtCode(code))}</b></span>${S.question && S.phase !== 'ended' ? `<span class="pill">Pergunta ${S.question.index + 1}/${S.question.total}</span>` : ''}
     <span class="grow"></span>${joinBar(false)}<span class="pill">👥 ${S.connected}</span></div>`;
 
   if (S.phase === 'lobby') {
@@ -228,10 +233,23 @@ function fitChips() {
   more.textContent = hidden > 0 ? `+${hidden} participante${hidden === 1 ? '' : 's'}` : '';
 }
 
+// Tamanho do texto da capa (H07): se, na escala escolhida (até 200%), título, mensagem ou faixa de entrada não couberem
+// na altura (projetor 4:3, título longo), reduz a escala aos poucos até caber. O piso --tv-caption continua no CSS.
+function fitLobby() {
+  const lobby = stage.querySelector('.lobby');
+  if (!lobby) return;
+  lobby.style.removeProperty('--fit-s');
+  const info = lobby.querySelector('.lobby-info');
+  const over = () => lobby.scrollHeight > lobby.clientHeight + 1 || (info && info.scrollHeight > info.clientHeight + 1);
+  let s = parseFloat(getComputedStyle(lobby).getPropertyValue('--s')) || 1;
+  while (s > 0.5 && over()) { s -= 0.1; lobby.style.setProperty('--fit-s', s.toFixed(2)); }
+}
+
 // Pergunta, imagem e alternativas cabem na altura da tela (projetor 4:3/16:10): reduz --fit até caber,
 // sem descer abaixo de --tv-caption (piso garantido no CSS com max()). Se nem assim couber (caso extremo, V5 do PM),
 // liga .scrolling: só pergunta + imagem + alternativas rolam; timer, contador e faixa de entrada ficam visíveis.
 function fitStage() {
+  fitLobby();
   fitChips();
   stage.classList.remove('scrolling');
   stage.style.setProperty('--fit', '1');
@@ -241,6 +259,7 @@ function fitStage() {
 }
 let resizeTimer;
 window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { syncBarHeight(); fitStage(); }, 150); });
+if (document.fonts) document.fonts.addEventListener('loadingdone', () => fitStage()); // fonte da capa chegou: medidas mudam
 
 function updateTimer() {
   const t = $('#tt');

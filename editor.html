@@ -49,10 +49,23 @@
 
     <section class="card" aria-labelledby="brandTitle">
       <h2 id="brandTitle" style="margin-bottom:.2rem">Aparência</h2>
-      <p class="muted small" style="margin-top:0">Mostre a marca do cliente no telão e no celular dos participantes.</p>
-      <div class="field"><label class="check"><input type="checkbox" role="switch" id="bEnabled"><span><b>Usar a marca do cliente neste quiz</b></span></label></div>
+      <p class="muted small" style="margin-top:0">Personalize a capa: a sala de espera do telão e as telas de entrada do celular. Durante o quiz, telão e celular ficam em branco e preto.</p>
+      <div class="field"><label class="check"><input type="checkbox" role="switch" id="bEnabled"><span><b>Personalizar a capa deste quiz</b></span></label></div>
       <fieldset id="bFields" class="brand-fields">
-        <legend class="sr-only">Opções da marca do cliente</legend>
+        <legend class="sr-only">Opções da capa personalizada</legend>
+        <div class="field">
+          <div class="row" style="align-items:flex-end">
+            <div><label for="bColor">Cor de fundo</label><input type="color" id="bColor" class="brand-color"></div>
+            <div class="grow"><label for="bHex">Código da cor</label><input type="text" id="bHex" maxlength="7" placeholder="#FFFFFF" autocomplete="off" spellcheck="false" aria-describedby="bHexErr bContrast"></div>
+          </div>
+          <p id="bHexErr" class="small brand-err"></p>
+          <div id="bSwatches" class="swatches" role="group" aria-label="Sugestões de cor"></div>
+          <p class="muted small" style="margin:0">No celular a capa usa sempre esta cor, mesmo com imagem de fundo.</p>
+        </div>
+        <div class="field"><span class="label-like" id="bImgLabel">Imagem de fundo (só no telão)</span><div id="bImg" class="img-drop brand-bgimg" role="group" aria-labelledby="bImgLabel"></div>
+          <p id="bImgErr" class="small brand-err" role="alert"></p>
+          <label for="bOverlay" style="margin-top:.6rem">Escurecer / clarear o fundo</label>
+          <div class="brand-range"><span class="small muted" aria-hidden="true">Clarear</span><input type="range" id="bOverlay" min="-60" max="60" step="10" aria-describedby="bOverlayOut"><span class="small muted" aria-hidden="true">Escurecer</span><output id="bOverlayOut" for="bOverlay"></output></div></div>
         <div class="field"><span class="label-like" id="bLogoLabel">Logo</span><div id="bLogo" class="img-drop" role="group" aria-labelledby="bLogoLabel"></div>
           <p id="bLogoErr" class="small brand-err" role="alert"></p>
           <p id="bLogoMsg" class="small muted" aria-live="polite"></p></div>
@@ -63,15 +76,19 @@
         </fieldset>
         <div class="field">
           <div class="row" style="align-items:flex-end">
-            <div><label for="bColor">Cor de fundo</label><input type="color" id="bColor" class="brand-color"></div>
-            <div class="grow"><label for="bHex">Código da cor</label><input type="text" id="bHex" maxlength="7" placeholder="#1D2A6B" autocomplete="off" spellcheck="false" aria-describedby="bHexErr bContrast"></div>
+            <div><label for="bInk">Cor do texto</label><input type="color" id="bInk" class="brand-color"></div>
+            <div class="grow"><label for="bInkHex">Código da cor do texto</label><input type="text" id="bInkHex" maxlength="7" placeholder="#14142B" autocomplete="off" spellcheck="false" aria-describedby="bInkErr bInkHint bContrast"></div>
           </div>
-          <p id="bHexErr" class="small brand-err"></p>
-          <div id="bSwatches" class="swatches" role="group" aria-label="Sugestões de cor"></div>
+          <p id="bInkErr" class="small brand-err"></p>
+          <p id="bInkHint" class="muted small" style="margin:.2rem 0 0">Sugerimos branco ou preto conforme o fundo, até você escolher uma cor.</p>
           <div id="bContrast" aria-live="polite"></div>
         </div>
-        <div class="field"><label class="check"><input type="checkbox" id="bScope" aria-describedby="bScopeHint"><span>Usar também durante as perguntas e a classificação</span></label>
-          <p id="bScopeHint" class="muted small" style="margin:.2rem 0 0 1.6rem">Desmarcado, a marca aparece só na entrada e no encerramento (pódio final).</p></div>
+        <fieldset class="field brand-plate"><legend class="label-like">Fonte dos textos da capa</legend>
+          <div class="font-opts" id="bFonts"></div>
+        </fieldset>
+        <div class="field"><label for="bScale">Tamanho do texto da capa</label>
+          <div class="brand-range"><input type="range" id="bScale" min="80" max="200" step="10" aria-describedby="bScaleOut"><output id="bScaleOut" for="bScale"></output></div>
+          <p class="muted small" style="margin:.2rem 0 0">Vale no telão. No celular os tamanhos não mudam.</p></div>
         <div class="field brand-previews">
           <figure><figcaption class="small">Prévia: telão</figcaption><div id="miniTv" class="mini-tv stage" aria-hidden="true"></div></figure>
           <figure><figcaption class="small">Prévia: celular</figcaption><div id="miniPhone" class="mini-phone stage" aria-hidden="true"></div></figure>

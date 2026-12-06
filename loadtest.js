@@ -5,8 +5,9 @@
 //   npm run loadtest -- [url] [participantes] [senhaAdmin]
 //   npm run loadtest -- http://localhost:3000 250 "sua-senha-de-12+"
 // Sem a senha no 3º argumento, usa a variável ADMIN_PASSWORD. Não há senha padrão.
-// Por padrão o quiz usa a marca do cliente ligada, com logo PNG transparente de ~80 KB (critério 23 da 3.0.0):
-// cada participante busca /info e o logo antes de entrar, como o celular de verdade. "--sem-marca" desliga.
+// Por padrão o quiz usa a capa personalizada (3.1.0): logo PNG transparente de ~80 KB, imagem de fundo de ~250 KB
+// escurecida, fonte Oswald, tamanho 150% e cor de texto própria. Cada participante busca /info e o logo antes de
+// entrar, como o celular de verdade (o celular NÃO recebe a imagem de fundo: conferido). "--sem-marca" desliga.
 const { io } = require('socket.io-client');
 const { noisyLogo, dataUrl } = require('./tools/png');
 
@@ -36,7 +37,10 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   const quiz = {
       title: `Teste de carga ${N}`,
       settings: { speedScoring: true, rankingMode: 'during', rankingSize: 10 },
-      branding: WITH_BRAND ? { enabled: true, bg: '#0b4fa8', logo: dataUrl(noisyLogo(76)), logoPlate: 'auto', scope: 'all', logoLum: 0.5, logoOpaque: false } : undefined,
+      branding: WITH_BRAND ? {
+        enabled: true, bg: '#0b4fa8', logo: dataUrl(noisyLogo(76)), logoPlate: 'auto', logoLum: 0.5, logoOpaque: false,
+        textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage: dataUrl(noisyLogo(250)), bgImageLum: 0.4, overlay: 40,
+      } : undefined,
       questions: Array.from({ length: QUESTIONS }, (_, i) => ({
         text: `Pergunta ${i + 1}`, timeLimit: 8, points: 1000, multiple: i === 2,
         options: [{ text: 'A', correct: true }, { text: 'B', correct: i === 2 }, { text: 'C' }, { text: 'D' }],
@@ -46,12 +50,18 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   console.log(`Sessão ${code} criada${WITH_BRAND ? ' com a marca do cliente ligada' : ' sem marca'}. Conectando ${N} participantes…`);
   const info0 = await api(`/api/sessions/${code}/info`);
   if (WITH_BRAND && !(info0.branding && info0.branding.logo)) throw new Error('a sessão deveria ter a marca com logo: ' + JSON.stringify(info0.branding));
+  if (info0.branding && 'bgImage' in info0.branding) throw new Error('o celular não pode receber a imagem de fundo');
   let logoBytes = 0;
 
   const host = io(BASE, { transports: ['websocket'] });
   let hostState = null;
   host.on('host:state', s => { hostState = s; });
   await new Promise(r => host.emit('host:watch', { code, token }, r));
+  await sleep(300);
+  if (WITH_BRAND && !(hostState.quiz.branding && hostState.quiz.branding.bgImage && hostState.quiz.branding.font === 'oswald')) {
+    throw new Error('o telão deveria receber a capa com imagem e fonte: ' + JSON.stringify(hostState.quiz.branding && { ...hostState.quiz.branding, logo: '…' }));
+  }
+  let brandOutsideCapa = 0; // estados de pergunta/revelação/classificação/fim com marca (deve ficar em 0)
   const act = (action, payload) => new Promise(r => host.emit('host:action', { action, payload }, r));
 
   const joinLat = [], ansLat = [], errors = [];
@@ -74,6 +84,7 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
     c.state = null; c.name = name; c.correct = 0;
     c.on('state', s => {
       c.state = s;
+      if (s.quiz.branding && (s.phase !== 'lobby' || 'bgImage' in s.quiz.branding)) brandOutsideCapa++;
       if (s.phase === 'question' && s.question && !s.myAnswer && c.answeredIdx !== s.question.index) {
         c.answeredIdx = s.question.index;
         const q = s.question;
@@ -101,7 +112,10 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   await sleep(500);
   console.log(`Entradas: ${clients.length} em ${Date.now() - t0} ms | latência join p50=${pct(joinLat, .5)} p95=${pct(joinLat, .95)} máx=${Math.max(...joinLat)} ms`);
   console.log(`Telão vê: ${hostState.connected} conectados / ${hostState.total} inscritos`);
-  if (WITH_BRAND) console.log(`Marca: estado do telão com branding ${JSON.stringify({ ...hostState.quiz.branding, logo: hostState.quiz.branding && hostState.quiz.branding.logo ? '(url)' : null })}; logo baixado por participante: ${(logoBytes / 1024).toFixed(1)} KB`);
+  if (WITH_BRAND) {
+    const hb = hostState.quiz.branding || {};
+    console.log(`Capa: telão com ${JSON.stringify({ ...hb, logo: hb.logo ? '(url)' : null, bgImage: hb.bgImage ? '(url)' : null })}; logo baixado por participante: ${(logoBytes / 1024).toFixed(1)} KB; imagem de fundo: só o telão`);
+  }
 
   const waitFor = async (pred, ms = 15000) => {
     const t = Date.now();
@@ -136,6 +150,8 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   console.log(`Fim: ${ended}/${N} clientes viram "encerrado", ${withRank}/${N} receberam a própria posição`);
   console.log(`Top 3: ${hostState.leaderboard.slice(0, 3).map(r => `${r.rank}º ${r.name} ${r.score}`).join(' | ')}`);
   console.log(`CSV exportado com ${lines} linhas de participantes; acertos enviados pelos clientes: ${totalCorrect}`);
+  if (brandOutsideCapa) errors.push(`${brandOutsideCapa} estados do celular com marca fora da capa ou com imagem de fundo`);
+  console.log(`Marca fora da capa nos celulares: ${brandOutsideCapa} estados (esperado 0)`);
   console.log(errors.length ? `ERROS (${errors.length}):\n  ` + errors.slice(0, 10).join('\n  ') : 'Nenhum erro.');
   void serverCorrect;
 

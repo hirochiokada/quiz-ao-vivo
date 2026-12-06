@@ -53,10 +53,11 @@ async function screenName(err) {
     if (!r.ok) throw new Error((await r.json()).error);
     info = await r.json();
   } catch (e) { return screenCode(e.message || 'Sala não encontrada.'); }
-  // marca do cliente nas telas de entrada (nome) e em "encerrado" (PD-19)
-  const brand = Branding.activeFor(info.branding, 'entry') ? info.branding : null;
-  Branding.apply(document.body, brand);
-  if (info.phase === 'ended') return message('🏁', 'Este quiz já foi encerrado.', 'Obrigado pelo interesse!', Branding.logoHtml(brand, 'pv-logo'));
+  // capa personalizada só na tela de nome (versão 3.1): cor, cor do texto, fonte e logo; nunca a imagem de fundo.
+  // Quiz encerrado: padrão branco, sem logo (o servidor nem envia a marca).
+  const brand = info.phase !== 'ended' && Branding.activeFor(info.branding, 'entry') ? info.branding : null;
+  Branding.apply(document.body, brand, { image: false });
+  if (info.phase === 'ended') return message('🏁', 'Este quiz já foi encerrado.', 'Obrigado pelo interesse!');
   root.innerHTML = `<div class="pv-main">${Branding.logoHtml(brand, 'pv-logo')}<div class="pv-card pv-center">
     ${info.coverImage ? `<img class="pv-cover" src="${esc(info.coverImage)}" alt="">` : ''}
     <div class="muted small">Sala ${esc(info.code)}</div>
@@ -82,8 +83,9 @@ async function screenName(err) {
   };
 }
 
-function message(emoji, title, sub, logo = '') {
-  root.innerHTML = `<div class="pv-main pv-center">${logo}<div style="font-size:3rem">${emoji}</div><div class="pv-big">${esc(title)}</div><div class="pv-sub">${esc(sub || '')}</div></div>`;
+function message(emoji, title, sub) {
+  Branding.apply(document.body, null); // mensagens (encerrado, removido, reconectando) usam o palco padrão
+  root.innerHTML = `<div class="pv-main pv-center"><div style="font-size:3rem">${emoji}</div><div class="pv-big">${esc(title)}</div><div class="pv-sub">${esc(sub || '')}</div></div>`;
 }
 
 function connect(creds) {

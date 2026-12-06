@@ -186,7 +186,8 @@ const joinUrl = (req, code) => `${PUBLIC_URL || `${req.protocol}://${req.get('ho
 app.get('/api/sessions/:code/info', (req, res) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sala não encontrada. Confira o código.' });
-  res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: s.brand });
+  // capa do celular (tela de nome): visão sem imagem de fundo; quiz encerrado abre no padrão branco, sem logo
+  res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: s.phase === 'lobby' ? s.brandPlayer : null }); // marca só na capa (crit. 3)
 });
 app.get('/api/sessions/:code/qr.svg', async (req, res) => {
   const s = sessions.get(req.params.code);
@@ -210,14 +211,19 @@ const STATIC = {
   '/js/common.js': 'common.js', '/js/play-ui.js': 'play-ui.js', '/js/editor.js': 'editor.js', '/js/host.js': 'host.js',
   '/js/contrast.js': 'contrast.js', '/js/branding.js': 'branding.js',
   '/exemplo.json': 'exemplo.json',
-  '/fonts/OFL.txt': 'fonts/OFL.txt', // licença da fonte (SIL OFL 1.1), distribuída junto
+  // licenças das fontes (SIL OFL 1.1), distribuídas junto
+  '/fonts/OFL.txt': 'fonts/OFL.txt', '/fonts/OFL-montserrat.txt': 'fonts/OFL-montserrat.txt',
+  '/fonts/OFL-domine.txt': 'fonts/OFL-domine.txt', '/fonts/OFL-oswald.txt': 'fonts/OFL-oswald.txt',
 };
 for (const [url, file] of Object.entries(STATIC)) {
   app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=600').sendFile(path.join(pub, file)));
 }
-// Fonte da identidade 3.0 (Atkinson Hyperlegible Next, auto-hospedada: nenhuma requisição a domínio externo).
-// Cache longo: se o arquivo da fonte mudar, troque também o nome (e a URL em app.css).
-const FONTS = { '/fonts/atkinson-next-var.woff2': 'fonts/atkinson-next-var.woff2' };
+// Fontes auto-hospedadas (nenhuma requisição a domínio externo): Atkinson (identidade 3.0) e as 3 da capa (3.1.0).
+// O navegador só baixa a fonte que a capa usa. Cache longo: se o arquivo mudar, troque também o nome (e a URL em app.css).
+const FONTS = {
+  '/fonts/atkinson-next-var.woff2': 'fonts/atkinson-next-var.woff2', '/fonts/montserrat-latin-var.woff2': 'fonts/montserrat-latin-var.woff2',
+  '/fonts/domine-var.woff2': 'fonts/domine-var.woff2', '/fonts/oswald-var.woff2': 'fonts/oswald-var.woff2',
+};
 for (const [url, file] of Object.entries(FONTS)) {
   app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=31536000, immutable').type('font/woff2').sendFile(path.join(pub, file)));
 }

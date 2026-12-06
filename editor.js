@@ -236,37 +236,71 @@ function enableDrag(card, handle) {
   });
 }
 
-// ---------- cartão "Aparência": marca do cliente (H20, H21, H22)
+// ---------- cartão "Aparência": capa personalizada (versão 3.1: H05 a H09)
 const HEX_ERROR = 'Use o formato #RRGGBB, por exemplo #0B4FA8.';
 const fmtRatio = r => (Math.floor(r * 10) / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// Aviso de contraste (decisão 6): orienta, nunca impede salvar ou iniciar
+const CONTRAST_MSG = {
+  ok: 'Bom contraste',
+  low: 'Contraste baixo: pode ficar difícil de ler no projetor',
+  verylow: 'Contraste muito baixo: o texto e o código da sala podem ficar ilegíveis',
+};
 
 function brandingCard() {
   const b = quiz.branding = Branding.normalize(quiz.branding);
-  const hex = $('#bHex'), color = $('#bColor'), hexErr = $('#bHexErr'), logoErr = $('#bLogoErr');
+  const hex = $('#bHex'), color = $('#bColor'), hexErr = $('#bHexErr'), logoErr = $('#bLogoErr'), imgErr = $('#bImgErr');
+  const ink = $('#bInk'), inkHex = $('#bInkHex'), inkErr = $('#bInkErr');
   $('#bSwatches').innerHTML = Branding.SUGGESTIONS.map(s =>
     `<button type="button" class="swatch" data-bg="${s.bg}" title="${esc(s.name)}" aria-label="${esc(s.name)} (${s.bg.toUpperCase()})"></button>`).join('');
   $$('#bSwatches .swatch').forEach(el => { el.style.background = el.dataset.bg; }); // cor da sugestão (dado, não tema)
+  // fontes (lista fechada): cada nome escrito na própria fonte (DP-06: no editor as 4 podem ser baixadas)
+  $('#bFonts').innerHTML = Object.entries(Branding.FONTS).map(([k, f]) =>
+    `<label class="check font-${k}"><input type="radio" name="bFont" value="${k}"><span>${esc(f.name)}${k === 'atkinson' ? ' <span class="small muted">(padrão)</span>' : ''}</span></label>`).join('');
 
-  const showHexError = on => {
-    hexErr.textContent = on ? HEX_ERROR : '';
-    hex.setAttribute('aria-invalid', on ? 'true' : 'false');
+  const fieldError = (el, errEl, on) => { errEl.textContent = on ? HEX_ERROR : ''; el.setAttribute('aria-invalid', on ? 'true' : 'false'); };
+  // Sugestão automática do texto (decisão 5, DP-01): ao mudar o fundo (cor, imagem ou escurecer/clarear), a cor do texto
+  // acompanha só se ainda for a sugestão para o fundo anterior; se o apresentador escolheu outra, a dele prevalece.
+  const changeBackground = fn => {
+    const prev = Branding.suggestText(b);
+    fn();
+    if (b.textColor === prev) b.textColor = Branding.suggestText(b);
+    syncInputs(); refresh(); markDirty();
   };
-  const setColor = (c, { rewrite = true } = {}) => {
-    b.bg = c;
-    color.value = c;
-    if (rewrite) hex.value = c.toUpperCase();
-    showHexError(false);
-    refresh(); markDirty();
-  };
+  const setColor = (c, { rewrite = true } = {}) => changeBackground(() => { b.bg = c; if (!rewrite) hex.dataset.keep = '1'; });
+  const setInk = (c, { rewrite = true } = {}) => { b.textColor = c; if (!rewrite) inkHex.dataset.keep = '1'; syncInputs(); refresh(); markDirty(); };
+
+  function syncInputs() {
+    color.value = b.bg; ink.value = b.textColor;
+    if (!hex.dataset.keep) hex.value = b.bg.toUpperCase();
+    if (!inkHex.dataset.keep) inkHex.value = b.textColor.toUpperCase();
+    delete hex.dataset.keep; delete inkHex.dataset.keep;
+    fieldError(hex, hexErr, false); fieldError(inkHex, inkErr, false);
+    $('#bOverlay').value = String(b.overlay);
+    $('#bOverlay').disabled = !b.bgImage; // sem imagem o controle fica desabilitado (H09)
+    $('#bOverlayOut').textContent = !b.bgImage ? '–' : b.overlay > 0 ? `${b.overlay}% mais escuro` : b.overlay < 0 ? `${-b.overlay}% mais claro` : 'sem ajuste';
+    $('#bScale').value = String(b.scale);
+    $('#bScaleOut').textContent = `${b.scale}%`;
+    $$('input[name="bFont"]').forEach(r => { r.checked = r.value === b.font; });
+    $$('input[name="bPlate"]').forEach(r => { r.checked = r.value === b.logoPlate; });
+  }
 
   function contrastNote() {
-    const t = Branding.theme(b.bg);
-    const ink = t.tone === 'light' ? 'branco' : 'preto';
-    let html = t.contrast >= 7
-      ? `<span class="badge ok brand-note">Texto em ${ink} · contraste ${fmtRatio(t.contrast)}:1. Ótimo para projetor.</span>`
-      : `<span class="badge warn brand-note">Texto em ${ink} · contraste ${fmtRatio(t.contrast)}:1. Legível, mas em sala muito clara o projetor pode apagar a tela. Cores mais escuras ou mais claras funcionam melhor.</span>`;
-    if (t.luminance > 0.7) html += '<p class="small muted" style="margin:.4rem 0 0">ℹ Fundos muito claros perdem força no projetor. Se puder, teste na sala antes do evento.</p>';
-    return html;
+    const c = Branding.contrastInfo(b);
+    const cls = c.level === 'ok' ? 'ok' : c.level === 'low' ? 'warn' : 'bad';
+    // com imagem, diz onde está o problema (CX 2a): telão (imagem) ou celular (cor de fundo)
+    const where = !b.bgImage ? ` · ${fmtRatio(c.ratio)}:1`
+      : c.level === 'ok' ? ` no telão e no celular · ${fmtRatio(c.ratio)}:1`
+      : c.phone < c.tv ? ` no celular, que usa a cor de fundo · ${fmtRatio(c.phone)}:1`
+      : ` no telão, sobre a imagem · ${fmtRatio(c.tv)}:1`;
+    return `<span class="badge ${cls} brand-note">${CONTRAST_MSG[c.level]}${where}</span>`;
+  }
+
+  function drawImage() {
+    const box = $('#bImg');
+    box.innerHTML = b.bgImage
+      ? `<img src="${esc(b.bgImage)}" alt="Imagem de fundo da capa"><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="small ghost danger" data-rmimg>Remover</button></div>`
+      : `<label class="btn small" style="margin:0">🖼 Adicionar imagem de fundo<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+         <div class="small" style="margin-top:.3rem">JPG, PNG ou WebP, de preferência na horizontal (16:9). A imagem é reduzida automaticamente (até 1920 px e 300 KB).</div>`;
   }
 
   function drawLogo() {
@@ -277,34 +311,33 @@ function brandingCard() {
       : `<label class="btn small" style="margin:0">🖼 Adicionar logo<input type="file" accept="image/*" hidden></label>
          <div class="small" style="margin-top:.3rem">PNG com fundo transparente, na horizontal, com pelo menos 400 px de largura. Também aceita WebP e JPG. O logo é reduzido automaticamente.</div>`;
     const lb = $('.brand-logo-box', box);
-    if (lb) Branding.apply(lb, b); // o logo aparece sobre a cor escolhida, com a placa quando ela se aplica
-    // H21: avisos do logo (recalculados a cada troca de cor, de logo ou de fundo do logo)
+    if (lb) Branding.apply(lb, b); // o logo aparece sobre o fundo escolhido (com a imagem, se houver), com a placa quando ela se aplica
+    // avisos do logo, recalculados a cada troca de fundo, de logo ou de fundo do logo (no telão: imagem escurecida/clareada)
     let msg = '';
-    if (b.logo && b.logoOpaque) msg = 'Este logo tem fundo próprio. Para ficar integrado à cor escolhida, use um PNG com fundo transparente.';
-    else if (b.logo && b.logoPlate === 'auto' && Branding.needsPlate(b)) msg = 'Seu logo ficaria pouco visível sobre esta cor, então ele aparece sobre uma placa branca. Para mudar, escolha Sem fundo.';
-    else if (b.logo && b.logoPlate === 'auto' && Branding.lightLogoLowVisibility(b)) msg = 'Seu logo é claro e ficaria pouco visível sobre esta cor. Escolha uma cor de fundo mais escura ou envie a versão colorida do logo.';
+    if (b.logo && b.logoOpaque) msg = 'Este logo tem fundo próprio. Para ficar integrado ao fundo escolhido, use um PNG com fundo transparente.';
+    else if (b.logo && b.logoPlate === 'auto' && Branding.needsPlate(b)) msg = 'Seu logo ficaria pouco visível sobre este fundo, então ele aparece sobre uma placa branca. Para mudar, escolha Sem fundo.';
+    else if (b.logo && b.logoPlate === 'auto' && Branding.lightLogoLowVisibility(b)) msg = 'Seu logo é claro e ficaria pouco visível sobre este fundo. Escolha um fundo mais escuro ou envie a versão colorida do logo.';
     $('#bLogoMsg').textContent = msg;
   }
 
   function drawPreviews() {
-    const on = b.enabled ? b : null; // marca desligada: miniaturas no tema padrão 3.0
+    // as miniaturas usam as mesmas visões que o servidor manda ao telão e ao celular (marca desligada: capa padrão)
+    const tvB = Branding.publicView(b, 'host'), phB = Branding.publicView(b, 'player');
     const title = esc(quiz.title || 'Seu quiz');
     const tv = $('#miniTv'), ph = $('#miniPhone');
-    tv.innerHTML = `<div class="mini-join">Entre em ${esc(location.host)}/join · código ABC 123</div>
-      <div class="mini-body"><div class="mini-qr"></div><div class="mini-info">${on ? Branding.logoHtml(b) : ''}<div class="mini-title">${title}</div>
+    tv.innerHTML = `<div class="mini-join">Entre em ${esc(location.host)}/join · <b class="nowrap">código ABC 123</b></div>
+      <div class="mini-body"><div class="mini-qr"></div><div class="mini-info">${Branding.logoHtml(tvB)}<div class="mini-title">${title}</div>
       <div class="mini-chips"><span>Ana</span><span>Bruno</span><span>Carla</span><span>Davi</span></div></div></div>`;
-    ph.innerHTML = `${on ? Branding.logoHtml(b) : ''}<div class="mini-card"><div>Sala ABC123</div><div class="mini-ptitle">${title}</div><div class="mini-input">Seu nome</div><div class="mini-btn">Entrar</div></div>`;
-    Branding.apply(tv, on); Branding.apply(ph, on);
+    ph.innerHTML = `${Branding.logoHtml(phB)}<div class="mini-card"><div>Sala ABC123</div><div class="mini-ptitle">${title}</div><div class="mini-input">Seu nome</div><div class="mini-btn">Entrar</div></div><div class="mini-ptext">Você está dentro!</div>`;
+    Branding.apply(tv, tvB); Branding.apply(ph, phB, { image: false });
   }
 
   function refresh() {
     $('#bEnabled').checked = b.enabled;
     $('#bFields').disabled = !b.enabled; // desligado: controles visíveis, porém desabilitados (PD-26)
-    $$('input[name="bPlate"]').forEach(r => { r.checked = r.value === b.logoPlate; });
-    $('#bScope').checked = b.scope === 'all';
-    $('#bScopeHint').classList.toggle('hidden', b.scope === 'all');
     $$('#bSwatches .swatch').forEach(s => s.setAttribute('aria-pressed', String(s.dataset.bg === b.bg)));
     $('#bContrast').innerHTML = contrastNote();
+    drawImage();
     drawLogo();
     drawPreviews();
   }
@@ -317,40 +350,55 @@ function brandingCard() {
     Object.assign(b, { logo: r.logo, logoLum: r.logoLum, logoOpaque: r.logoOpaque });
     refresh(); markDirty();
   }
+  async function setImage(file) {
+    imgErr.textContent = '';
+    $('#bImg').style.opacity = .5;
+    const r = await uploadBgImage(file);
+    $('#bImg').style.opacity = 1;
+    if (r.error) { imgErr.textContent = r.error; return; } // a imagem anterior continua
+    changeBackground(() => Object.assign(b, { bgImage: r.bgImage, bgImageLum: r.bgImageLum }));
+  }
 
   $('#bEnabled').addEventListener('change', e => { b.enabled = e.target.checked; refresh(); markDirty(); });
   $$('input[name="bPlate"]').forEach(r => r.addEventListener('change', () => { if (r.checked) { b.logoPlate = r.value; refresh(); markDirty(); } }));
-  $('#bScope').addEventListener('change', e => { b.scope = e.target.checked ? 'all' : 'entry'; refresh(); markDirty(); });
+  $('#bFonts').addEventListener('change', e => { if (e.target.name === 'bFont' && e.target.checked) { b.font = e.target.value; refresh(); markDirty(); } });
+  $('#bScale').addEventListener('input', e => { b.scale = Number(e.target.value); $('#bScaleOut').textContent = `${b.scale}%`; refresh(); markDirty(); });
+  $('#bOverlay').addEventListener('input', e => changeBackground(() => { b.overlay = Number(e.target.value); }));
   color.addEventListener('input', () => setColor(Branding.normalizeColor(color.value) || b.bg));
+  ink.addEventListener('input', () => setInk(Branding.normalizeColor(ink.value) || b.textColor));
   // código digitado: aplica na hora quando já tem 6 dígitos; no fim (Enter/sair do campo) aceita #RGB, #RRGGBB, com ou sem "#"
-  hex.addEventListener('input', () => {
-    const v = hex.value.trim();
-    if (/^#?[0-9a-f]{6}$/i.test(v)) setColor(Branding.normalizeColor(v), { rewrite: false });
-  });
-  hex.addEventListener('change', () => {
-    const c = Branding.normalizeColor(hex.value.trim());
-    if (c) setColor(c); else showHexError(true); // a última cor válida é mantida
-  });
+  hex.addEventListener('input', () => { const v = hex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) setColor(Branding.normalizeColor(v), { rewrite: false }); });
+  hex.addEventListener('change', () => { const c = Branding.normalizeColor(hex.value.trim()); if (c) setColor(c); else fieldError(hex, hexErr, true); });
+  inkHex.addEventListener('input', () => { const v = inkHex.value.trim(); if (/^#?[0-9a-f]{6}$/i.test(v)) setInk(Branding.normalizeColor(v), { rewrite: false }); });
+  inkHex.addEventListener('change', () => { const c = Branding.normalizeColor(inkHex.value.trim()); if (c) setInk(c); else fieldError(inkHex, inkErr, true); });
   $('#bSwatches').addEventListener('click', e => { const s = e.target.closest('[data-bg]'); if (s) setColor(s.dataset.bg); });
-  const drop = $('#bLogo');
-  drop.addEventListener('change', e => { if (e.target.files && e.target.files[0]) setLogo(e.target.files[0]); e.target.value = ''; });
-  drop.addEventListener('click', e => {
+
+  const fileDrop = (el, onFile) => {
+    el.addEventListener('change', e => { if (e.target.files && e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; });
+    el.addEventListener('dragover', e => { if (!$('#bFields').disabled && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+    el.addEventListener('drop', e => { e.preventDefault(); if (!$('#bFields').disabled && e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); });
+  };
+  fileDrop($('#bLogo'), setLogo);
+  fileDrop($('#bImg'), setImage);
+  $('#bLogo').addEventListener('click', e => {
     if (!e.target.closest('[data-rmlogo]')) return;
     Object.assign(b, { logo: null, logoLum: null, logoOpaque: false }); // só o logo sai
     logoErr.textContent = '';
     refresh(); markDirty();
   });
-  drop.addEventListener('dragover', e => { if (!$('#bFields').disabled && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
-  drop.addEventListener('drop', e => { e.preventDefault(); if (!$('#bFields').disabled && e.dataTransfer.files[0]) setLogo(e.dataTransfer.files[0]); });
+  $('#bImg').addEventListener('click', e => {
+    if (!e.target.closest('[data-rmimg]')) return;
+    imgErr.textContent = '';
+    changeBackground(() => Object.assign(b, { bgImage: null, bgImageLum: null, overlay: 0 })); // removida: a capa usa a cor de fundo
+  });
   $('#bReset').addEventListener('click', async () => {
-    if (!await confirmDialog('Remover o logo e a cor deste quiz e voltar à aparência padrão?', 'Voltar ao padrão')) return;
+    if (!await confirmDialog('Remover a imagem, o logo, a cor e a fonte deste quiz e voltar à capa padrão (branco e preto)?', 'Voltar ao padrão')) return;
     Object.assign(b, Branding.DEFAULTS); // PD-24: também desliga o interruptor
-    hex.value = b.bg.toUpperCase(); color.value = b.bg; showHexError(false); logoErr.textContent = '';
-    refresh(); markDirty();
+    logoErr.textContent = ''; imgErr.textContent = '';
+    syncInputs(); refresh(); markDirty();
   });
 
-  hex.value = b.bg.toUpperCase();
-  color.value = b.bg;
+  syncInputs();
   refresh();
 }
 

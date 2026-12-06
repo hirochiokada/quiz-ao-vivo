@@ -28,8 +28,9 @@ test('H01: tokens com os valores exatos da tabela 6.3 do CX', () => {
     '--success': '#0b7f3e', '--success-ink': '#0a6b34', '--success-soft': '#dcf7e7',
     '--danger': '#c8303a', '--danger-ink': '#a8202a', '--danger-soft': '#fde3e4',
     '--warning': '#f5a524', '--warning-ink': '#3b2500', '--warning-soft': '#fff3d6', '--warning-soft-ink': '#8a5a00',
-    '--stage-bg': '#0f1535', '--stage-bg-2': '#1d2a6b', '--stage-ink': '#ffffff', '--stage-ink-2': '#c9cdf2',
-    '--stage-surface': 'rgba(255,255,255,.10)', '--stage-cta-bg': '#ffffff', '--stage-cta-ink': '#3b3fd8', '--focus-ring-stage': '#ffd166',
+    // palco 3.1.0: branco e preto (escopo 3.1, decisão 3); --stage-ink-2 e --stage-surface: valores do Dev, a revisar pelo CX
+    '--stage-bg': '#ffffff', '--stage-bg-2': '#ffffff', '--stage-ink': '#14142b', '--stage-ink-2': '#3f3f55',
+    '--stage-surface': '#ececf2', '--stage-cta-bg': '#3b3fd8', '--stage-cta-ink': '#ffffff', '--focus-ring-stage': '#3b3fd8', '--opt-border': '#5c5c75',
     '--opt-1': '#c8303a', '--opt-2': '#2f6fec', '--opt-3': '#e9a100', '--opt-4': '#0b7f3e', '--opt-5': '#8e4ec6', '--opt-6': '#c2501a',
     '--opt-ink': '#ffffff', '--opt-3-ink': '#14142b',
     '--rank-1': '#f5b301', '--rank-2': '#a9b4c2', '--rank-3': '#d08a4f', '--rank-ink': '#14142b',
@@ -54,13 +55,13 @@ test('H01/H02: contrastes da tabela 6.3 (texto ≥ 4,5:1, texto grande e compone
     ['--on-primary', '--success', 5.10], ['--success-ink', '--success-soft', 5.84],
     ['--on-primary', '--danger', 5.33], ['--danger-ink', '--danger-soft', 5.95], ['--danger-ink', '--surface', 7.23],
     ['--warning-ink', '--warning', 7.09], ['--warning-soft-ink', '--warning-soft', 5.37],
-    ['--stage-ink', '--stage-bg', 17.7], ['--stage-ink', '--stage-bg-2', 13.2],
-    ['--stage-ink-2', '--stage-bg', 11.4], ['--stage-ink-2', '--stage-bg-2', 8.5], ['--focus-ring-stage', '--stage-bg', 12.3],
+    ['--stage-ink', '--stage-bg', 18.0], ['--stage-ink', '--stage-bg-2', 18.0],
+    ['--stage-ink-2', '--stage-bg', 7], ['--stage-ink-2', '--stage-bg-2', 7], ['--focus-ring-stage', '--stage-bg', 3],
     ['--opt-ink', '--opt-1', 5.33], ['--opt-ink', '--opt-2', 4.56], ['--opt-3-ink', '--opt-3', 8.0], ['--opt-ink', '--opt-4', 5.10],
     ['--opt-ink', '--opt-5', 5.18], ['--opt-ink', '--opt-6', 4.71],
     ['--rank-ink', '--rank-1', 9.5], ['--rank-ink', '--rank-2', 8.4], ['--rank-ink', '--rank-3', 6.2],
     // complementos usados nesta versão
-    ['--stage-cta-ink', '--stage-cta-bg', 7.27], ['--warning', '--stage-bg', 3], ['--warning', '--stage-bg-2', 3],
+    ['--stage-cta-ink', '--stage-cta-bg', 7.27], ['--stage-alert', '--stage-bg', 4.5], ['--opt-border', '--stage-bg', 6.48],
     ['--bar-ink', '--bar-bg', 4.5], ['--bar-ink-2', '--bar-bg', 4.5], ['--danger-ink', '--danger-soft', 4.5],
   ];
   for (const [fg, bg, min] of pairs) {
@@ -68,8 +69,8 @@ test('H01/H02: contrastes da tabela 6.3 (texto ≥ 4,5:1, texto grande e compone
     assert.ok(r >= min - 0.05 && r >= 3, `${fg} sobre ${bg}: ${r.toFixed(2)}:1 (esperado ≥ ${min})`);
   }
   // camadas translúcidas sobre o palco e sobre a barra de controles
-  assert.ok(contrastRatio(hex('--stage-ink'), over('--stage-surface', '--stage-bg-2')) >= 9.8 - 0.05, 'texto branco sobre --stage-surface');
-  assert.ok(contrastRatio(hex('--stage-ink-2'), over('--stage-surface', '--stage-bg-2')) >= 4.5, '--stage-ink-2 sobre --stage-surface');
+  assert.ok(contrastRatio(hex('--stage-ink'), hex('--stage-surface')) >= 7, 'texto sobre --stage-surface');
+  assert.ok(contrastRatio(hex('--stage-ink-2'), hex('--stage-surface')) >= 7, '--stage-ink-2 sobre --stage-surface');
   assert.ok(contrastRatio(hex('--bar-ink'), over('--bar-surface', '--bar-bg')) >= 4.5, 'botões da barra');
   assert.ok(contrastRatio(hex('--stage-ink'), over('--stage-overlay', '--stage-bg-2')) >= 4.5, 'sobreposição de pausa');
 });
@@ -139,4 +140,74 @@ test('H03: fonte woff2 ≤ 100 KB, variável 200–800, acentos do português, a
   assert.match(read('fonts/OFL.txt'), /SIL OPEN FONT LICENSE Version 1\.1/);
   assert.match(appCss, /font-display: swap/);
   assert.match(appCss, /url\("\/fonts\/atkinson-next-var\.woff2"\)/);
+});
+
+// ---------- 3.1.0: palco branco e preto (H02), bordas (H03) e fontes da capa (H06)
+test('H02 (crit. 5): palco padrão branco com texto #14142b, ≥ 7:1 para texto e superfícies, ≥ 4,5:1 no timer em alerta', () => {
+  assert.strictEqual(hex('--stage-bg'), '#ffffff');
+  assert.strictEqual(hex('--stage-ink'), '#14142b');
+  for (const fg of ['--stage-ink', '--stage-ink-2']) {
+    for (const bg of ['--stage-bg', '--stage-bg-2', '--stage-surface']) {
+      const r = contrastRatio(hex(fg), hex(bg));
+      assert.ok(r >= 7, `${fg} sobre ${bg}: ${r.toFixed(2)}:1`);
+    }
+  }
+  assert.ok(contrastRatio(hex('--stage-alert'), hex('--stage-bg')) >= 4.5, 'timer nos últimos 5 s');
+  assert.ok(contrastRatio(hex('--stage-cta-ink'), hex('--stage-cta-bg')) >= 4.5, 'botão Confirmar no celular');
+  assert.ok(contrastRatio(hex('--stage-ink'), over('--stage-overlay', '--stage-bg')) >= 7, 'pausa');
+  // o timer em alerta usa o token, no telão e no celular
+  assert.match(read('host.html'), /\.htimer\.low \.arc \{ stroke: var\(--stage-alert\); \}/);
+  assert.match(read('play.css'), /\.timer\.low \.arc \{ stroke: var\(--stage-alert\); \}/);
+});
+
+test('H02 (crit. 2): nenhum resquício do azul-noite nos tokens --stage-* e no palco', () => {
+  for (const [k, v] of Object.entries(tokens)) {
+    if (k.startsWith('--stage-')) assert.doesNotMatch(v, /#0f1535|#1d2a6b|#c9cdf2|#ffd166|rgba\(15,21,53/i, k);
+  }
+  for (const f of ['host.html', 'play.css', 'preview.html']) assert.doesNotMatch(read(f), /linear-gradient\(160deg/, f);
+});
+
+test('H03 (crit. 4): alternativas e blocos do pódio com borda 2 px #5c5c75; seleção/correta em --stage-ink; cores fixas', () => {
+  assert.ok(contrastRatio(hex('--opt-border'), '#ffffff') >= 6.48 - 0.01);
+  const host = read('host.html'), play = read('play.css');
+  assert.match(host, /\.hopt \{ border: 2px solid var\(--opt-border\);/);
+  assert.match(host, /\.pod \.blk \{ border: 2px solid var\(--opt-border\);/);
+  assert.match(play, /\.pv-opt \{[^}]*border: 2px solid var\(--opt-border\);/);
+  assert.match(host, /\.hopt\.right \{ outline: 6px solid var\(--stage-ink\);/);
+  assert.match(play, /\.pv-opt\.sel \{ border-color: var\(--stage-ink\); outline: 3px solid var\(--stage-ink\);/);
+  assert.match(play, /\.pv-opt\.right \{ border-color: var\(--stage-ink\); outline: 3px solid var\(--stage-ink\);/);
+  // cores e textos das alternativas e do pódio iguais aos da 3.0.0 (o teste H01 confere os valores)
+  assert.strictEqual(tokens['--opt-3'], '#e9a100');
+  assert.strictEqual(tokens['--rank-2'], '#a9b4c2');
+});
+
+const NEW_FONTS = { montserrat: 'montserrat-latin-var.woff2', domine: 'domine-var.woff2', oswald: 'oswald-var.woff2' };
+test('H06 (crit. 8): fontes da capa ≤ 90 KB cada e ≤ 250 KB somadas, acentos do português, licença OFL e @font-face local', () => {
+  let total = 0;
+  for (const [key, file] of Object.entries(NEW_FONTS)) {
+    const buf = fs.readFileSync(path.join(__dirname, 'fonts', file));
+    assert.ok(buf.length <= 90 * 1024, `${file}: ${buf.length} bytes`);
+    total += buf.length;
+    const t = decodeWoff2(buf);
+    const cps = cmapCodepoints(t.cmap);
+    const missing = [...'ãõçéêíóúàÂÊÔ Ação, coração, pé, você, à, ü, Ç ÁÀÂÃÉÊÍÓÔÕÚÜ áàâãéêíóôõú ªº°€0123456789“”‘’–—…'].filter(c => !cps.has(c.codePointAt(0)));
+    assert.deepStrictEqual(missing, [], file);
+    assert.ok(fvarAxes(t.fvar).some(a => a.tag === 'wght' && a.min <= 400 && a.max >= 700), `${file}: pesos 400 e 700`);
+    assert.match(read(`fonts/OFL-${key}.txt`), /SIL OPEN FONT LICENSE Version 1\.1/);
+    assert.match(appCss, new RegExp(`url\\("/fonts/${file.replace('.', '\\.')}"\\) format\\("woff2"\\)`));
+  }
+  assert.ok(total <= 250 * 1024, `total ${total} bytes`);
+  // subconjunto só em fonte sem "Reserved Font Name" (o OFL proíbe o nome reservado em versão modificada)
+  assert.doesNotMatch(read('fonts/OFL-montserrat.txt').split('\n')[0], /Reserved Font Name/i); // linha do copyright
+  // a lista do normalizador e as @font-face batem
+  const B = require('./branding');
+  for (const k of Object.keys(B.FONTS).filter(k => k !== 'atkinson')) assert.match(appCss, new RegExp(`font-family: ${B.FONTS[k].css};`));
+});
+
+test('H06: só a fonte escolhida é usada no palco (por variável da capa); nenhuma página do palco cita as fontes novas', () => {
+  for (const f of ['host.html', 'host.js', 'play.css', 'play-ui.js', 'play.html', 'preview.html']) {
+    assert.doesNotMatch(read(f), /Montserrat|Domine|Oswald/, f);
+  }
+  assert.match(appCss, /font-family: var\(--client-font\), var\(--font-sans\)/);
+  assert.match(appCss, /\.pv-card, \.mini-card \{ font-family: var\(--font-sans\); \}/); // cartão branco do celular fica na Atkinson
 });

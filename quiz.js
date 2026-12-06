@@ -39,7 +39,8 @@ function normalizeQuiz(input, existing) {
       shuffleQuestions: !!s.shuffleQuestions,
       shuffleOptions: !!s.shuffleOptions,
     },
-    // marca do cliente (UX-26): lista fechada em branding.js; quizzes antigos sem o campo ficam com a marca desligada
+    // capa personalizada (3.1.0): lista fechada em branding.js (cor, cor do texto, fonte, tamanho, logo, imagem de fundo
+    // e escurecer/clarear). Quizzes da 1.0.0 (sem o campo) ficam no branco e preto; os da 3.0.0 são migrados lá.
     branding: normalizeBranding(input.branding),
     questions: (Array.isArray(input.questions) ? input.questions : []).slice(0, 200).map(q => ({
       id: typeof q.id === 'string' && q.id ? q.id.slice(0, 20) : nanoid(8),

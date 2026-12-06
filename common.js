@@ -114,9 +114,49 @@ async function uploadLogo(file) {
   return { error: LOGO_MSG.heavy };
 }
 
+// ---------- imagem de fundo da capa (H08): só no telão. JPEG (DP-08), lado maior 1920 px e ≤ 300 KB; se passar,
+// refaz em 1280 px; se ainda passar, recusa (a imagem anterior continua). Recusa SVG, GIF e outros formatos.
+const BG_MSG = {
+  format: 'Formato não aceito para a imagem de fundo. Use JPG, PNG ou WebP (SVG e GIF não são aceitos).',
+  read: 'Não foi possível ler a imagem.',
+  heavy: 'Não conseguimos deixar a imagem leve o suficiente (até 300 KB). Use uma imagem mais simples ou menor e tente de novo.',
+};
+// Resolve com { bgImage, bgImageLum } ou { error }. A luminância média (aviso de contraste, sugestão do texto e placa
+// do logo, DP-09/DP-11) é calculada aqui, no navegador do apresentador: o servidor não lê pixels.
+async function uploadBgImage(file) {
+  if (!file) return { error: BG_MSG.format };
+  const type = (file.type || '').toLowerCase(), name = (file.name || '').toLowerCase();
+  if (!['image/png', 'image/webp', 'image/jpeg'].includes(type) || name.endsWith('.svg') || name.endsWith('.gif')) return { error: BG_MSG.format };
+  let img;
+  try { img = await readImage(file); } catch { return { error: BG_MSG.read }; }
+  if (!img.naturalWidth || !img.naturalHeight) return { error: BG_MSG.read };
+  for (const side of [1920, 1280]) {
+    const scale = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); // JPEG sem transparência
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', 0.8);
+    if (Branding.logoBytes(url) > Branding.MAX_BG_BYTES) continue;
+    let lum = null;
+    try { // média numa miniatura de 64 px (rápido e suficiente para a luminância média)
+      const m = document.createElement('canvas');
+      m.width = 64; m.height = Math.max(1, Math.round(64 * c.height / c.width));
+      const mc = m.getContext('2d');
+      mc.drawImage(c, 0, 0, m.width, m.height);
+      lum = Branding.logoStats(mc.getImageData(0, 0, m.width, m.height).data).lum;
+    } catch {}
+    return { bgImage: url, bgImageLum: lum };
+  }
+  return { error: BG_MSG.heavy };
+}
+
 // ---------- quizzes e resultados ficam salvos NESTE navegador (localStorage)
 const uid = () => Math.random().toString(36).slice(2, 12);
-// marca do cliente: quizzes e backups antigos (sem o campo) ou com valores inválidos voltam ao padrão (marca desligada)
+// capa personalizada: o mesmo normalizador do servidor roda ao abrir, importar e duplicar (quizzes da 1.0.0 e da 3.0.0
+// são migrados; valores inválidos voltam ao padrão)
 const withBranding = q => {
   if (q && typeof q === 'object' && typeof Branding !== 'undefined') q.branding = Branding.normalize(q.branding);
   return q;
@@ -144,7 +184,7 @@ const QuizStore = {
       questions: [], createdAt: new Date().toISOString(), ...data,
     };
     if (data.settings) q.settings = { ...this.create.defaults, ...data.settings };
-    return withBranding(q); // quiz novo: { enabled: false, bg: '#1d2a6b', logo: null, logoPlate: 'auto', scope: 'all' }
+    return withBranding(q); // quiz novo: Branding.DEFAULTS (capa branca e preta, marca desligada)
   },
 };
 QuizStore.create.defaults = { speedScoring: true, showCorrectAnswer: true, rankingMode: 'during', rankingSize: 5, showPersonalScore: true, shuffleQuestions: false, shuffleOptions: false };

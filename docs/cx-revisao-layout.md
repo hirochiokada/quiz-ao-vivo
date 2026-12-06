@@ -692,3 +692,74 @@ O critério era opcional ("pode ser usada", `backlog-v3.md:756`) e o editor é u
 - **Ajuste 3.0.0 ou 3.0.1:** regra `.s-top > .joinbar` em `host.html` (item 4). P (< 1 h com verificação).
 - **3.1:** opção "Placa escura" no fundo do logo; versão curta da ajuda da H24.
 - **Documentação:** atualizar a regra 2 da seção 5.3 com a superfície no sentido oposto (item 1).
+
+---
+
+## Parecer CX sobre a 3.1.0 (06/12/2026)
+
+Revisão rápida para a homologação do PM, feita no código (`app.css`, `host.html`/`host.js`, `play.css`, `editor.html`/`editor.js`, `branding.js`, `preview.html`) e comparada com `docs/escopo-v3.1.md` e a Validação do PM em `docs/backlog-v3.1.md`. **Nenhum item é bloqueante.** Há três ajustes curtos recomendados ainda na 3.1.0 (2a, 2b e 4a, só texto e CSS). Se não couberem, vão para a 3.1.1.
+
+| # | Tema | Parecer | Gravidade se não ajustar |
+|---|---|---|---|
+| 1 | Palco branco (tokens, borda, seleção) | **Aprovar** | — |
+| 2 | Cartão "Aparência" | **Aprovar com ajuste** (aviso de contraste com imagem; prévia do telão corta o código) | Média, não bloqueante |
+| 3 | Domine no lugar da Merriweather | **Aprovar** (o PM precisa registrar o desvio do escopo) | — |
+| 4 | Capa: QR, escala 80–200%, código | **Aprovar com ajuste** (fundo do código sobre imagem) | Média, não bloqueante |
+
+### 1. Palco branco: aprovar
+Conferi os valores em `app.css:55-61`. `#3f3f55` dá 10,2:1 sobre o branco e 8,7:1 sobre `#ececf2`. `#14142b` dá 15,3:1 sobre `#ececf2`, e o CTA `#3b3fd8` com texto branco fica em ~7,3:1. O timer em alerta (`--danger-ink`) fica em 7,2:1. Tudo passa do mínimo de 7:1 do escopo, com folga para a perda de contraste do projetor com a luz acesa.
+- **Borda de 2 px `#5c5c75`** (`play.css:28`, `--opt-border`): 6,5:1 contra o branco. É o que separa a amarela C (~2,2:1 contra o branco) e a prata do pódio (~2,1:1) do fundo. Resolve o risco de a forma da alternativa sumir no telão.
+- **Seleção no celular** (`play.css:33`): a borda passa de cinza para quase preto, ganha um contorno de 3 px, o selo mostra ✓ e a alternativa cresce 1%. São quatro sinais, e nenhum depende só de cor (WCAG 1.4.1). Fica bem distinguível da borda cinza das não selecionadas, inclusive na amarela. A correta (`play.css:38`) segue a mesma lógica.
+- Observação sem ajuste: `#ececf2` contra o branco dá só 1,19:1. No projetor, pílulas, chips e linhas da classificação viram "texto solto", sem forma visível. O texto continua com 15:1, então a leitura não piora. Se o investidor estranhar na verificação em sala, escurecer para `#e2e2ea` (texto ~14:1, secundário ~8:1) numa 3.1.x.
+
+### 2. Cartão "Aparência": aprovar com ajuste
+**O que está bom:**
+- A introdução (`editor.html:52`) diz com clareza que a personalização vale só para a capa e que durante o quiz tudo fica branco e preto.
+- O rótulo "Imagem de fundo (só no telão)" (`editor.html:65`) e a nota "No celular a capa usa sempre esta cor" (`:63`) deixam claro onde a imagem aparece.
+- A nota do tamanho, "No celular os tamanhos não mudam" (`:91`), está correta.
+- As fontes aparecem escritas na própria fonte, com "(padrão)" na Atkinson.
+- "Escurecer / clarear" tem os extremos rotulados e mostra o valor em texto ("20% mais escuro").
+- O "Voltar ao padrão" pede confirmação e explica o que será removido.
+- O aviso de contraste tem as três faixas certas (`editor.js:243-247`), não bloqueia nada e mostra a razão numérica.
+- A sugestão automática deixa de mudar a cor do texto depois que o apresentador escolhe uma (`editor.js:263-267`), e o texto de ajuda (`:83`) explica esse comportamento.
+
+**Ajuste 2a (média): o aviso com imagem não diz onde está o problema.** Hoje, com imagem, o aviso aparece assim: "Contraste baixo: … (pior caso entre o telão, com a imagem, e o celular, com a cor de fundo: 3,8:1)" (`editor.js:290`). O texto é técnico e não diz se o apresentador deve mexer na cor de fundo ou no escurecer/clarear. Correção em `editor.js:290` (os valores `c.tv` e `c.phone` já existem em `Branding.contrastInfo`):
+```js
+const where = !b.bgImage ? ` · ${fmtRatio(c.ratio)}:1`
+  : c.level === 'ok' ? ` no telão e no celular · ${fmtRatio(c.ratio)}:1`
+  : c.phone < c.tv ? ` no celular, que usa a cor de fundo · ${fmtRatio(c.phone)}:1`
+  : ` no telão, sobre a imagem · ${fmtRatio(c.tv)}:1`;
+```
+Na mesma linha de microcopy, em `editor.js:246`: **"Contraste muito baixo: o texto e o código da sala podem ficar ilegíveis"**. Assim o apresentador entende o que perde se ignorar o aviso.
+
+**Ajuste 2b (média): a prévia do telão corta o código a partir de ~120%.** `.mini-join` (`app.css:230`) usa `nowrap` com reticências. Com o tamanho acima de ~120%, a miniatura mostra "código AB…". No telão real, o `fitLobby` quebra a linha e reduz a escala, e nada é cortado. O apresentador pode achar que o código vai sumir e desistir de aumentar a escala. Isso também fere a Definição de Pronto ("prévia = palco real"). Correção:
+- `app.css:230`: em `.mini-join`, trocar `white-space: nowrap; overflow: hidden; text-overflow: ellipsis;` por `white-space: normal; overflow-wrap: anywhere;`.
+- `editor.js:324`: envolver `código ABC 123` em `<b class="nowrap">…</b>`, como já é feito no telão.
+
+**Baixa (pode ficar para depois):**
+- Com o controle "Escurecer / clarear" desabilitado, a saída mostra só "–" (`editor.js:280`). Trocar por "adicione uma imagem".
+- Em `editor.html:91`, acrescentar "Se não couber, o telão reduz o texto automaticamente".
+- O `#bContrast` com `aria-live` anuncia a cada passo dos controles deslizantes. Aceitável por enquanto.
+- Não há como voltar à sugestão automática de cor do texto depois de escolher uma. Sugestão para depois: link "Usar branco/preto automático".
+
+### 3. Domine no lugar da Merriweather: aprovar
+A Domine é serifada, foi desenhada para leitura em tela e tem altura-x grande e traço mais encorpado que a Merriweather. Isso favorece a leitura a distância no telão e mantém o tom institucional/editorial que justificava a serifada na lista. A licença é SIL OFL (`fonts/OFL-domine.txt` presente), o arquivo é variável 400–700 e é auto-hospedado. Como opção de capa, é equivalente ou melhor.
+**Condição de processo, sem impacto de UX:** o escopo 1.1 diz que "não se troca por outra hoje". O PM precisa registrar a troca como decisão. Hoje nenhum documento em `docs/` cita a Domine; só o comentário em `branding.js:19`. Também falta conferir os acentos (critério 8) com "Ação, Atenção, Pódio, Ç" em 400 e 700.
+
+### 4. Capa: aprovar com ajuste
+- **QR:** fica fora de qualquer personalização. Caixa `var(--surface)` branca (`host.html:44`), QR preto, sombra. Largura `min(40vh, 34vw)`: ~430 px em 1080p e ~307 px em 1024×768 (4:3), o equivalente a ~60 cm numa tela de 2 m, o que dá leitura folgada a 5 m. O QR não encolhe com a escala: quando falta altura, é o texto que reduz (`host.js:238-246`). Essa é a prioridade certa. Observação baixa: a zona de silêncio dá ~2 módulos (`server.js:195` com `margin: 1` mais `padding: 1.4vh`), abaixo dos 4 recomendados. Na prática, os leitores de celular aceitam, porque a caixa é branca. Se algum celular falhar na verificação em sala, subir `margin` para 2 em `server.js:195`.
+- **Escala 80–200%:** o piso `max(var(--tv-caption), …)` está em todos os textos da capa (`host.html:36-40`). O `fitLobby` reduz a escala até caber, sem cortar nada, em 16:9 e em 4:3. A medição é refeita quando a fonte da capa termina de carregar (`host.js:262`) e quando a tela muda de tamanho. O código usa `nowrap`, e a frase de entrada quebra antes dele. Aprovado.
+- **Ajuste 4a (média): código da sala sobre imagem de fundo.** O código fica numa faixa com só 10–12% da cor do texto por cima do fundo (`--client-surface`). O aviso de contraste usa a luminância **média** da imagem. Uma imagem com áreas claras e escuras pode dar "Bom contraste" e, mesmo assim, deixar o código sobre uma área clara, ilegível do fundo da sala justamente para quem não consegue usar o QR. Correção (só CSS, `host.html`, logo após a linha 40):
+  ```css
+  /* capa com imagem: a faixa do código ganha a cor de fundo (quase sólida), cujo contraste com o texto o aviso já garante (caso do celular) */
+  [data-brand-image] .lobby .joinbar.big { background: color-mix(in srgb, var(--client-bg) 88%, transparent); }
+  ```
+  A faixa continua com a cor do cliente, e o contraste do código fica igual ao do celular, que já entra no aviso. Sem imagem, nada muda. Aplicar a mesma regra à `.mini-join` em `app.css` para a prévia acompanhar.
+- Quando o apresentador ignora um aviso "muito baixo", o código fica ilegível por decisão dele (decisão 6 do escopo: avisar sem bloquear). O QR na caixa branca continua funcionando como saída. Isso é aceitável, e o microcopy da 2a deixa a consequência explícita.
+
+### Para o Product Owner (se o PM aprovar)
+- **3.1.0 ou 3.1.1:** aviso de contraste diz onde está o problema (telão ou celular) e cita o código no "muito baixo" (2a). P (< 1 h).
+- **3.1.0 ou 3.1.1:** prévia do telão quebra a linha em vez de cortar o código (2b). P (< 1 h).
+- **3.1.0 ou 3.1.1:** faixa do código com fundo quase sólido quando há imagem, no telão e na prévia (4a). P (< 1 h com verificação em 16:9 e 4:3).
+- **Decisão do PM:** registrar a troca Merriweather → Domine no escopo e conferir os acentos.
+- **Depois:** textos auxiliares do cartão (baixa), "usar branco/preto automático", `--stage-surface` mais escura se o projetor apagar as pílulas, zona de silêncio do QR se algum celular falhar.

@@ -27,10 +27,19 @@
   .joinbar.big { font-size: var(--tv-title); text-align: center; padding: .2em .6em; }
   .joinbar.big .code { font-size: var(--tv-display); line-height: 1; vertical-align: middle; }
   h1.title { font-size: var(--tv-title); line-height: var(--lh-tight); margin: 0; }
-  /* logo do cliente: grande na sala de espera (12vh × 30vw), pequeno no topo das outras telas (6vh) */
+  /* logo do cliente: só na sala de espera (12vh × 30vw); fora da capa não há logo (versão 3.1, DP-03) */
   .lobby-logo { align-self: flex-start; margin-bottom: 1.5vh; }
   .lobby-logo img { max-height: 12vh; max-width: 30vw; }
-  .top-logo img { max-height: 6vh; max-width: 20vw; }
+  /* tamanho do texto da capa (H07): uma escala (--brand-scale, 0,8 a 2) para todos os textos da sala de espera, nunca
+     abaixo de --tv-caption. --fit-s (host.js) reduz a escala só se o conteúdo não couber na altura (nada cortado). */
+  .lobby { --s: var(--fit-s, var(--brand-scale, 1)); }
+  .lobby .joinbar.big { font-size: max(var(--tv-caption), calc(var(--tv-title) * var(--s))); }
+  .lobby .joinbar.big .code { font-size: max(var(--tv-caption), calc(var(--tv-display) * var(--s))); }
+  .lobby h1.title { font-size: max(var(--tv-caption), calc(var(--tv-title) * var(--s))); overflow-wrap: anywhere; }
+  .lobby .msg, .lobby .names .wait { font-size: max(var(--tv-caption), calc(var(--tv-body) * var(--s))); }
+  .lobby .count, .lobby .chip, .lobby .more, .lobby .badge.warn { font-size: max(var(--tv-caption), calc(var(--tv-caption) * var(--s))); }
+  /* capa com imagem: a faixa do código ganha a cor de fundo (quase sólida), cujo contraste com o texto o aviso já garante (caso do celular) */
+  [data-brand-image] .lobby .joinbar.big { background: color-mix(in srgb, var(--client-bg) 88%, transparent); }
 
   .lobby { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2.5vh; margin-top: 1.5vh; }
   .lobby-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: min(40vh, 34vw) 1fr; grid-template-rows: minmax(0, 1fr); gap: 4vw; }
@@ -62,9 +71,9 @@
   .htimer .track { stroke: var(--stage-track); }
   .htimer .arc { stroke: var(--stage-ink); }
   .htimer .t { position: absolute; inset: 0; display: grid; place-items: center; font-weight: var(--fw-black); font-size: var(--tv-display); line-height: 1; font-variant-numeric: tabular-nums; }
-  .htimer.low .arc { stroke: var(--warning); } /* últimos 5 s */
-  .htimer.low .t { color: var(--warning); }
-  [data-brand-ink] .htimer.low .arc { stroke: var(--stage-ink); } /* PD-20: com a marca, os últimos 5 s não mudam de cor */
+  .htimer.low .arc { stroke: var(--stage-alert); } /* últimos 5 s: --danger-ink (7,2:1 sobre o branco) */
+  .htimer.low .t { color: var(--stage-alert); }
+  [data-brand-ink] .htimer.low .arc { stroke: var(--stage-ink); } /* PD-20: só na capa personalizada (o timer não aparece nela) */
   [data-brand-ink] .htimer.low .t { color: var(--stage-ink); }
   .answered { grid-area: ans; font-size: var(--tv-caption); font-weight: var(--fw-black); text-align: center; }
   .hopts { grid-area: opts; align-self: end; display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 1.4vw; }
@@ -77,7 +86,7 @@
   .stage.scrolling .htimer { --size: clamp(4.5rem, 15vh, 10rem); }
   .stage.scrolling .htimer .t { font-size: var(--tv-title); }
   .stage.scrolling .answered { width: min(22vw, 16ch); }
-  .hopt { border-radius: var(--radius-lg); padding: calc(2.2vh * var(--fit)) 1.6vw; font-size: max(var(--tv-caption), calc(var(--tv-option) * var(--fit))); font-weight: var(--fw-black); line-height: var(--lh-tight); display: flex; align-items: center; gap: 1vw; position: relative; overflow: hidden; min-height: calc(9vh * var(--fit)); overflow-wrap: anywhere; }
+  .hopt { border: 2px solid var(--opt-border); border-radius: var(--radius-lg); padding: calc(2.2vh * var(--fit)) 1.6vw; font-size: max(var(--tv-caption), calc(var(--tv-option) * var(--fit))); font-weight: var(--fw-black); line-height: var(--lh-tight); display: flex; align-items: center; gap: 1vw; position: relative; overflow: hidden; min-height: calc(9vh * var(--fit)); overflow-wrap: anywhere; }
   .hopt .l { width: 2em; height: 2em; border-radius: var(--radius-sm); background: var(--tint-1); display: grid; place-items: center; flex-shrink: 0; font-size: .85em; position: relative; }
   .hopt.o3 .l { background: var(--shade-1); }
   .hopt .txt { flex: 1; position: relative; }
@@ -97,7 +106,7 @@
   .lb-scroll { max-height: 62vh; overflow: auto; }
   .podium { display: flex; justify-content: center; align-items: flex-end; gap: 2vw; margin: 3vh 0 2vh; }
   .pod { text-align: center; width: clamp(120px, 18vw, 280px); }
-  .pod .blk { border-radius: var(--radius-lg) var(--radius-lg) 0 0; display: grid; place-items: center; font-size: var(--tv-title); font-weight: var(--fw-black); color: var(--rank-ink); }
+  .pod .blk { border: 2px solid var(--opt-border); border-bottom: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; display: grid; place-items: center; font-size: var(--tv-title); font-weight: var(--fw-black); color: var(--rank-ink); }
   .pod.r1 .blk { background: var(--rank-1); } .pod.r2 .blk { background: var(--rank-2); } .pod.r3 .blk { background: var(--rank-3); }
   .pod .nm { font-weight: var(--fw-black); font-size: var(--tv-body); margin-bottom: .2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pod .sc { color: var(--stage-ink-2); font-weight: var(--fw-bold); font-size: var(--tv-caption); margin-bottom: .4em; font-variant-numeric: tabular-nums; }

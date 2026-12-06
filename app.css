@@ -4,6 +4,23 @@
   src: url("/fonts/atkinson-next-var.woff2") format("woff2");
   font-weight: 200 800; font-style: normal; font-display: swap;
 }
+/* Fontes da capa (3.1.0), SIL OFL 1.1, licenças em /fonts/OFL-*.txt. Declaradas aqui, mas o navegador só baixa a fonte
+   que algum texto visível usa: telão e celular baixam só a da capa daquele quiz; o editor mostra as 4 (DP-06). */
+@font-face {
+  font-family: "Montserrat";
+  src: url("/fonts/montserrat-latin-var.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Domine";
+  src: url("/fonts/domine-var.woff2") format("woff2");
+  font-weight: 400 700; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Oswald";
+  src: url("/fonts/oswald-var.woff2") format("woff2");
+  font-weight: 200 700; font-style: normal; font-display: swap;
+}
 
 /* ===== Identidade visual 3.0: tokens (docs/cx-revisao-layout.md, tabela 6.3) =====
    Cores só aqui: fora deste bloco, use sempre var(--...). */
@@ -32,12 +49,16 @@
   --danger:  #c8303a; --danger-ink:  #a8202a; --danger-soft:  #fde3e4;
   --warning: #f5a524; --warning-ink: #3b2500; --warning-soft: #fff3d6; --warning-soft-ink: #8a5a00;
 
-  /* palco (telão e celular): SÓ estes tokens são sobrescritos pela marca do cliente */
-  --stage-bg: #0f1535; --stage-bg-2: #1d2a6b;
-  --stage-ink: #ffffff; --stage-ink-2: #c9cdf2;
-  --stage-surface: rgba(255,255,255,.10);
-  --stage-cta-bg: #ffffff; --stage-cta-ink: #3b3fd8;
-  --focus-ring-stage: #ffd166;
+  /* palco (telão e celular), 3.1.0: branco e preto em todo lugar (decisões 2 e 3 do escopo 3.1).
+     --stage-ink-2 #3f3f55 = 10,2:1 sobre o branco; --stage-surface #ececf2 (cinza claro sólido): --stage-ink 15,3:1 e
+     --stage-ink-2 8,7:1 (valores do Dev, a revisar pelo CX). SÓ estes tokens são sobrescritos pela capa personalizada. */
+  --stage-bg: #ffffff; --stage-bg-2: #ffffff;
+  --stage-ink: #14142b; --stage-ink-2: #3f3f55;
+  --stage-surface: #ececf2;
+  --stage-cta-bg: #3b3fd8; --stage-cta-ink: #ffffff;
+  --focus-ring-stage: #3b3fd8;
+  --stage-alert: var(--danger-ink);       /* timer nos últimos 5 s (7,2:1 sobre o branco) */
+  --opt-border: #5c5c75;                  /* borda de 2 px das alternativas e do pódio (6,48:1 sobre o branco) */
 
   /* alternativas (fixas: código visual da resposta) */
   --opt-1: #c8303a; --opt-2: #2f6fec; --opt-3: #e9a100; --opt-4: #0b7f3e; --opt-5: #8e4ec6; --opt-6: #c2501a;
@@ -58,19 +79,17 @@
   --dur-fast: 120ms; --dur-base: 220ms; --ease: cubic-bezier(.2,.8,.2,1);
 
   /* complementos 3.0 (Dev): valores que a tabela 6.3 não cobre, para nada ficar escrito à mão fora daqui */
-  --stage-track: rgba(255,255,255,.25);   /* palco: trilho do timer e do indicador de carregamento */
-  --stage-overlay: rgba(15,21,53,.85);    /* palco: sobreposição de pausa (texto --stage-ink) */
+  --stage-track: #dcdce6;                 /* palco: trilho do timer e do indicador de carregamento */
+  --stage-overlay: rgba(255,255,255,.92); /* palco: sobreposição de pausa (texto --stage-ink) */
   --bar-bg: #14142b; --bar-ink: #ffffff; --bar-ink-2: #c9cdf2;  /* barra de controles do telão: área do apresentador, não segue a marca */
   --bar-surface: rgba(255,255,255,.12); --bar-border: rgba(255,255,255,.24);
   --tint-1: rgba(255,255,255,.25);        /* selo da letra nas alternativas */
   --shade-1: rgba(0,0,0,.12); --shade-2: rgba(0,0,0,.22);  /* escurecimento sobre cores fixas (selo da C, barras, chips de pontos) */
   --scrim: rgba(15,21,53,.55);            /* fundo dos diálogos */
 
-  /* marca do cliente (UX-26): a cor do cliente entra por --client-bg (definida pelo branding.js no elemento);
-     estes são os únicos valores que o tema do cliente usa. Texto branco (light) ou preto (dark), o de maior contraste. */
-  --client-ink-light: #ffffff; --client-ink-dark: #000000;
-  --client-light-surface: rgba(255,255,255,.12); --client-dark-surface: rgba(0,0,0,.10);         /* superfícies: texto com 12%/10% (CX 5.3) */
-  --client-light-surface-alt: rgba(0,0,0,.14); --client-dark-surface-alt: rgba(255,255,255,.14); /* cores médias: superfície no sentido oposto, para manter ≥ 4,5:1 */
+  /* capa personalizada (3.1.0): cor de fundo, cor do texto, pílulas (texto translúcido), fonte, escala, imagem e camada
+     de escurecer/clarear entram por --client-* (definidas pelo branding.js no elemento). Texto claro (light) ou escuro (dark)
+     escolhe só o trilho e a pausa abaixo. */
   --client-light-track: rgba(255,255,255,.30); --client-dark-track: rgba(0,0,0,.25);
   --client-light-overlay: rgba(0,0,0,.80); --client-dark-overlay: rgba(255,255,255,.85);           /* pausa: afasta o fundo do texto (contraste só aumenta) */
 
@@ -206,7 +225,13 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .brand-previews figcaption { color: var(--ink-2); margin-bottom: .3rem; }
 /* miniaturas: mesma regra de cor, placa e posição do logo do palco real (em escala) */
 .mini-tv { width: 288px; height: 162px; border-radius: var(--radius-sm); padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; font-size: 10px; line-height: var(--lh-tight); }
-.mini-join { background: var(--stage-surface); border-radius: var(--radius-sm); padding: 3px 6px; font-weight: var(--fw-black); text-align: center; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* tamanho do texto da capa (--brand-scale, 0,8 a 2) também nas miniaturas do telão; o celular não usa a escala */
+.mini-tv { --s: var(--brand-scale, 1); }
+.mini-join { background: var(--stage-surface); border-radius: var(--radius-sm); padding: 3px 6px; font-weight: var(--fw-black); text-align: center; font-size: calc(11px * var(--s)); white-space: normal; overflow-wrap: anywhere; }
+/* a frase quebra antes do código, que nunca é cortado (como no telão: prévia = palco real) */
+.mini-join .nowrap { white-space: nowrap; }
+/* capa com imagem: a faixa do código ganha a cor de fundo quase sólida, como no telão (host.html) */
+[data-brand-image] .mini-join { background: color-mix(in srgb, var(--client-bg) 88%, transparent); }
 .mini-body { display: flex; gap: 12px; flex: 1; min-height: 0; }
 .mini-qr { width: 64px; height: 64px; flex-shrink: 0; border-radius: 6px; background: var(--surface); padding: 5px; }
 .mini-qr::before { content: ''; display: block; width: 100%; height: 100%; background: repeating-conic-gradient(var(--ink) 0 25%, var(--surface) 0 50%) 0 0 / 9px 9px; }
@@ -214,8 +239,21 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .mini-info .brand-logo { align-self: flex-start; }
 .mini-info .brand-logo img { max-height: 19px; max-width: 86px; } /* 12vh × 30vw do telão, em escala */
 .mini-info .brand-logo.plate { padding: 2px 4px; border-radius: 4px; }
-.mini-title { font-size: 16px; font-weight: var(--fw-black); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mini-chips { display: flex; flex-wrap: wrap; gap: 3px; }
+.mini-title { font-size: calc(16px * var(--s)); font-weight: var(--fw-black); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-chips { display: flex; flex-wrap: wrap; gap: 3px; font-size: max(8px, calc(10px * var(--s))); }
+.mini-wait { font-size: max(8px, calc(10px * var(--s))); }
+.mini-ptext { text-align: center; font-weight: var(--fw-black); }
+/* cartão Aparência (3.1.0): fonte com o nome escrito na própria fonte, controles deslizantes e aviso de contraste */
+.font-opts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .4rem; }
+.font-opts .check { border: 1px solid var(--border); border-radius: var(--radius-md); padding: .5rem .6rem; align-items: center; font-size: 1.05rem; }
+.font-opts .check input { margin-top: 0; }
+.font-montserrat { font-family: "Montserrat", var(--font-sans); }
+.font-domine { font-family: "Domine", var(--font-sans); }
+.font-oswald { font-family: "Oswald", var(--font-sans); }
+.brand-range { display: flex; align-items: center; gap: .6rem; }
+.brand-range input[type=range] { flex: 1; accent-color: var(--color-primary); min-height: var(--tap-min); }
+.brand-range output { min-width: 4.5ch; text-align: right; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.brand-bgimg img { max-height: 120px; }
 .mini-chips span { background: var(--stage-surface); border-radius: var(--radius-pill); padding: 1px 6px; font-weight: var(--fw-bold); }
 .mini-phone { width: 96px; height: 196px; border-radius: 14px; border: 4px solid var(--ink); padding: 14px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; overflow: hidden; font-size: 8px; }
 .mini-phone .brand-logo { max-width: 60%; }
@@ -239,25 +277,29 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .o1, .o2, .o4, .o5, .o6 { color: var(--opt-ink); }
 .o3 { color: var(--opt-3-ink); } /* amarela: texto escuro (8,0:1) */
 
-/* ---------- palco padrão (telão e celular); com a marca do cliente, --stage-bg-2 = --stage-bg (sólido) */
-.stage, body.play { background: linear-gradient(160deg, var(--stage-bg) 0%, var(--stage-bg-2) 100%); color: var(--stage-ink); }
+/* ---------- palco padrão (telão e celular): fundo branco sólido e texto #14142b (3.1.0) */
+.stage, body.play { background: var(--stage-bg); color: var(--stage-ink); }
 .stage :focus-visible, body.play :focus-visible, .controls :focus-visible { outline-color: var(--focus-ring-stage); }
 .lbrow.r1 { background: var(--rank-1); color: var(--rank-ink); }
 .lbrow.r2 { background: var(--rank-2); color: var(--rank-ink); }
 .lbrow.r3 { background: var(--rank-3); color: var(--rank-ink); }
 
-/* ---------- marca do cliente: só os tokens do palco mudam (alternativas, estados e pódio ficam fixos) */
-[data-brand-ink] { --stage-bg: var(--client-bg); --stage-bg-2: var(--client-bg); --stage-cta-ink: var(--client-bg); }
-[data-brand-ink="light"] {
-  --stage-ink: var(--client-ink-light); --stage-ink-2: var(--client-ink-light); --stage-cta-bg: var(--client-ink-light); --focus-ring-stage: var(--client-ink-light);
-  --stage-surface: var(--client-light-surface); --stage-track: var(--client-light-track); --stage-overlay: var(--client-light-overlay);
+/* ---------- capa personalizada (só sala de espera do telão e telas de nome/aguardo do celular): só os tokens do palco
+   mudam; alternativas, estados, pódio e a caixa branca do QR ficam fixos */
+[data-brand-ink] {
+  --stage-bg: var(--client-bg); --stage-bg-2: var(--client-bg);
+  --stage-ink: var(--client-ink); --stage-ink-2: var(--client-ink); --focus-ring-stage: var(--client-ink);
+  --stage-surface: var(--client-surface);
 }
-[data-brand-ink="dark"] {
-  --stage-ink: var(--client-ink-dark); --stage-ink-2: var(--client-ink-dark); --stage-cta-bg: var(--client-ink-dark); --focus-ring-stage: var(--client-ink-dark);
-  --stage-surface: var(--client-dark-surface); --stage-track: var(--client-dark-track); --stage-overlay: var(--client-dark-overlay);
+[data-brand-ink="light"] { --stage-track: var(--client-light-track); --stage-overlay: var(--client-light-overlay); }
+[data-brand-ink="dark"] { --stage-track: var(--client-dark-track); --stage-overlay: var(--client-dark-overlay); }
+/* imagem de fundo (só telão e prévia do telão): cover, com a camada de escurecer/clarear por cima e a cor por baixo */
+[data-brand-image] .stage, .stage[data-brand-image] {
+  background: linear-gradient(var(--client-overlay), var(--client-overlay)), var(--client-bg-image) center / cover no-repeat, var(--client-bg);
 }
-[data-brand-ink="light"][data-brand-surface="alt"] { --stage-surface: var(--client-light-surface-alt); }
-[data-brand-ink="dark"][data-brand-surface="alt"] { --stage-surface: var(--client-dark-surface-alt); }
+/* fonte da capa: telão (palco), celular (fora do cartão branco) e miniaturas */
+[data-brand-font] .stage, .stage[data-brand-font], body.play[data-brand-font] .pv, .phone[data-brand-font] .pv { font-family: var(--client-font), var(--font-sans); }
+.pv-card, .mini-card { font-family: var(--font-sans); }
 /* logo do cliente (PNG/WebP com transparência preservada); placa branca quando pedida ou quando o logo some sobre a cor */
 .brand-logo { display: inline-flex; align-items: center; justify-content: center; max-width: 100%; }
 .brand-logo img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }

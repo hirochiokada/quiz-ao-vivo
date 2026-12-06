@@ -25,12 +25,12 @@ body.play { min-height: 100vh; min-height: 100dvh; }
 .pv-q { font-size: 1.25rem; font-weight: var(--fw-black); line-height: 1.25; margin: .4rem 0 .8rem; word-wrap: break-word; }
 .pv-qimg { width: 100%; max-height: 32vh; object-fit: contain; border-radius: var(--radius-md); background: var(--shade-1); margin-bottom: .8rem; }
 .pv-opts { display: grid; gap: .6rem; }
-.pv-opt { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .9rem; border-radius: var(--radius-lg); border: 3px solid transparent; font-size: var(--fs-lg); font-weight: var(--fw-bold); text-align: left; white-space: normal; min-height: 64px; box-shadow: 0 3px 0 var(--shade-2); }
+.pv-opt { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .9rem; border-radius: var(--radius-lg); border: 2px solid var(--opt-border); font-size: var(--fs-lg); font-weight: var(--fw-bold); text-align: left; white-space: normal; min-height: 64px; box-shadow: 0 3px 0 var(--shade-2); }
 .pv-opt:hover { filter: brightness(1.06); }
 .pv-opt .l { width: 36px; height: 36px; flex-shrink: 0; border-radius: 9px; background: var(--tint-1); display: grid; place-items: center; font-weight: var(--fw-black); }
 .pv-opt.o3 .l { background: var(--shade-1); }
-/* selecionada: borda + ✓ no selo (não depende só de cor) */
-.pv-opt.sel { border-color: var(--stage-ink); transform: scale(1.01); }
+/* selecionada: contorno preto (--stage-ink) + ✓ no selo (não depende só de cor) */
+.pv-opt.sel { border-color: var(--stage-ink); outline: 3px solid var(--stage-ink); outline-offset: 1px; transform: scale(1.01); }
 .pv-opt.sel .l::after { content: '✓'; }
 .pv-opt.sel .l span { display: none; }
 /* PD-18: única exceção à regra "sem opacity" — alternativas inativas (esmaecidas). A correta nunca usa opacidade. */
@@ -48,13 +48,13 @@ body.play { min-height: 100vh; min-height: 100dvh; }
 .timer .track { stroke: var(--stage-track); }
 .timer .arc { stroke: var(--stage-ink); }
 .timer .t { position: absolute; inset: 0; display: grid; place-items: center; font-weight: var(--fw-black); font-size: 1rem; font-variant-numeric: tabular-nums; }
-/* últimos 5 s: anel e número em âmbar (≥ 3:1 sobre o palco) */
-.timer.low .arc { stroke: var(--warning); }
-.timer.low .t { color: var(--warning); }
-/* PD-20: com a marca do cliente, os últimos 5 s não mudam de cor (o âmbar some sobre cores claras) */
+/* últimos 5 s: anel e número em --danger-ink (7,2:1 sobre o palco branco) */
+.timer.low .arc { stroke: var(--stage-alert); }
+.timer.low .t { color: var(--stage-alert); }
+/* PD-20: só na capa personalizada (o timer não aparece nela) */
 [data-brand-ink] .timer.low .arc { stroke: var(--stage-ink); }
 [data-brand-ink] .timer.low .t { color: var(--stage-ink); }
-/* logo do cliente no celular: entrada e encerramento, altura máx. 56 px e largura máx. 60% */
+/* logo do cliente no celular: só nas telas de nome e de aguardo (capa), altura máx. 56 px e largura máx. 60% */
 .pv-logo { display: flex; justify-content: center; margin: 0 auto 1rem; max-width: 60%; }
 .pv-logo img { max-height: 56px; }
 

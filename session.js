@@ -46,7 +46,10 @@ class LiveSession {
     this.code = code;
     this.quizId = quiz.id;
     this.quiz = JSON.parse(JSON.stringify(quiz)); // retrato do quiz no momento do início
-    this.brand = publicBranding(this.quiz.branding); // null com a marca desligada (não expõe o logo)
+    // capa personalizada: null com a marca desligada (não expõe o logo). O telão recebe a imagem de fundo e a escala;
+    // o celular, só cor, cor do texto, fonte e logo (a imagem nunca vai para os 250 celulares)
+    this.brandHost = publicBranding(this.quiz.branding, 'host');
+    this.brandPlayer = publicBranding(this.quiz.branding, 'player');
     this.createdAt = Date.now();
     this.participants = new Map(); // pid -> participante
     this.tokens = new Map();       // token -> pid
@@ -285,11 +288,11 @@ class LiveSession {
     for (const p of this.participants.values()) {
       for (const a of Object.values(p.answers)) { respostas++; if (a.changed) respostasComTroca++; }
     }
-    const marca = !!this.brand;
+    const b = this.brandHost;
     return {
       metrica: 'sessao_encerrada', data: new Date(this.endedAt || Date.now()).toISOString(),
       perguntas: this.questions.length, perguntasRealizadas: this.index + 1, participantes: this.participants.size,
-      marca, marcaEscopo: marca ? this.brand.scope : null, respostas, respostasComTroca,
+      marca: !!b, marcaImagem: !!(b && b.bgImage), marcaFonte: b ? b.font : null, respostas, respostasComTroca,
     };
   }
 
@@ -339,7 +342,13 @@ class LiveSession {
     return (m === 'during' && (this.phase === 'leaderboard' || this.phase === 'ended')) || (m === 'end' && this.phase === 'ended');
   }
 
-  baseView() {
+  // A marca só vai na sala de espera (capa); nas demais fases o estado nem a carrega (decisão 1 da 3.1.0).
+  brandFor(target) {
+    if (this.phase !== 'lobby') return null;
+    return target === 'host' ? this.brandHost : this.brandPlayer;
+  }
+
+  baseView(target = 'player') {
     return {
       code: this.code,
       phase: this.phase,
@@ -351,7 +360,7 @@ class LiveSession {
         openingMessage: this.quiz.openingMessage,
         closingMessage: this.phase === 'ended' ? this.quiz.closingMessage : '',
         total: this.questions.length,
-        branding: this.brand,
+        branding: this.brandFor(target),
       },
       question: this.phase === 'lobby' || this.phase === 'ended' ? null : this.publicQuestion(),
       reveal: this.phase === 'reveal' || this.phase === 'leaderboard' ? this.revealInfo() : null,
@@ -394,7 +403,7 @@ class LiveSession {
   }
 
   hostView() {
-    const base = this.baseView();
+    const base = this.baseView('host');
     const q = this.question;
     if (q && this.phase !== 'lobby' && this.phase !== 'ended') {
       // o apresentador sempre vê o gabarito no painel; o telão respeita a configuração
@@ -533,10 +542,12 @@ function extractImages(quiz, code) {
   const q = JSON.parse(JSON.stringify(quiz));
   q.coverImage = take(q.coverImage);
   q.questions.forEach(x => { x.image = take(x.image); });
-  // logo da marca: com a marca desligada nem é separado nem servido (PD-13)
+  // logo e imagem de fundo da capa: com a marca desligada nem são separados nem servidos (PD-13)
   if (q.branding) {
     q.branding.logo = q.branding.enabled ? take(q.branding.logo) || null : null;
     if (!q.branding.logo) { q.branding.logoLum = null; q.branding.logoOpaque = false; }
+    q.branding.bgImage = q.branding.enabled ? take(q.branding.bgImage) || null : null;
+    if (!q.branding.bgImage) { q.branding.bgImageLum = null; q.branding.overlay = 0; }
   }
   return { quiz: q, images };
 }

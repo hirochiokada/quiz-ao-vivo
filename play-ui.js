@@ -71,11 +71,11 @@ function createPlayUI(root, { onAnswer, brandTarget = document.body }) {
     const v = view;
     const q = v.question;
     clearInterval(tick);
-    // marca do cliente: entrada e encerramento sempre; pergunta, resultado e classificação só com scope "all".
-    // Logo só na entrada e no encerramento (a tela das perguntas é da pergunta e do botão Confirmar).
+    // capa personalizada só na tela de aguardo (versão 3.1): cor, cor do texto, fonte e logo, sem imagem de fundo.
+    // Pergunta, resultado, classificação e encerramento: sempre o palco padrão branco e preto, sem logo.
     const b = v.quiz.branding, on = Branding.activeFor(b, v.phase);
-    const key = on ? b.bg : '';
-    if (key !== brandKey) { Branding.apply(brandTarget, on ? b : null); brandKey = key; }
+    const key = on ? Branding.key(b) : '';
+    if (key !== brandKey) { Branding.apply(brandTarget, on ? b : null, { image: false }); brandKey = key; }
     const logo = on ? Branding.logoHtml(b, 'pv-logo') : '';
     let html = '';
     switch (v.phase) {
@@ -139,7 +139,6 @@ function createPlayUI(root, { onAnswer, brandTarget = document.body }) {
 
       case 'ended':
         html = `${top(v)}<div class="pv-main pv-center">
-          ${logo}
           <div class="emoji" style="font-size:3rem">🏁</div>
           <div class="pv-big">Fim do quiz!</div>
           ${myRankLine(v)}

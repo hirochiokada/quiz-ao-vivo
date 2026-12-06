@@ -1,218 +1,251 @@
 'use strict';
-// Marca do cliente (UX-26): normalização/validação do campo branding, texto automático branco/preto,
-// superfícies, placa branca do logo e onde a marca aparece. Mesma implementação usada no navegador (branding.js).
+// Capa personalizada (3.1.0): normalizador e migração do campo branding (1.0.0, 3.0.0), lista fechada de fontes,
+// tamanho, imagem de fundo, sugestão do texto, aviso de contraste, placa do logo e "marca só na capa".
+// Mesma implementação usada no navegador (branding.js).
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
 const B = require('./branding');
-const { contrastRatio, luminance, parseHex, blend } = require('./contrast');
+const { contrastRatio, luminance, contrastFromLuminance } = require('./contrast');
 const { testLogo, noisyLogo, dataUrl } = require('./tools/png');
 
-const DEF = { enabled: false, bg: '#1d2a6b', logo: null, logoPlate: 'auto', scope: 'all', logoLum: null, logoOpaque: false };
+const DEF = {
+  enabled: false, bg: '#ffffff', logo: null, logoPlate: 'auto', logoLum: null, logoOpaque: false,
+  textColor: '#14142b', font: 'atkinson', scale: 100, bgImage: null, bgImageLum: null, overlay: 0,
+};
 const png = dataUrl(testLogo());
 
-test('H14: quiz novo/antigo sem o campo e valores inválidos voltam ao padrão (marca desligada)', () => {
-  assert.deepStrictEqual(B.normalize(undefined), DEF);
-  assert.deepStrictEqual(B.normalize(null), DEF);
-  assert.deepStrictEqual(B.normalize('x'), DEF);
-  assert.deepStrictEqual(B.normalize([]), DEF);
-  assert.deepStrictEqual(B.normalize({ enabled: 'sim', bg: 'vermelho', logoPlate: 'x', scope: 3 }), DEF);
+// ---------- H01: migração (escopo 3.1 §1.2)
+test('H01: quiz/backup da 1.0.0 (sem branding) abre no branco e preto', () => {
+  for (const v of [undefined, null, 'x', [], {}]) assert.deepStrictEqual(B.normalize(v), DEF, JSON.stringify(v));
+  assert.deepStrictEqual(B.DEFAULTS, DEF);
 });
 
-test('H15: tabela de validação do servidor', () => {
+test('H01: quiz da 3.0.0 com a marca ligada mantém cor, logo e o texto automático; scope some', () => {
+  const old = { enabled: true, bg: '#7a1f3d', logo: png, logoPlate: 'white', scope: 'all', logoLum: 0.1, logoOpaque: false };
+  const n = B.normalize(old);
+  assert.deepStrictEqual(n, { ...DEF, enabled: true, bg: '#7a1f3d', logo: png, logoPlate: 'white', logoLum: 0.1, textColor: '#ffffff' });
+  assert.ok(!('scope' in n));
+  // o mesmo branco/preto que Branding.textOn dava na 3.0.0, também para fundos claros
+  assert.strictEqual(B.normalize({ enabled: true, bg: '#ffe680' }).textColor, '#000000');
+  // DP-02 refinada (PM): com a marca LIGADA o azul-noite é escolha do cliente e fica
+  assert.deepStrictEqual(B.normalize({ enabled: true, bg: '#1d2a6b', scope: 'entry' }), { ...DEF, enabled: true, bg: '#1d2a6b', textColor: '#ffffff' });
+});
+
+test('H01/DP-02: quiz da 3.0.0 com a marca desligada e bg #1d2a6b migra como "sem marca", mantendo o logo', () => {
+  const n = B.normalize({ enabled: false, bg: '#1d2a6b', logo: png, logoPlate: 'auto', scope: 'all', logoLum: 0.02, logoOpaque: false });
+  assert.deepStrictEqual(n, { ...DEF, logo: png, logoLum: 0.02 });
+  // sem a cor padrão antiga, a cor é mantida (só o azul-noite padrão é descartado)
+  assert.strictEqual(B.normalize({ enabled: false, bg: '#7a1f3d' }).bg, '#7a1f3d');
+  // com cor de texto definida (quiz da 3.1.0), não é migração: fica como está
+  assert.deepStrictEqual(B.normalize({ enabled: false, bg: '#1d2a6b', textColor: '#ffffff' }).bg, '#1d2a6b');
+  // o normalizador é idempotente (abrir, salvar e abrir de novo não muda nada)
+  for (const v of [{ enabled: false, bg: '#1d2a6b', logo: png }, { enabled: true, bg: '#7a1f3d' }, undefined]) {
+    assert.deepStrictEqual(B.normalize(B.normalize(v)), B.normalize(v));
+  }
+});
+
+test('H01: valores inválidos voltam ao padrão sem erro (tabela do backlog)', () => {
   const n = b => B.normalize(b);
-  assert.strictEqual(n({ bg: '#0B4FA8' }).bg, '#0b4fa8');
-  assert.strictEqual(n({ bg: '#fa0' }).bg, '#ffaa00');
-  assert.strictEqual(n({ bg: '0B4FA8' }).bg, '#0b4fa8');   // PD-25 ajustada: sem "#" é aceito e normalizado
-  assert.strictEqual(n({ bg: 'fa0' }).bg, '#ffaa00');
-  for (const bad of ['red', '#12345', '', '#ggg', '#1234567', 123, null]) assert.strictEqual(n({ bg: bad }).bg, '#1d2a6b', String(bad));
-  assert.strictEqual(n({}).bg, '#1d2a6b');
+  assert.strictEqual(n({ font: 'comic' }).font, 'atkinson');
+  assert.strictEqual(n({ font: 'merriweather' }).font, 'atkinson'); // fora da lista final (ver docs): volta à Atkinson
+  assert.strictEqual(n({ font: 'toString' }).font, 'atkinson');
+  for (const s of [79, 201, 'abc', '150', NaN, Infinity, null]) assert.strictEqual(n({ scale: s }).scale, 100, String(s));
+  for (const o of [61, -61, '40', NaN]) assert.strictEqual(n({ overlay: o }).overlay, 0, String(o));
+  assert.strictEqual(n({ textColor: 'azul' }).textColor, '#14142b');                 // sem fundo: o texto padrão
+  assert.strictEqual(n({ enabled: true, bg: '#0b4fa8', textColor: 'azul' }).textColor, '#ffffff'); // automático sobre o fundo
+  assert.strictEqual(n({ textColor: 'ffffff' }).textColor, '#ffffff');               // PD-25: sem "#"
+  assert.strictEqual(n({ bg: 'vermelho' }).bg, '#ffffff');
+  assert.strictEqual(n({ bg: '0B4FA8' }).bg, '#0b4fa8');
   assert.strictEqual(n({ enabled: 'true' }).enabled, false);
-  assert.strictEqual(n({ enabled: 1 }).enabled, false);
-  assert.strictEqual(n({ enabled: true }).enabled, true);
   assert.strictEqual(n({ logoPlate: 'verde' }).logoPlate, 'auto');
-  for (const p of ['auto', 'none', 'white']) assert.strictEqual(n({ logoPlate: p }).logoPlate, p);
-  assert.strictEqual(n({ scope: 'tudo' }).scope, 'all');
-  assert.strictEqual(n({ scope: 'entry' }).scope, 'entry');
-  // extra descartado
-  assert.deepStrictEqual(Object.keys(n({ script: 'x', bg: '#000' })).sort(), Object.keys(DEF).sort());
+  // campos desconhecidos (inclusive "scope") são descartados
+  assert.deepStrictEqual(Object.keys(n({ script: 'x', scope: 'all', bg: '#000' })).sort(), Object.keys(DEF).sort());
 });
 
-test('H15/H19: logo aceito só como PNG/WebP/JPEG de até 150 KB, com assinatura conferida', () => {
-  assert.strictEqual(B.normalize({ logo: png }).logo, png);
+test('H01/H07/H09: limites aceitos (80 e 200, -60 e 60)', () => {
+  const img = dataUrl(testLogo());
+  assert.strictEqual(B.normalize({ scale: 80 }).scale, 80);
+  assert.strictEqual(B.normalize({ scale: 200 }).scale, 200);
+  assert.strictEqual(B.normalize({ bgImage: img, overlay: 60 }).overlay, 60);
+  assert.strictEqual(B.normalize({ bgImage: img, overlay: -60 }).overlay, -60);
+  assert.deepStrictEqual([B.SCALE_MIN, B.SCALE_MAX, B.OVERLAY_MAX], [80, 200, 60]);
+});
+
+// ---------- H06: lista fechada de fontes
+test('H06: só as 4 fontes da lista são aceitas', () => {
+  assert.deepStrictEqual(Object.keys(B.FONTS), ['atkinson', 'montserrat', 'domine', 'oswald']);
+  for (const f of Object.keys(B.FONTS)) assert.strictEqual(B.normalize({ font: f }).font, f);
+  for (const f of ['Oswald', 'arial', '', 1, null, '"Oswald"; }', '__proto__']) assert.strictEqual(B.normalize({ font: f }).font, 'atkinson', String(f));
+});
+
+// ---------- H08: imagem de fundo (mesmas proteções do logo, teto de 300 KB)
+test('H08: imagem de fundo aceita só PNG/JPEG/WebP de até 300 KB, com assinatura conferida', () => {
+  const ok = noisyLogo(250);
+  assert.ok(ok.length <= 300 * 1024 && ok.length > 200 * 1024);
+  assert.strictEqual(B.normalize({ bgImage: dataUrl(ok) }).bgImage, dataUrl(ok));
+  const heavy = noisyLogo(310);
+  assert.ok(heavy.length > 300 * 1024);
+  assert.strictEqual(B.normalize({ bgImage: dataUrl(heavy) }).bgImage, null);
   const svg = 'data:image/svg+xml;base64,' + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64');
   const gif = 'data:image/gif;base64,' + Buffer.from('GIF89a\x01\x00\x01\x00', 'latin1').toString('base64');
   const fakePng = 'data:image/png;base64,' + Buffer.from('<html>não sou png</html>').toString('base64');
+  const jpegAsPng = 'data:image/png;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]).toString('base64');
   const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1]).toString('base64');
-  const webp = 'data:image/webp;base64,' + Buffer.concat([Buffer.from('RIFF'), Buffer.from([10, 0, 0, 0]), Buffer.from('WEBPVP8L')]).toString('base64');
-  assert.strictEqual(B.normalize({ logo: svg }).logo, null);
-  assert.strictEqual(B.normalize({ logo: gif }).logo, null);
-  assert.strictEqual(B.normalize({ logo: fakePng }).logo, null);
-  assert.strictEqual(B.normalize({ logo: 'javascript:alert(1)' }).logo, null);
-  assert.strictEqual(B.normalize({ logo: jpeg }).logo, jpeg);
-  assert.strictEqual(B.normalize({ logo: webp }).logo, webp);
-  const heavy = noisyLogo(160);
-  assert.ok(heavy.length > 150 * 1024, `logo de teste com ${heavy.length} bytes`);
-  assert.strictEqual(B.normalize({ logo: dataUrl(heavy) }).logo, null);
-  const ok = noisyLogo(80);
-  assert.ok(ok.length <= 150 * 1024 && ok.length > 60 * 1024);
-  assert.strictEqual(B.logoBytes(dataUrl(ok)), ok.length);
-  assert.strictEqual(B.normalize({ logo: dataUrl(ok) }).logo, dataUrl(ok));
-  // URL já separada pelo servidor (vinda da cópia de segurança) é aceita; o servidor depois a descarta ou repõe
-  assert.strictEqual(B.normalize({ logo: '/img/ABC234/x_Y-1' }).logo, '/img/ABC234/x_Y-1');
-  // dados do logo só existem com logo
-  assert.deepStrictEqual(B.normalize({ logoLum: 0.5, logoOpaque: true }), DEF);
-  const withLogo = B.normalize({ logo: png, logoLum: 0.02, logoOpaque: true });
-  assert.strictEqual(withLogo.logoLum, 0.02);
-  assert.strictEqual(withLogo.logoOpaque, true);
-  assert.strictEqual(B.normalize({ logo: png, logoLum: 7, logoOpaque: 'sim' }).logoLum, null);
-  assert.strictEqual(B.normalize({ logo: png, logoOpaque: 'sim' }).logoOpaque, false);
-});
-
-test('H15 (crit. 7): marca desligada não expõe nada; ligada expõe só o necessário', () => {
-  assert.strictEqual(B.publicView(null), null);
-  assert.strictEqual(B.publicView({ enabled: false, logo: png }), null);
-  const v = B.publicView({ enabled: true, bg: '#0B4FA8', logo: png, logoPlate: 'white', scope: 'entry', logoLum: 0.1 });
-  assert.deepStrictEqual(v, { enabled: true, bg: '#0b4fa8', logo: png, logoPlate: 'white', scope: 'entry', plate: true });
-});
-
-const TABLE = [
-  ['#1d2a6b', '#ffffff'], ['#0b4fa8', '#ffffff'], ['#0d5c63', '#ffffff'], ['#14532d', '#ffffff'], ['#7a1f3d', '#ffffff'],
-  ['#2b2f36', '#ffffff'], ['#9a3412', '#ffffff'], ['#4c1d95', '#ffffff'], ['#777777', '#000000'], ['#ffff00', '#000000'],
-  ['#000000', '#ffffff'], ['#ffffff', '#000000'], ['#ffe680', '#000000'],
-];
-
-test('H16 (crit. 2): texto automático da tabela e contraste ≥ 4,5:1', () => {
-  for (const [bg, ink] of TABLE) {
-    assert.strictEqual(B.textOn(bg), ink, bg);
-    assert.ok(contrastRatio(ink, bg) >= 4.5, `${bg}: ${contrastRatio(ink, bg).toFixed(2)}:1`);
-    assert.strictEqual(B.theme(bg).ink, ink);
+  for (const bad of [svg, gif, fakePng, jpegAsPng, 'https://externo/x.jpg', '//externo/x.jpg', 'javascript:alert(1)', 'url(x)', 42]) {
+    assert.strictEqual(B.normalize({ bgImage: bad }).bgImage, null, String(bad).slice(0, 40));
   }
+  assert.strictEqual(B.normalize({ bgImage: jpeg }).bgImage, jpeg);
+  assert.strictEqual(B.normalize({ bgImage: '/img/ABC234/x_Y-1' }).bgImage, '/img/ABC234/x_Y-1'); // já separada (cópia de segurança)
+  // luminância só existe com imagem; overlay sem imagem é ignorado
+  assert.strictEqual(B.normalize({ bgImageLum: 0.5 }).bgImageLum, null);
+  assert.strictEqual(B.normalize({ bgImage: jpeg, bgImageLum: 7 }).bgImageLum, null);
+  assert.strictEqual(B.normalize({ bgImage: jpeg, bgImageLum: 0.25 }).bgImageLum, 0.25);
 });
 
-test('H16: as 8 sugestões têm contraste ≥ 7:1 com o texto automático', () => {
-  assert.strictEqual(B.SUGGESTIONS.length, 8);
-  for (const s of B.SUGGESTIONS) {
-    const r = contrastRatio(B.textOn(s.bg), s.bg);
-    assert.ok(r >= 7, `${s.name} ${s.bg}: ${r.toFixed(2)}:1`);
-  }
+test('H08/decisão 11: a imagem de fundo e a escala vão só para o telão; o celular recebe a cor', () => {
+  const b = { enabled: true, bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage: png, bgImageLum: 0.4, overlay: 40, logo: png, logoLum: 0.9, scope: 'all' };
+  const host = B.publicView(b, 'host'), player = B.publicView(b, 'player');
+  assert.deepStrictEqual(Object.keys(host).sort(), ['bg', 'bgImage', 'enabled', 'font', 'logo', 'logoPlate', 'overlay', 'plate', 'scale', 'textColor']);
+  assert.deepStrictEqual(Object.keys(player).sort(), ['bg', 'enabled', 'font', 'logo', 'logoPlate', 'plate', 'textColor']);
+  assert.strictEqual(host.bgImage, png);
+  assert.strictEqual(host.scale, 150);
+  assert.strictEqual(player.bg, '#0b4fa8');
+  assert.strictEqual(player.font, 'oswald');
+  // marca desligada: nada vai para telão nem celular
+  assert.strictEqual(B.publicView({ ...b, enabled: false }, 'host'), null);
+  assert.strictEqual(B.publicView({ ...b, enabled: false }, 'player'), null);
+  assert.strictEqual(B.publicView(null, 'host'), null);
 });
 
-// todos os cinzas, a vizinhança da luminância ≈ 0,18 (ponto em que branco e preto empatam) e uma grade de cores
-function* sampleColors() {
-  for (let v = 0; v < 256; v++) yield [v, v, v];
-  for (let r = 0; r < 256; r += 15) for (let g = 0; g < 256; g += 15) for (let b = 0; b < 256; b += 15) yield [r, g, b];
-  for (let r = 0; r < 256; r += 3) for (let g = 100; g < 140; g += 2) yield [r, g, 255 - r];
-}
-const toHex = rgb => '#' + rgb.map(c => c.toString(16).padStart(2, '0')).join('');
-
-test('H16: pior caso matemático ≥ 4,58:1 (amostragem, incluindo luminância ≈ 0,18) e casos-limite', () => {
-  let worst = 99, worstColor = null, nearTie = 0;
-  for (const rgb of sampleColors()) {
-    const hex = toHex(rgb), r = contrastRatio(B.textOn(hex), hex);
-    if (Math.abs(luminance(rgb) - 0.179) < 0.01) nearTie++;
-    if (r < worst) { worst = r; worstColor = hex; }
-  }
-  assert.ok(nearTie > 20, 'a amostra cobre a região de luminância ≈ 0,18');
-  assert.ok(worst >= 4.58, `pior caso ${worstColor}: ${worst.toFixed(3)}:1`);
-  // limítrofes: logo abaixo/acima do ponto de empate continuam ≥ 4,58 com o lado escolhido
-  for (const hex of ['#757575', '#767676', '#777777', '#787878', '#7f7f7f', '#808080']) {
-    assert.ok(contrastRatio(B.textOn(hex), hex) >= 4.58, hex);
-  }
+// ---------- H04: onde a marca aparece
+test('H04: marca só na capa (sala de espera e tela de nome); nunca em perguntas, revelação, classificação, pódio e fim', () => {
+  const on = { enabled: true };
+  for (const ph of ['lobby', 'entry']) assert.strictEqual(B.activeFor(on, ph), true, ph);
+  for (const ph of ['question', 'reveal', 'leaderboard', 'ended', 'code', undefined]) assert.strictEqual(B.activeFor(on, ph), false, String(ph));
+  // o antigo scope "all" não tem mais efeito
+  assert.strictEqual(B.activeFor({ enabled: true, scope: 'all' }, 'question'), false);
+  assert.strictEqual(B.activeFor({ enabled: false }, 'lobby'), false);
+  assert.strictEqual(B.activeFor(null, 'lobby'), false);
 });
 
-test('H16: superfícies sobre a cor do cliente (pílulas, chips, caixas) mantêm o texto ≥ 4,5:1', () => {
-  let alt = 0;
-  for (const rgb of sampleColors()) {
-    const t = B.theme(toHex(rgb));
-    const r = contrastRatio(t.ink, B.surfaceColor(t));
-    assert.ok(r >= 4.5, `${t.bg} (${t.surface}): ${r.toFixed(2)}:1`);
-    if (t.surface === 'alt') alt++;
-  }
-  assert.ok(alt > 0, 'cores médias usam a superfície no sentido oposto');
-  assert.strictEqual(B.theme('#1d2a6b').surface, 'tint'); // marcas escuras usam o branco 12% do CX
-  assert.strictEqual(B.theme('#ffe680').surface, 'tint');
-  assert.strictEqual(B.theme('#777777').surface, 'alt');
+// ---------- H05/H09: sugestão do texto e aviso de contraste
+test('H05/DP-01: sugestão automática do texto segue o fundo até o apresentador escolher', () => {
+  assert.strictEqual(B.suggestText({ bg: '#0b4fa8' }), '#ffffff');
+  assert.strictEqual(B.suggestText({ bg: '#ffd84d' }), '#000000');
+  assert.strictEqual(B.suggestText({ bg: '#ffffff' }), '#14142b'); // capa padrão: o texto do palco padrão
+  // regra do editor: troca só se o texto ainda for a sugestão do fundo anterior
+  const change = (b, bg) => { const prev = B.suggestText(b); const n = { ...b, bg }; if (b.textColor === prev) n.textColor = B.suggestText(n); return n; };
+  let b = B.normalize({ enabled: true });
+  b = change(b, '#0b4fa8'); assert.strictEqual(b.textColor, '#ffffff');
+  b = change(b, '#ffd84d'); assert.strictEqual(b.textColor, '#000000');
+  const chosen = { ...b, textColor: '#f5a524' };
+  assert.strictEqual(change(chosen, '#0b4fa8').textColor, '#f5a524');
+  // com imagem: sugere pela luminância da imagem já escurecida/clareada
+  assert.strictEqual(B.suggestText({ bg: '#ffffff', bgImage: png, bgImageLum: 0.9, overlay: 0 }), '#000000');
+  assert.strictEqual(B.suggestText({ bg: '#ffffff', bgImage: png, bgImageLum: 0.9, overlay: 60 }), '#ffffff');
 });
 
-test('H16: tokens do tema do cliente em app.css batem com branding.js e mantêm o contraste', () => {
-  const css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8');
-  const tok = name => (new RegExp(`${name}:\\s*([^;]+);`).exec(css) || [])[1];
-  const rgba = name => { const m = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(tok(name)); assert.ok(m, name); return { rgb: [+m[1], +m[2], +m[3]], a: +m[4] }; };
-  assert.strictEqual(tok('--client-ink-light'), '#ffffff');
-  assert.strictEqual(tok('--client-ink-dark'), '#000000');
-  assert.deepStrictEqual(rgba('--client-light-surface'), { rgb: [255, 255, 255], a: B.SURFACE_ALPHA.light });
-  assert.deepStrictEqual(rgba('--client-dark-surface'), { rgb: [0, 0, 0], a: B.SURFACE_ALPHA.dark });
-  assert.deepStrictEqual(rgba('--client-light-surface-alt'), { rgb: [0, 0, 0], a: B.SURFACE_ALPHA.alt });
-  assert.deepStrictEqual(rgba('--client-dark-surface-alt'), { rgb: [255, 255, 255], a: B.SURFACE_ALPHA.alt });
-  // sobreposição de pausa: afasta o fundo do texto, então o contraste nunca cai abaixo do da própria cor
-  for (const [bg] of TABLE.concat([['#767676'], ['#7f7f7f']])) {
-    const t = B.theme(bg);
-    const o = rgba(t.tone === 'light' ? '--client-light-overlay' : '--client-dark-overlay');
-    const r = contrastRatio(t.ink, blend(o.rgb, o.a, parseHex(bg)));
-    assert.ok(r >= 4.5 && r >= t.contrast - 0.01, `pausa sobre ${bg}: ${r.toFixed(2)}:1`);
-  }
-  // só tokens do palco são sobrescritos pelo tema do cliente
-  const rules = [...css.matchAll(/\[data-brand-ink[^\]]*\](?:\[data-brand-surface[^\]]*\])?\s*\{([^}]*)\}/g)].map(m => m[1]).join(';');
-  const set = [...rules.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]);
-  assert.ok(set.length >= 10);
-  for (const name of set) assert.ok(/^--(stage-|focus-ring-stage$)/.test(name), `o tema do cliente não pode mudar ${name}`);
+test('H05: aviso de contraste nas três faixas (limites 4,5 e 3), sem bloquear', () => {
+  assert.strictEqual(B.contrastLevel(4.5), 'ok');
+  assert.strictEqual(B.contrastLevel(4.49), 'low');
+  assert.strictEqual(B.contrastLevel(3), 'low');
+  assert.strictEqual(B.contrastLevel(2.99), 'verylow');
+  assert.strictEqual(B.contrastInfo(B.normalize({})).level, 'ok');
+  assert.strictEqual(B.contrastInfo({ bg: '#ffffff', textColor: '#777777' }).level, 'low');   // 4,48:1
+  assert.strictEqual(B.contrastInfo({ bg: '#ffffff', textColor: '#ffff00' }).level, 'verylow');
+  // nada no normalizador impede uma combinação ruim: ela é guardada como o apresentador escolheu
+  assert.strictEqual(B.normalize({ enabled: true, bg: '#ffffff', textColor: '#ffff00' }).textColor, '#ffff00');
 });
 
-test('H21: placa branca automática pelo contraste do logo com o fundo', () => {
-  const dark = B.logoStats([20, 30, 90, 255, 20, 30, 90, 255, 0, 0, 0, 0, 0, 0, 0, 0]); // logo azul-escuro transparente
+test('H09/DP-10/DP-11: escurecer/clarear muda a luminância do telão; o aviso mostra o pior caso telão × celular', () => {
+  const l = 0.5;
+  assert.ok(B.overlayLum(l, 60) < B.overlayLum(l, 30) && B.overlayLum(l, 30) < l);
+  assert.ok(B.overlayLum(l, -60) > B.overlayLum(l, -30) && B.overlayLum(l, -30) > l);
+  assert.strictEqual(B.overlayLum(l, 0), l);
+  assert.ok(Math.abs(B.overlayLum(0.2, 100) - B.overlayLum(0.2, 60)) < 1e-12); // limitado a 60
+  // sem imagem o overlay não afeta a cor de fundo
+  assert.strictEqual(B.tvLum({ bg: '#0b4fa8', overlay: 60 }), luminance('#0b4fa8'));
+  // imagem clara + texto branco: ruim no telão sem ajuste, bom com +60; o celular (cor) entra no pior caso
+  const b = { bg: '#000000', textColor: '#ffffff', bgImage: png, bgImageLum: 0.8, overlay: 0 };
+  assert.strictEqual(B.contrastInfo(b).level, 'verylow');
+  const dark = B.contrastInfo({ ...b, overlay: 60 });
+  assert.ok(dark.tv > 3 && dark.phone === 21, JSON.stringify(dark));
+  assert.strictEqual(B.contrastInfo({ ...b, overlay: 60, bg: '#ffffff' }).level, 'verylow'); // celular com fundo branco
+});
+
+// ---------- H05/DP-09: placa do logo
+test('DP-09 (PM): com imagem, a placa automática usa a imagem escurecida/clareada no telão e a cor no celular', () => {
+  const dark = B.logoStats([20, 30, 90, 255, 0, 0, 0, 0]).lum; // logo azul-escuro transparente
+  const b = { enabled: true, bg: '#ffffff', logo: png, logoLum: dark, logoOpaque: false, logoPlate: 'auto', bgImage: png, bgImageLum: 0.03, overlay: 0 };
+  assert.strictEqual(B.publicView(b, 'host').plate, true);    // logo escuro sobre imagem escura: placa no telão
+  assert.strictEqual(B.publicView(b, 'player').plate, false); // sobre a cor branca do celular: sem placa
+  assert.strictEqual(B.publicView({ ...b, overlay: -60 }, 'host').plate, false); // imagem clareada: visível
+  assert.strictEqual(B.publicView({ ...b, bgImage: null }, 'host').plate, false); // sem imagem: vale a cor
+  assert.strictEqual(B.publicView({ ...b, logoPlate: 'none' }, 'host').plate, false);
+  assert.strictEqual(B.publicView({ ...b, logoPlate: 'white', bgImage: null }, 'player').plate, true);
+});
+
+test('H21 (3.0.0, mantido): placa automática pelo contraste do logo com a cor de fundo', () => {
+  const dark = B.logoStats([20, 30, 90, 255, 20, 30, 90, 255, 0, 0, 0, 0, 0, 0, 0, 0]);
   const base = { logo: png, logoLum: dark.lum, logoOpaque: false };
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoPlate: 'auto' }), true);   // azul-escuro sobre azul-marinho
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#ffe680', logoPlate: 'auto' }), false);  // recalcula ao trocar a cor
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoPlate: 'none' }), false);  // "Sem fundo" respeitado
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#ffe680', logoPlate: 'white' }), true);  // "Placa branca" sempre
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoOpaque: true }), false);   // fundo próprio: sem placa
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoLum: null }), false);      // todo transparente
-  assert.strictEqual(B.needsPlate({ bg: '#1d2a6b', logoPlate: 'white', logo: null }), false); // sem logo
-  assert.strictEqual(B.lowVisibility({ ...base, bg: '#1d2a6b', logoPlate: 'none' }), true);
-  assert.strictEqual(B.lightLogoLowVisibility({ ...base, bg: '#1d2a6b' }), false);           // logo escuro: a placa resolve
-});
-
-test('H21 (parecer CX item 3): logo claro sobre cor clara não ganha placa branca e tem aviso próprio', () => {
-  const light = B.logoStats([255, 255, 255, 255, 250, 250, 245, 255, 0, 0, 0, 0]); // logo branco transparente
-  const base = { logo: png, logoLum: light.lum, logoOpaque: false, logoPlate: 'auto' };
-  assert.strictEqual(B.lowVisibility({ ...base, bg: '#ffe680' }), true);             // pouco visível sobre amarelo
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#ffe680' }), false);                // placa branca não resolve: não aplica
-  assert.strictEqual(B.lightLogoLowVisibility({ ...base, bg: '#ffe680' }), true);     // editor pede cor mais escura/logo colorido
-  assert.strictEqual(B.publicView({ ...base, enabled: true, bg: '#ffe680' }).plate, false);
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b' }), false);                // sobre cor escura já é visível
-  assert.strictEqual(B.lightLogoLowVisibility({ ...base, bg: '#1d2a6b' }), false);
-  assert.strictEqual(B.needsPlate({ ...base, bg: '#ffe680', logoPlate: 'white' }), true); // escolha explícita respeitada
-  // limiar em torno de 3:1 com o branco (luminância 0,30), sobre um cinza de luminância parecida (#999999 ≈ 0,32)
-  assert.strictEqual(B.needsPlate({ ...base, logoLum: 0.29, bg: '#999999' }), true);  // ~3,07:1 com o branco
-  assert.strictEqual(B.needsPlate({ ...base, logoLum: 0.31, bg: '#999999' }), false); // ~2,93:1 com o branco
+  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoPlate: 'auto' }), true);
+  assert.strictEqual(B.needsPlate({ ...base, bg: '#ffe680', logoPlate: 'auto' }), false);
+  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoPlate: 'none' }), false);
+  assert.strictEqual(B.needsPlate({ ...base, bg: '#ffe680', logoPlate: 'white' }), true);
+  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoOpaque: true }), false);
+  assert.strictEqual(B.needsPlate({ ...base, bg: '#1d2a6b', logoLum: null }), false);
+  assert.strictEqual(B.needsPlate({ bg: '#1d2a6b', logoPlate: 'white', logo: null }), false);
+  const light = { logo: png, logoLum: B.logoStats([255, 255, 255, 255, 0, 0, 0, 0]).lum, logoOpaque: false, logoPlate: 'auto' };
+  assert.strictEqual(B.needsPlate({ ...light, bg: '#ffe680' }), false);
+  assert.strictEqual(B.lightLogoLowVisibility({ ...light, bg: '#ffe680' }), true);
+  assert.strictEqual(B.needsPlate({ ...light, logoLum: 0.29, bg: '#999999' }), true);
+  assert.strictEqual(B.needsPlate({ ...light, logoLum: 0.31, bg: '#999999' }), false);
 });
 
 test('H21: luminância média ignora pixels transparentes', () => {
   const px = (...list) => list.flat();
   assert.deepStrictEqual(B.logoStats(px([0, 0, 0, 255], [0, 0, 0, 255])), { lum: 0, opaque: true });
   assert.deepStrictEqual(B.logoStats(px([255, 255, 255, 255], [0, 0, 0, 0])), { lum: 1, opaque: false });
-  const mixed = B.logoStats(px([255, 255, 255, 255], [0, 0, 0, 255], [9, 9, 9, 0]));
-  assert.ok(Math.abs(mixed.lum - 0.5) < 1e-9);
-  assert.strictEqual(mixed.opaque, false);
-  assert.deepStrictEqual(B.logoStats(px([10, 20, 30, 0], [40, 50, 60, 0])), { lum: null, opaque: false }); // sem pixel visível
   assert.deepStrictEqual(B.logoStats([]), { lum: null, opaque: false });
 });
 
-test('H17/H18: onde a marca aparece (abrangência e PD-15)', () => {
-  const all = { enabled: true, scope: 'all' }, entry = { enabled: true, scope: 'entry' };
-  for (const ph of ['entry', 'lobby', 'question', 'reveal', 'leaderboard', 'ended']) assert.strictEqual(B.activeFor(all, ph), true, ph);
-  for (const ph of ['entry', 'lobby', 'ended']) assert.strictEqual(B.activeFor(entry, ph), true, ph); // entrada e pódio final sempre
-  for (const ph of ['question', 'reveal', 'leaderboard']) assert.strictEqual(B.activeFor(entry, ph), false, ph);
-  for (const ph of ['lobby', 'question', 'ended']) assert.strictEqual(B.activeFor({ enabled: false, scope: 'all' }, ph), false);
-  assert.strictEqual(B.activeFor(null, 'lobby'), false);
+test('logo válido como na 3.0.0 (PNG/WebP/JPEG ≤ 150 KB, assinatura conferida)', () => {
+  assert.strictEqual(B.normalize({ logo: png }).logo, png);
+  const svg = 'data:image/svg+xml;base64,' + Buffer.from('<svg/>').toString('base64');
+  assert.strictEqual(B.normalize({ logo: svg }).logo, null);
+  assert.strictEqual(B.normalize({ logo: dataUrl(noisyLogo(160)) }).logo, null);
+  assert.deepStrictEqual(B.normalize({ logoLum: 0.5, logoOpaque: true }), DEF); // dados do logo só existem com logo
 });
 
-test('logoHtml: sem logo não reserva espaço; placa vira classe', () => {
+test('texto automático branco/preto: pior caso ≥ 4,58:1 (sugestões e amostragem)', () => {
+  for (const s of B.SUGGESTIONS) assert.ok(contrastRatio(B.textOn(s.bg), s.bg) >= 7, s.bg);
+  let worst = 99;
+  for (let v = 0; v < 256; v++) { const hex = '#' + v.toString(16).padStart(2, '0').repeat(3); worst = Math.min(worst, contrastRatio(B.textOn(hex), hex)); }
+  assert.ok(worst >= 4.58, worst.toFixed(3));
+  assert.strictEqual(B.textOnLum(0), '#ffffff');
+  assert.strictEqual(B.textOnLum(1), '#000000');
+  assert.ok(contrastFromLuminance(1, 0.179) > 4.5);
+});
+
+test('app.css: a capa personalizada só muda tokens do palco; tokens antigos do cliente saíram', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8');
+  const rules = [...css.matchAll(/\[data-brand-ink[^\]]*\]\s*\{([^}]*)\}/g)].map(m => m[1]).join(';');
+  const set = [...rules.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]);
+  assert.ok(set.length >= 8);
+  for (const name of set) assert.ok(/^--(stage-|focus-ring-stage$)/.test(name), `a capa não pode mudar ${name}`);
+  assert.doesNotMatch(css, /--client-(light|dark)-surface/);
+  assert.doesNotMatch(css, /data-brand-surface/);
+  // a caixa do QR não depende de token do palco (fica branca com qualquer capa)
+  const host = fs.readFileSync(path.join(__dirname, 'host.html'), 'utf8');
+  assert.match(host, /\.qrbox \{[^}]*background: var\(--surface\)/);
+});
+
+test('logoHtml: sem logo não reserva espaço; placa vira classe; aspas escapadas', () => {
   assert.strictEqual(B.logoHtml({ logo: null }), '');
   assert.strictEqual(B.logoHtml(null), '');
-  assert.match(B.logoHtml({ logo: '/img/ABC234/x', plate: true }, 'top-logo'), /class="brand-logo plate top-logo"><img src="\/img\/ABC234\/x"/);
+  assert.match(B.logoHtml({ logo: '/img/ABC234/x', plate: true }, 'lobby-logo'), /class="brand-logo plate lobby-logo"><img src="\/img\/ABC234\/x"/);
   assert.doesNotMatch(B.logoHtml({ logo: '/img/ABC234/x', plate: false }), /plate/);
   assert.doesNotMatch(B.logoHtml({ logo: '/img/a"onerror="x' }), /"onerror="/);
 });
