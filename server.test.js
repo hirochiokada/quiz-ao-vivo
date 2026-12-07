@@ -278,12 +278,12 @@ test('H06: as 4 fontes servidas pelo próprio servidor como font/woff2, no teto 
   }
 });
 
-test('H10: versão 3.1.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
+test('H10: versão 3.2.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
   const pkg = require('./package.json');
-  assert.strictEqual(pkg.version, '3.1.0');
+  assert.strictEqual(pkg.version, '3.2.0');
   const r = await fetch(`${base}/api/version`);
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { version: '3.1.0' });
+  assert.deepStrictEqual(await r.json(), { version: '3.2.0' });
   const fs = require('fs');
   for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js']) {
     assert.ok(!fs.readFileSync(require('path').join(__dirname, f), 'utf8').includes(pkg.version), `${f} não pode ter a versão escrita à mão`);
@@ -293,4 +293,15 @@ test('H10: versão 3.1.0 vem do package.json e não aparece escrita à mão no c
     assert.ok(!fs.readFileSync(require('path').join(__dirname, f), 'utf8').includes('/api/version'), f);
   }
   assert.match(fs.readFileSync(require('path').join(__dirname, 'admin.html'), 'utf8'), /fetch\('\/api\/version'\)/);
+});
+test('L01: GET /favicon.svg responde 200 image/svg+xml com cache público; /favicon.ico continua 204', async () => {
+  const r = await fetch(`${base}/favicon.svg`);
+  assert.strictEqual(r.status, 200);
+  assert.match(r.headers.get('content-type'), /^image\/svg\+xml/);
+  assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=600');
+  const body = await r.text();
+  for (const c of ['#3b3fd8', '#c8303a', '#e9a100', '#8e4ec6', '#14142b']) assert.ok(body.includes(c), c);
+  assert.strictEqual((await fetch(`${base}/favicon.ico`)).status, 204);
+  assert.strictEqual((await fetch(`${base}/tools/woff2.js`)).status, 404);
+  assert.strictEqual((await fetch(`${base}/docs/logo/conceito-B-icone.svg`)).status, 404);
 });

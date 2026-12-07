@@ -44,6 +44,10 @@
   --border: #dcdce6; --border-input: #8a8aa3;
   --focus-ring: var(--color-primary);
 
+  /* logo do produto (3.2.0, Conceito B "Q de votos"): cores fixas, de propósito separadas de --opt-* e da marca do
+     cliente; se as alternativas mudarem de cor, o logo não muda junto. Sem verde. Sem troca em tema escuro (fundo sempre branco). */
+  --logo-1: #3b3fd8; --logo-2: #c8303a; --logo-3: #e9a100; --logo-4: #8e4ec6; --logo-ink: #14142b;
+
   /* estados (não mudam com a marca do cliente) */
   --success: #0b7f3e; --success-ink: #0a6b34; --success-soft: #dcf7e7;
   --danger:  #c8303a; --danger-ink:  #a8202a; --danger-soft:  #fde3e4;
@@ -156,16 +160,26 @@ textarea { resize: vertical; min-height: 70px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 0; border-color: var(--focus-ring); }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-1); padding: 1.25rem; }
-.badge { display: inline-block; font-size: .75rem; font-weight: var(--fw-bold); padding: .15rem .5rem; border-radius: var(--radius-pill); background: var(--color-primary-soft); color: var(--color-primary); }
+.badge { display: inline-block; white-space: nowrap; font-size: .75rem; font-weight: var(--fw-bold); padding: .15rem .5rem; border-radius: var(--radius-pill); background: var(--color-primary-soft); color: var(--color-primary); }
 .badge.warn { background: var(--warning-soft); color: var(--warning-soft-ink); }
 .badge.ok { background: var(--success-soft); color: var(--success-ink); }
 .badge.bad { background: var(--danger-soft); color: var(--danger-ink); }
 
 /* ---------- layout admin */
 .topbar { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
-.topbar .inner { max-width: 1100px; margin: 0 auto; padding: .8rem 1.25rem; display: flex; align-items: center; gap: 1rem; }
-.logo { font-weight: var(--fw-black); font-size: 1.15rem; display: flex; align-items: center; gap: .5rem; color: var(--ink); text-decoration: none; }
-.logo .dot { width: 26px; height: 26px; border-radius: var(--radius-sm); background: conic-gradient(var(--opt-1), var(--opt-3), var(--opt-4), var(--opt-2), var(--opt-5), var(--opt-1)); }
+/* em telas estreitas (360 px) os itens podem ir para uma segunda linha, sempre dentro da barra (PR-04) */
+.topbar .inner { max-width: 1100px; margin: 0 auto; padding: .8rem 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+/* logo 3.2.0: símbolo de 28 px + wordmark em texto. A Montserrat só é baixada nas telas com este header. */
+.logo { font-size: 1.15rem; line-height: 1.2; display: inline-flex; align-items: center; gap: .5rem; min-height: var(--tap-min); white-space: nowrap; flex-shrink: 0; color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
+.logo .logo-mark { flex-shrink: 0; }
+.logo .wm { font-family: "Montserrat", var(--font-sans); font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.logo .wm-ao { font-weight: 500; color: var(--ink-2); }
+/* símbolo do produto (header e tela de código do celular): cores pelos tokens --logo-* */
+.logo-mark .m1 { stroke: var(--logo-1); }
+.logo-mark .m2 { stroke: var(--logo-2); }
+.logo-mark .m3 { stroke: var(--logo-3); }
+.logo-mark .m4 { stroke: var(--logo-4); }
+.logo-mark .m0 { stroke: var(--logo-ink); }
 .container { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
 .section-title { display: flex; align-items: center; justify-content: space-between; margin: 2rem 0 1rem; }
 .section-title:first-child { margin-top: 0; }

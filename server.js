@@ -210,7 +210,7 @@ const STATIC = {
   '/css/app.css': 'app.css', '/css/play.css': 'play.css',
   '/js/common.js': 'common.js', '/js/play-ui.js': 'play-ui.js', '/js/editor.js': 'editor.js', '/js/host.js': 'host.js',
   '/js/contrast.js': 'contrast.js', '/js/branding.js': 'branding.js',
-  '/exemplo.json': 'exemplo.json',
+  '/exemplo.json': 'exemplo.json', '/favicon.svg': 'favicon.svg',
   // licenças das fontes (SIL OFL 1.1), distribuídas junto
   '/fonts/OFL.txt': 'fonts/OFL.txt', '/fonts/OFL-montserrat.txt': 'fonts/OFL-montserrat.txt',
   '/fonts/OFL-domine.txt': 'fonts/OFL-domine.txt', '/fonts/OFL-oswald.txt': 'fonts/OFL-oswald.txt',

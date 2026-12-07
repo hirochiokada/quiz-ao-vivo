@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">Quiz ao Vivo</title>
+  <!-- Conceito C, "Pódio ao vivo": pódio 2-1-3; o vencedor é um ponto vermelho de "no ar".
+       Versão de favicon: sem as ondas de transmissão (somem abaixo de 32 px). -->
+  <style>
+    .bar  { fill: #3b3fd8; }
+    .live { fill: #c8303a; }
+    @media (prefers-color-scheme: dark) {
+      .bar  { fill: #a9abff; }
+      .live { fill: #ff6b73; }
+    }
+  </style>
+  <rect class="bar" x="6"  y="32" width="16" height="28" rx="3"/>
+  <rect class="bar" x="24" y="22" width="16" height="38" rx="3"/>
+  <rect class="bar" x="42" y="40" width="16" height="20" rx="3"/>
+  <circle class="live" cx="32" cy="11" r="7.5"/>
+</svg>

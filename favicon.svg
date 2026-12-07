@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
+  <title id="t">Quiz ao Vivo</title>
+  <style>
+    .s { fill: none; stroke-width: 10; }
+    .s1 { stroke: #3b3fd8; } .s2 { stroke: #c8303a; } .s3 { stroke: #e9a100; } .s4 { stroke: #8e4ec6; }
+    .tail { stroke: #14142b; }
+    @media (prefers-color-scheme: dark) {
+      .s1 { stroke: #a9abff; }
+      .tail { stroke: #ffffff; }
+    }
+  </style>
+  <g transform="rotate(-90 28 28)">
+    <circle class="s s1" cx="28" cy="28" r="19" stroke-dasharray="44.25 200"/>
+    <circle class="s s2" cx="28" cy="28" r="19" stroke-dasharray="26.35 200" stroke-dashoffset="-47.75"/>
+    <circle class="s s3" cx="28" cy="28" r="19" stroke-dasharray="20.38 200" stroke-dashoffset="-77.60"/>
+    <circle class="s s4" cx="28" cy="28" r="19" stroke-dasharray="14.41 200" stroke-dashoffset="-101.48"/>
+  </g>
+  <line class="tail" x1="38.5" y1="38.5" x2="55" y2="55" stroke-width="9" stroke-linecap="round"/>
+</svg>

@@ -211,3 +211,80 @@ test('H06: só a fonte escolhida é usada no palco (por variável da capa); nenh
   assert.match(appCss, /font-family: var\(--client-font\), var\(--font-sans\)/);
   assert.match(appCss, /\.pv-card, \.mini-card \{ font-family: var\(--font-sans\); \}/); // cartão branco do celular fica na Atkinson
 });
+// ---------------- 3.2.0: logo novo (Conceito B, "Q de votos"), docs/backlog-v3.2.md
+const PAGES_6 = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'host.html', 'play.html'];
+const HEADER_PAGES = ['admin.html', 'editor.html', 'preview.html', 'stress.html'];
+const LOGO_COLORS = { '--logo-1': '#3b3fd8', '--logo-2': '#c8303a', '--logo-3': '#e9a100', '--logo-4': '#8e4ec6', '--logo-ink': '#14142b' };
+const logoLink = f => { const m = /<a class="logo" href="\/admin">([\s\S]*?)<\/a>/.exec(read(f)); assert.ok(m, `${f}: link .logo`); return m[1]; };
+const textOf = html => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+// símbolo: viewBox 64, 4 fatias na ordem azul, vermelho, amarelo, roxo, mais a perna, cores só pelos tokens --logo-*
+const assertMark = (svg, size, where) => {
+  assert.match(svg, /aria-hidden="true"/, `${where}: aria-hidden`);
+  assert.match(svg, /viewBox="0 0 64 64"/, where);
+  assert.match(svg, new RegExp(`width="${size}" height="${size}"`), `${where}: ${size} px`);
+  assert.doesNotMatch(svg, /<title|<text|var\(--opt-|--color-primary|prefers-color-scheme/, where);
+  assert.deepStrictEqual([...svg.matchAll(/class="(m\d)"/g)].map(m => m[1]), ['m1', 'm2', 'm3', 'm4', 'm0'], `${where}: ordem das fatias e perna`);
+  assert.match(svg, /rotate\(-90 28 28\)/, where);
+};
+
+test('L01: as 6 páginas têm o <link rel="icon"> do favicon SVG', () => {
+  for (const f of PAGES_6) assert.match(read(f), /<head>[\s\S]*<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">[\s\S]*<\/head>/, f);
+});
+
+test('L01: favicon.svg é o ícone do Conceito B, com troca de cor em aba escura e sem URL externa nem fonte', () => {
+  const svg = read('favicon.svg');
+  assert.match(svg, /viewBox="0 0 64 64"/);
+  for (const c of ['#3b3fd8', '#c8303a', '#e9a100', '#8e4ec6', '#14142b']) assert.ok(svg.includes(c), c);
+  assert.match(svg, /@media \(prefers-color-scheme: dark\)[\s\S]*#a9abff[\s\S]*#ffffff/);
+  assert.doesNotMatch(svg, /url\(|href=|@import|@font-face|font-family|<text/);
+  assert.doesNotMatch(svg, /#0b7f3e|--opt-4/); // sem verde
+});
+
+test('L02: header das 4 telas com símbolo (28 px) e wordmark em texto; bolinha antiga removida', () => {
+  for (const f of HEADER_PAGES) {
+    assert.doesNotMatch(read(f), /class="dot"/, f);
+    const inner = logoLink(f);
+    const svg = (/<svg[\s\S]*?<\/svg>/.exec(inner) || [''])[0];
+    assertMark(svg, 28, f);
+    assert.ok(inner.indexOf('<svg') < inner.indexOf('Quiz'), `${f}: símbolo antes do wordmark`);
+    assert.match(inner, /<span class="wm">Quiz <span class="wm-ao">ao<\/span> Vivo<\/span>/, f);
+    assert.doesNotMatch(inner, /<img|®|™/, f);
+  }
+  assert.doesNotMatch(appCss, /\.logo \.dot/);
+  // tokens próprios do logo, em hexadecimal fixo (não seguem --opt-* nem a marca do cliente)
+  for (const [k, v] of Object.entries(LOGO_COLORS)) assert.strictEqual(tokens[k], v, k);
+  for (let i = 0; i <= 4; i++) assert.ok(appCss.includes(`.logo-mark .m${i} { stroke: var(${i ? '--logo-' + i : '--logo-ink'}); }`), `regra .logo-mark .m${i}`);
+  // wordmark: estilo só em app.css, Montserrat 800 / "ao" 500 em --ink-2, 1,15 rem, sem caixa alta
+  assert.match(appCss, /\.logo \.wm \{[^}]*font-family: "Montserrat", var\(--font-sans\);[^}]*font-weight: 800;[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-ao \{[^}]*font-weight: 500;[^}]*color: var\(--ink-2\);[^}]*\}/);
+  assert.match(appCss, /\.logo \{[^}]*font-size: 1\.15rem;[^}]*\}/);
+  assert.doesNotMatch(/\.logo[^{]*\{[^}]*\}/g.exec(appCss)[0], /text-transform/);
+});
+
+test('L03: link do logo com nome "Quiz ao Vivo", sem aria-label, símbolo aria-hidden e 44 px de toque', () => {
+  for (const f of HEADER_PAGES) {
+    assert.strictEqual(textOf(logoLink(f)), 'Quiz ao Vivo', f);
+    assert.doesNotMatch(read(f), /<a class="logo"[^>]*aria-label/, f);
+    assert.match(logoLink(f), /<svg[^>]*aria-hidden="true"/, f);
+  }
+  assert.match(appCss, /\.logo \{[^}]*min-height: var\(--tap-min\);[^}]*\}/);
+});
+
+test('L04: barra do topo pode ir para a segunda linha e itens não quebram', () => {
+  assert.match(appCss, /\.topbar \.inner \{[^}]*flex-wrap: wrap;[^}]*\}/);
+  assert.match(appCss, /\.logo \{[^}]*white-space: nowrap;[^}]*\}/);
+  assert.match(appCss, /\.badge \{[^}]*white-space: nowrap;[^}]*\}/);
+});
+
+test('L05: símbolo de 32 px, aria-hidden, acima de "Entrar no quiz" só na tela de código do celular', () => {
+  const play = read('play.html');
+  const code = /function screenCode\(err\) \{([\s\S]*?)\n\}/.exec(play)[1];
+  const svg = (/<svg[\s\S]*?<\/svg>/.exec(code) || [''])[0];
+  assertMark(svg, 32, 'play.html (screenCode)');
+  assert.ok(code.indexOf('<svg') < code.indexOf('<h1>Entrar no quiz</h1>'), 'símbolo acima do título');
+  assert.ok(Buffer.byteLength(svg) <= 1024, `SVG inline com ${Buffer.byteLength(svg)} bytes`);
+  assert.doesNotMatch(code, /Quiz ao Vivo|class="wm/, 'sem wordmark no celular');
+  // só na tela de código: nenhuma outra tela do celular nem do telão leva o símbolo do produto
+  assert.strictEqual((play.match(/<svg class="logo-mark/g) || []).length, 1, 'play.html');
+  for (const f of ['play-ui.js', 'host.html', 'host.js', 'branding.js']) assert.doesNotMatch(read(f), /logo-mark|class="wm/, f);
+});

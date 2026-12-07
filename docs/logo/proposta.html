@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposta de logo · Quiz ao Vivo</title>
+<style>
+/* Fontes do próprio projeto. Primeiro tenta /fonts (quando servido pelo app); senão, o caminho relativo a docs/logo. */
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("/fonts/atkinson-next-var.woff2") format("woff2"), url("../../fonts/atkinson-next-var.woff2") format("woff2"); font-weight: 200 800; }
+@font-face { font-family: "Montserrat"; src: url("/fonts/montserrat-latin-var.woff2") format("woff2"), url("../../fonts/montserrat-latin-var.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Domine"; src: url("/fonts/domine-var.woff2") format("woff2"), url("../../fonts/domine-var.woff2") format("woff2"); font-weight: 400 700; }
+@font-face { font-family: "Oswald"; src: url("/fonts/oswald-var.woff2") format("woff2"), url("../../fonts/oswald-var.woff2") format("woff2"); font-weight: 200 700; }
+
+:root {
+  --color-primary: #3b3fd8; --primary-on-dark: #a9abff; --ink: #14142b; --ink-2: #5c5c75; --bar-ink-2: #c9cdf2;
+  --surface: #ffffff; --surface-2: #f4f4f8; --border: #dcdce6;
+  --opt-1: #c8303a; --opt-2: #2f6fec; --opt-3: #e9a100; --opt-4: #0b7f3e; --opt-5: #8e4ec6;
+  --live-on-dark: #ff6b73;
+  --client: #0e5f5e; --client-2: #13807e;
+
+  /* cores dos símbolos (positivo, padrão) */
+  --a-bubble: var(--color-primary); --a-mark: #fff; --a-live: var(--opt-1); --a-ring: #fff;
+  --b1: var(--color-primary); --b2: var(--opt-1); --b3: var(--opt-3); --b4: var(--opt-5); --b-tail: var(--ink);
+  --c-bar: var(--color-primary); --c-live: var(--opt-1);
+  font-family: "Atkinson Hyperlegible Next", "Segoe UI", Arial, sans-serif;
+  color: var(--ink); background: var(--surface-2);
+}
+* { box-sizing: border-box; }
+body { margin: 0; line-height: 1.5; }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+h1 { font-size: 2rem; margin: 0 0 .25rem; }
+h2 { font-size: 1.5rem; margin: 0; }
+h3 { font-size: .8125rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-2); margin: 0 0 .6rem; font-weight: 700; }
+p { margin: .25rem 0 .75rem; }
+.lead { color: var(--ink-2); max-width: 72ch; }
+.sec { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-top: 1.5rem; }
+.sec-head { display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; margin-bottom: 1rem; }
+.tag { font-size: .75rem; font-weight: 700; padding: .15rem .55rem; border-radius: 999px; background: #e8e9fc; color: var(--color-primary); }
+.tag.rec { background: #dcf7e7; color: #0a6b34; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 1rem; }
+.tile { border: 1px solid var(--border); border-radius: 12px; padding: 1rem; min-height: 130px; }
+.tile.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+.tile.dark h3 { color: var(--bar-ink-2); }
+.stage { display: flex; align-items: center; justify-content: center; min-height: 90px; gap: 1.5rem; flex-wrap: wrap; }
+.split { display: grid; grid-template-columns: 1fr 1fr; border-radius: 8px; overflow: hidden; }
+.split > div { display: flex; align-items: center; justify-content: center; padding: 1.2rem .5rem; }
+.split > .d { background: var(--ink); }
+.note { font-size: .8125rem; color: var(--ink-2); margin-top: .6rem; }
+.tile.dark .note { color: var(--bar-ink-2); }
+
+/* ---------- lockup (símbolo + wordmark) */
+.lock { display: inline-flex; align-items: center; gap: .4em; text-decoration: none; white-space: nowrap; line-height: 1; }
+.lock .ic { width: 1.55em; height: 1.55em; flex-shrink: 0; }
+.lock .k1 { color: var(--w1); } .lock .k2 { color: var(--w2); }
+.wmA { font-family: "Atkinson Hyperlegible Next", "Segoe UI", Arial, sans-serif; letter-spacing: -.01em; }
+.wmA .k1 { font-weight: 800; } .wmA .k2 { font-weight: 600; }
+.wmB { font-family: "Montserrat", "Segoe UI", Arial, sans-serif; letter-spacing: -.02em; }
+.wmB .k1 { font-weight: 800; } .wmB .k2 { font-weight: 500; }
+.wmC { font-family: "Oswald", "Arial Narrow", Arial, sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+.wmC .ic { width: 1.4em; height: 1.4em; }
+
+/* cores do wordmark por conceito */
+.cA { --w1: var(--ink); --w2: var(--color-primary); }
+.cB { --w1: var(--ink); --w2: var(--ink-2); }
+.cC { --w1: var(--ink); --w2: var(--opt-1); }
+.cA .neg { --w1: #fff; --w2: var(--primary-on-dark); }
+.cB .neg { --w1: #fff; --w2: var(--bar-ink-2); }
+.cC .neg { --w1: #fff; --w2: var(--live-on-dark); }
+/* negativo dos símbolos */
+.sec .neg { --a-bubble: #fff; --a-mark: var(--color-primary); --a-ring: var(--ink);
+            --b1: var(--primary-on-dark); --b-tail: #fff;
+            --c-bar: var(--primary-on-dark); --c-live: var(--live-on-dark); }
+/* monocromático (uma cor só: impressão, gravação, fundo de foto) */
+.sec .mono { --w1: var(--ink); --w2: var(--ink);
+             --a-bubble: var(--ink); --a-mark: #fff; --a-live: var(--ink); --a-ring: #fff;
+             --b1: var(--ink); --b2: var(--ink); --b3: var(--ink); --b4: var(--ink); --b-tail: var(--ink);
+             --c-bar: var(--ink); --c-live: var(--ink); }
+.sec .mono.neg { --w1: #fff; --w2: #fff;
+             --a-bubble: #fff; --a-mark: var(--ink); --a-live: #fff; --a-ring: var(--ink);
+             --b1: #fff; --b2: #fff; --b3: #fff; --b4: #fff; --b-tail: #fff;
+             --c-bar: #fff; --c-live: #fff; }
+.sec .mono.soft { --w1: var(--bar-ink-2); --w2: var(--bar-ink-2);
+             --a-bubble: var(--bar-ink-2); --a-mark: var(--ink); --a-live: var(--bar-ink-2); --a-ring: var(--ink);
+             --b1: var(--bar-ink-2); --b2: var(--bar-ink-2); --b3: var(--bar-ink-2); --b4: var(--bar-ink-2); --b-tail: var(--bar-ink-2);
+             --c-bar: var(--bar-ink-2); --c-live: var(--bar-ink-2); }
+.sec .mono.gray { --w1: var(--ink-2); --w2: var(--ink-2);
+             --a-bubble: var(--ink-2); --a-mark: #fff; --a-live: var(--ink-2); --a-ring: #fff;
+             --b1: var(--ink-2); --b2: var(--ink-2); --b3: var(--ink-2); --b4: var(--ink-2); --b-tail: var(--ink-2);
+             --c-bar: var(--ink-2); --c-live: var(--ink-2); }
+
+/* ---------- logo atual (para comparação) */
+.cur { display: inline-flex; align-items: center; gap: .5rem; font-weight: 800; font-size: 1.15rem; color: var(--ink); }
+.cur .dot { width: 26px; height: 26px; border-radius: 8px; background: conic-gradient(var(--opt-1), var(--opt-3), var(--opt-4), var(--opt-2), var(--opt-5), var(--opt-1)); }
+
+/* ---------- header do app (mesmas medidas do .topbar/.logo do app.css) */
+.topbar { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: .8rem 1.25rem; display: flex; align-items: center; gap: 1rem; }
+.topbar .lock { font-size: 1.15rem; }
+.topbar .lock .ic { width: 28px; height: 28px; }
+.topbar .sp { flex: 1; }
+.btn { font: inherit; font-weight: 600; font-size: .875rem; border: 1px solid #8a8aa3; background: #fff; color: var(--ink); padding: .45rem .8rem; border-radius: 12px; }
+.btn.primary { background: var(--color-primary); border-color: var(--color-primary); color: #fff; }
+.btn.ghost { border-color: transparent; }
+.badge { font-size: .75rem; font-weight: 700; padding: .15rem .5rem; border-radius: 999px; background: #e8e9fc; color: var(--color-primary); }
+
+/* ---------- favicon */
+.tabs { display: flex; flex-direction: column; gap: .6rem; }
+.tabbar { display: flex; align-items: flex-end; padding: .4rem .5rem 0; border-radius: 8px 8px 0 0; }
+.tabbar.l { background: #dee1e6; } .tabbar.d { background: #202124; }
+.tab { display: flex; align-items: center; gap: 8px; font: 12px "Segoe UI", Arial, sans-serif; padding: 8px 12px; border-radius: 8px 8px 0 0; width: 240px; }
+.tabbar.l .tab { background: #fff; color: #1f1f1f; } .tabbar.d .tab { background: #35363a; color: #e8eaed; }
+.tab.off { background: transparent !important; opacity: .8; width: 150px; }
+.tab svg { width: 16px; height: 16px; flex-shrink: 0; }
+.fav-sizes { display: flex; gap: 1rem; align-items: flex-end; margin-top: .8rem; flex-wrap: wrap; }
+.fav-sizes figure { margin: 0; text-align: center; font-size: .75rem; color: var(--ink-2); }
+.fav-sizes .box { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 8px; border: 1px solid var(--border); }
+.fav-sizes .box.d { background: #35363a; border-color: #35363a; }
+
+/* ---------- convivência com a marca do cliente */
+.client-logo { display: inline-flex; align-items: center; gap: .45em; font-family: "Domine", Georgia, serif; font-weight: 700; color: var(--client); line-height: 1.05; }
+.client-logo svg { width: 1.9em; height: 1.9em; }
+.client-logo small { display: block; font-family: "Atkinson Hyperlegible Next", Arial, sans-serif; font-weight: 600; font-size: .5em; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
+.pair { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; justify-content: center; }
+.pair .div { width: 1px; align-self: stretch; background: var(--border); }
+.tv { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: linear-gradient(135deg, var(--client), var(--client-2)); color: #fff; display: flex; flex-direction: column; }
+.tv .cover { flex: 1; display: flex; gap: 4%; padding: 4% 5%; align-items: center; }
+.tv .qr { width: 26%; aspect-ratio: 1; background: #fff; border-radius: 6px; padding: 5px; flex-shrink: 0; }
+.tv .qr::before { content: ''; display: block; width: 100%; height: 100%; background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0 0 / 10px 10px; }
+.tv .info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tv .plate { align-self: flex-start; background: #fff; border-radius: 6px; padding: 4px 7px; font-size: 11px; }
+.tv .t { font-weight: 800; font-size: clamp(14px, 2vw, 20px); line-height: 1.15; }
+.tv .code { font-size: 11px; opacity: .95; }
+.tv .code b { font-size: 18px; letter-spacing: .06em; display: block; }
+.tv .bar { background: var(--ink); display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 10px; }
+.tv .bar .lock { font-size: 11px; }
+.tv .bar .lock .ic { width: 16px; height: 16px; }
+.tv .bar .sp { flex: 1; }
+.tv .bar .b { border: 1px solid rgba(255,255,255,.24); background: rgba(255,255,255,.12); border-radius: 6px; padding: 2px 7px; color: #fff; }
+.phones { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
+.phone { width: 150px; height: 290px; border: 5px solid var(--ink); border-radius: 22px; padding: 18px 10px 10px; display: flex; flex-direction: column; align-items: center; gap: 10px; background: #fff; }
+.phone.cl { background: linear-gradient(160deg, var(--client), var(--client-2)); }
+.phone .card { width: 100%; background: #fff; border-radius: 10px; padding: 10px; text-align: center; font-size: 11px; display: flex; flex-direction: column; gap: 6px; border: 1px solid var(--border); }
+.phone .card .in { border: 1px solid #8a8aa3; border-radius: 6px; padding: 5px; color: var(--ink-2); }
+.phone .card .go { background: var(--color-primary); color: #fff; border-radius: 6px; padding: 6px; font-weight: 700; }
+.phone .sp { flex: 1; }
+.phone .foot .lock { font-size: 9px; }
+.phone .foot .lock .ic { width: 12px; height: 12px; }
+.phone .top { min-height: 34px; display: flex; align-items: center; }
+.phone .top .lock { font-size: 15px; }
+.phone .top .client-logo { font-size: 11px; background: #fff; border-radius: 6px; padding: 3px 6px; }
+figcaption { font-size: .75rem; color: var(--ink-2); text-align: center; margin-top: .35rem; }
+figure { margin: 0; }
+
+/* ---------- tabela final */
+table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+th, td { text-align: left; padding: .55rem .6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--ink-2); font-size: .8125rem; text-transform: uppercase; letter-spacing: .03em; }
+td.c { text-align: center; }
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .8125rem; color: var(--ink-2); }
+</style>
+</head>
+<body>
+
+<!-- Símbolos (fonte única para todas as demonstrações). As cores vêm de variáveis CSS para trocar positivo/negativo/mono. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="iA" viewBox="0 0 64 64">
+      <path style="fill:var(--a-bubble)" d="M18 6h28a14 14 0 0 1 14 14v18a14 14 0 0 1-14 14H28l-12 9.5c-1.3 1-3 .1-3-1.5V51.2A14 14 0 0 1 4 38V20A14 14 0 0 1 18 6z"/>
+      <path style="stroke:var(--a-mark)" d="M24.5 21.5a7.5 7.5 0 1 1 10.6 6.8c-2 .9-3.1 2.4-3.1 4.5v1.2" fill="none" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle style="fill:var(--a-mark)" cx="32" cy="42" r="3.4"/>
+      <circle style="fill:var(--a-live);stroke:var(--a-ring)" cx="53" cy="11" r="8" stroke-width="3.5"/>
+    </symbol>
+    <symbol id="iB" viewBox="0 0 64 64">
+      <g transform="rotate(-90 28 28)" fill="none" stroke-width="10">
+        <circle style="stroke:var(--b1)" cx="28" cy="28" r="19" stroke-dasharray="44.25 200"/>
+        <circle style="stroke:var(--b2)" cx="28" cy="28" r="19" stroke-dasharray="26.35 200" stroke-dashoffset="-47.75"/>
+        <circle style="stroke:var(--b3)" cx="28" cy="28" r="19" stroke-dasharray="20.38 200" stroke-dashoffset="-77.60"/>
+        <circle style="stroke:var(--b4)" cx="28" cy="28" r="19" stroke-dasharray="14.41 200" stroke-dashoffset="-101.48"/>
+      </g>
+      <line style="stroke:var(--b-tail)" x1="38.5" y1="38.5" x2="55" y2="55" stroke-width="9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="iC" viewBox="0 0 64 64">
+      <rect style="fill:var(--c-bar)" x="6" y="32" width="16" height="28" rx="3"/>
+      <rect style="fill:var(--c-bar)" x="24" y="22" width="16" height="38" rx="3"/>
+      <rect style="fill:var(--c-bar)" x="42" y="40" width="16" height="20" rx="3"/>
+      <circle style="fill:var(--c-live)" cx="32" cy="11" r="7.5"/>
+    </symbol>
+    <symbol id="iCfull" viewBox="0 0 64 64">
+      <rect style="fill:var(--c-bar)" x="6" y="32" width="16" height="28" rx="3"/>
+      <rect style="fill:var(--c-bar)" x="24" y="22" width="16" height="38" rx="3"/>
+      <rect style="fill:var(--c-bar)" x="42" y="40" width="16" height="20" rx="3"/>
+      <circle style="fill:var(--c-live)" cx="32" cy="11" r="6.5"/>
+      <path style="stroke:var(--c-live)" d="M23.6 3.9A11 11 0 0 0 23.6 18.1M40.4 3.9A11 11 0 0 1 40.4 18.1" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+    </symbol>
+    <!-- marca de cliente fictícia e genérica (só para avaliar convivência) -->
+    <symbol id="client" viewBox="0 0 40 40">
+      <path fill="#0e5f5e" d="M20 2 36 11v18L20 38 4 29V11z"/>
+      <path fill="#fff" d="M20 10 29 15v10l-9 5-9-5V15z" opacity=".9"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <h1>Proposta de logo do Quiz ao Vivo</h1>
+  <p class="lead">Três conceitos para o PM aprovar. Cada um aparece sobre o branco, sobre o <code>--ink</code> (#14142b), no tamanho exato do header atual (símbolo de 28&nbsp;px e texto de 18,4&nbsp;px), como favicon de 16 e 32&nbsp;px e ao lado de uma marca de cliente fictícia. Racional, riscos e regras de uso: <code>docs/proposta-logo.md</code>.</p>
+  <p class="lead">Observação: o wordmark usa as fontes do próprio projeto (<code>/fonts</code>). Se o navegador bloquear a fonte local ao abrir o arquivo direto, aparece uma fonte de sistema parecida; os símbolos não dependem de fonte.</p>
+
+  <section class="sec">
+    <div class="sec-head"><h2>Hoje</h2><span class="tag">referência</span></div>
+    <div class="grid">
+      <div class="tile"><h3>Header atual</h3>
+        <div class="topbar"><span class="cur"><span class="dot"></span>Quiz ao Vivo</span><span class="sp"></span><button class="btn ghost">Sair</button></div>
+        <p class="note">Bolinha com gradiente cônico + texto em negrito. Não tem favicon (a aba mostra o ícone genérico do navegador) e não diz nada sobre pergunta, plateia ou transmissão.</p>
+      </div>
+    </div>
+  </section>
+
+  <div id="concepts"></div>
+
+  <section class="sec">
+    <div class="sec-head"><h2>Comparação</h2></div>
+    <table>
+      <thead><tr><th>Critério</th><th>A · Pergunta no ar</th><th>B · Q de votos</th><th>C · Pódio ao vivo</th></tr></thead>
+      <tbody>
+        <tr><td>Comunica "pergunta"</td><td>Forte (balão + ?)</td><td>Forte (Q de Quiz)</td><td>Fraco</td></tr>
+        <tr><td>Comunica "ao vivo"</td><td>Forte (sinal vermelho)</td><td>Médio (votos em tempo real)</td><td>Forte (ponto + ondas)</td></tr>
+        <tr><td>Comunica participação / competição</td><td>Fraco</td><td>Forte (plateia votando)</td><td>Forte (pódio)</td></tr>
+        <tr><td>Originalidade (risco de parecer outra coisa)</td><td>Baixa: lembra ícone de "Ajuda/FAQ" e de chat</td><td>Alta: Q + gráfico de rosca é próprio</td><td>Média: lembra ícone de gráfico de barras</td></tr>
+        <tr><td>Favicon 16 px</td><td>Bom</td><td>Bom (lê como anel colorido)</td><td>Muito bom</td></tr>
+        <tr><td>Convivência com a marca do cliente</td><td>Boa (azul + ponto vermelho)</td><td>Boa no admin; colorido demais perto do cliente: usar mono</td><td>Boa, mas o vermelho "AO VIVO" chama atenção</td></tr>
+        <tr><td>Ligação com o produto</td><td>Genérica</td><td>Usa as cores das alternativas (o código visual do jogo)</td><td>Usa o pódio, que existe no fim do jogo</td></tr>
+        <tr><td><b>Recomendação do CX</b></td><td></td><td><span class="tag rec">recomendado</span></td><td>alternativa</td></tr>
+      </tbody>
+    </table>
+  </section>
+</div>
+
+<script>
+const concepts = [
+  { id: 'A', cls: 'cA', wm: 'wmA', icon: 'iA', full: 'iA', name: 'Pergunta no ar',
+    k: ['Quiz', 'ao Vivo'],
+    idea: 'Balão de fala com ponto de interrogação; no canto, um sinal vermelho de "no ar", como o REC de uma transmissão.' },
+  { id: 'B', cls: 'cB', wm: 'wmB', icon: 'iB', full: 'iB', name: 'Q de votos', rec: true,
+    k: ['Quiz', 'ao', 'Vivo'],
+    idea: 'O anel do Q é um gráfico de rosca com os votos da plateia, nas cores do produto; a perna do Q sai pela fresta entre as fatias.' },
+  { id: 'C', cls: 'cC', wm: 'wmC', icon: 'iC', full: 'iCfull', name: 'Pódio ao vivo',
+    k: ['Quiz', 'ao Vivo'],
+    idea: 'Pódio 2-1-3; no degrau mais alto, o vencedor é um ponto vermelho de transmissão (com ondas na versão grande).' },
+];
+
+function lock(c, size, opts = {}) {
+  const icon = opts.small ? c.icon : c.full;
+  const words = c.k.length === 3
+    ? `<span class="k1">${c.k[0]}</span> <span class="k2">${c.k[1]}</span> <span class="k1">${c.k[2]}</span>`
+    : `<span class="k1">${c.k[0]}</span> <span class="k2">${c.k[1]}</span>`;
+  const style = size ? ` style="font-size:${size}px"` : '';
+  return `<span class="lock ${c.wm}"${style}><svg class="ic" aria-hidden="true"><use href="#${icon}"/></svg><span>${words}</span></span>`;
+}
+const ico = (c, px) => `<svg width="${px}" height="${px}" aria-hidden="true"><use href="#${c.icon}"/></svg>`;
+const clientLogo = (px) => `<span class="client-logo" style="font-size:${px}px"><svg aria-hidden="true"><use href="#client"/></svg><span>Empresa<small>Exemplo</small></span></span>`;
+
+function section(c) {
+  return `
+  <section class="sec ${c.cls}" aria-labelledby="h${c.id}">
+    <div class="sec-head"><h2 id="h${c.id}">Conceito ${c.id} · ${c.name}</h2>${c.rec ? '<span class="tag rec">recomendado pelo CX</span>' : ''}</div>
+    <p class="lead">${c.idea}</p>
+    <div class="grid">
+      <div class="tile"><h3>Sobre o branco</h3><div class="stage">${lock(c, 40)}</div></div>
+      <div class="tile dark neg"><h3>Sobre o --ink (negativo)</h3><div class="stage">${lock(c, 40)}</div></div>
+
+      <div class="tile"><h3>Monocromático (positivo e negativo)</h3>
+        <div class="split"><div class="mono">${lock(c, 22)}</div><div class="d mono neg">${lock(c, 22)}</div></div>
+        <p class="note">Para uma cor só: impressão, gravação, rodapés discretos e perto da marca do cliente.</p>
+      </div>
+
+      <div class="tile"><h3>No header atual (admin, editor, preview, stress)</h3>
+        <div class="topbar">${lock(c, 0, { small: true })}<span class="badge">Teste de carga</span><span class="sp"></span><button class="btn primary">Novo quiz</button><button class="btn ghost">Sair</button></div>
+        <p class="note">Mesmas medidas do <code>.topbar</code>/<code>.logo</code>: símbolo 28 px, texto 1,15 rem.</p>
+      </div>
+
+      <div class="tile"><h3>Favicon (aba do navegador)</h3>
+        <div class="tabs">
+          <div class="tabbar l"><div class="tab">${ico(c, 16)}<span>Quiz ao Vivo · Administração</span></div><div class="tab off">${ico(c, 16)}<span>Editar quiz</span></div></div>
+          <div class="tabbar d neg"><div class="tab">${ico(c, 16)}<span>Quiz ao Vivo · Administração</span></div><div class="tab off">${ico(c, 16)}<span>Editar quiz</span></div></div>
+        </div>
+        <div class="fav-sizes">
+          <figure><div class="box">${ico(c, 16)}</div>16 px</figure>
+          <figure><div class="box">${ico(c, 32)}</div>32 px</figure>
+          <figure><div class="box d neg">${ico(c, 16)}</div>16 px escuro</figure>
+          <figure><div class="box d neg">${ico(c, 32)}</div>32 px escuro</figure>
+        </div>
+      </div>
+
+      <div class="tile"><h3>Lado a lado com a marca do cliente</h3>
+        <div class="stage pair">${clientLogo(22)}<span class="div"></span>${lock(c, 20)}</div>
+        <div class="stage pair">${clientLogo(22)}<span class="div"></span><span class="mono gray">${lock(c, 16)}</span></div>
+        <p class="note">Em cima, cores cheias; embaixo, mono cinza (#5c5c75) em tamanho menor: o jeito recomendado quando as duas marcas dividem espaço.</p>
+      </div>
+
+      <div class="tile"><h3>Telão com capa do cliente</h3>
+        <div class="tv">
+          <div class="cover"><div class="qr"></div>
+            <div class="info"><span class="plate">${clientLogo(11)}</span><span class="t">Quiz de boas-vindas</span><span class="code">Entre pelo celular com o código<b>482 913</b></span></div>
+          </div>
+          <div class="bar"><span class="mono soft">${lock(c, 0, { small: true })}</span><span class="sp"></span><span class="b">Iniciar</span><span class="b">Tela cheia</span></div>
+        </div>
+        <p class="note">A capa é do cliente: o logo do produto fica fora dela, só na barra do apresentador (que some com H), em mono claro.</p>
+      </div>
+
+      <div class="tile"><h3>Celular: tela do código (play.html)</h3>
+        <div class="phones">
+          <figure><div class="phone"><div class="top">${lock(c, 15, { small: true })}</div><div class="card"><b>Entrar no quiz</b><span class="in">Código</span><span class="go">Entrar</span></div><span class="sp"></span></div><figcaption>Sem marca do cliente</figcaption></figure>
+          <figure><div class="phone cl"><div class="top">${clientLogo(11)}</div><div class="card"><b>Entrar no quiz</b><span class="in">Código</span><span class="go">Entrar</span></div><span class="sp"></span><div class="foot mono soft">${lock(c, 0, { small: true })}</div></div><figcaption>Com marca do cliente</figcaption></figure>
+        </div>
+        <p class="note">Sem marca do cliente, o logo do produto ocupa o topo. Com a marca do cliente, o produto desce para um rodapé mínimo (ou some).</p>
+      </div>
+    </div>
+  </section>`;
+}
+document.getElementById('concepts').innerHTML = concepts.map(section).join('');
+</script>
+</body>
+</html>

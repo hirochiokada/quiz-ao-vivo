@@ -8,6 +8,7 @@ body.play { min-height: 100vh; min-height: 100dvh; }
 .pv-card :focus-visible { outline-color: var(--focus-ring); }
 .pv-card h1 { font-size: var(--fs-xl); }
 .pv-center { text-align: center; }
+.pv-center .logo-mark { display: block; margin: 0 auto var(--space-2); } /* símbolo do produto só na tela de código (3.2.0) */
 .pv input[type=text] { font-size: 1.15rem; padding: .85rem 1rem; text-align: center; min-height: var(--tap-min-mobile); }
 .pv .code-input { letter-spacing: .3em; text-transform: uppercase; font-weight: var(--fw-black); }
 .pv button { min-height: var(--tap-min-mobile); }

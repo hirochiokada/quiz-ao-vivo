@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 64" width="270" height="64" role="img" aria-labelledby="t d">
+  <title id="t">Quiz ao Vivo</title>
+  <desc id="d">Conceito C, Pódio ao vivo: três degraus de pódio; sobre o degrau mais alto, o vencedor é um ponto vermelho de transmissão com ondas de sinal.</desc>
+  <!-- Wordmark em texto com a fonte do projeto (Oswald, caixa alta). Na arte final, converter o texto em curvas. -->
+  <style>
+    @font-face {
+      font-family: "Oswald";
+      src: url("/fonts/oswald-var.woff2") format("woff2"), url("../../fonts/oswald-var.woff2") format("woff2");
+      font-weight: 200 700;
+    }
+    .wm { font-family: "Oswald", "Arial Narrow", "Segoe UI", Arial, sans-serif; font-size: 34px; font-weight: 600; letter-spacing: 0.03em; }
+  </style>
+  <rect fill="#3b3fd8" x="6"  y="32" width="16" height="28" rx="3"/>
+  <rect fill="#3b3fd8" x="24" y="22" width="16" height="38" rx="3"/>
+  <rect fill="#3b3fd8" x="42" y="40" width="16" height="20" rx="3"/>
+  <circle fill="#c8303a" cx="32" cy="11" r="6.5"/>
+  <!-- ondas de transmissão: só na versão com wordmark (a partir de 32 px de símbolo) -->
+  <path d="M23.6 3.9A11 11 0 0 0 23.6 18.1M40.4 3.9A11 11 0 0 1 40.4 18.1" fill="none" stroke="#c8303a" stroke-width="2.5" stroke-linecap="round"/>
+  <text class="wm" x="74" y="45"><tspan fill="#14142b">QUIZ</tspan><tspan fill="#c8303a"> AO VIVO</tspan></text>
+</svg>
