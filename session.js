@@ -74,13 +74,32 @@ class LiveSession {
     this.startedAt = null;
     this.endedAt = null;
     clearTimeout(this._qTimer);
-    let qs = this.quiz.questions.map(q => ({ ...q, options: q.options.map(o => ({ ...o })) }));
-    if (this.settings.shuffleQuestions) qs = shuffle(qs);
-    if (this.settings.shuffleOptions) qs = qs.map(q => ({ ...q, options: shuffle(q.options) }));
-    this.questions = qs;
+    this.questions = this._prepareQuestions();
     for (const p of this.participants.values()) {
       p.score = 0; p.correctCount = 0; p.correctTimeMs = 0; p.answers = {}; p.lastResult = null;
     }
+  }
+
+  // perguntas desta rodada a partir de quiz.questions, com o embaralhamento configurado no quiz
+  _prepareQuestions() {
+    let qs = this.quiz.questions.map(q => ({ ...q, options: q.options.map(o => ({ ...o })) }));
+    if (this.settings.shuffleQuestions) qs = shuffle(qs);
+    if (this.settings.shuffleOptions) qs = qs.map(q => ({ ...q, options: shuffle(q.options) }));
+    return qs;
+  }
+
+  // Importação pela planilha (3.3.0, X04): só na sala de espera. Troca TODAS as perguntas (vale a última),
+  // pelo mesmo preparo de reset() (PR-08). Participantes, código, sessionId, bloqueio, título, marca e configurações
+  // não mudam. O público não recebe nada; o telão recebe o novo total e uma cópia de segurança imediata (X05).
+  // Retorna o número de perguntas anteriores, ou null se o quiz já começou.
+  importQuestions(questions) {
+    if (this.phase !== 'lobby') return null;
+    const previous = this.quiz.questions.length;
+    this.quiz.questions = JSON.parse(JSON.stringify(questions)); // ordem da planilha (Reiniciar)
+    this.questions = this._prepareQuestions();
+    this.pushHost();
+    this.snapshotNow();
+    return previous;
   }
 
   // ---------------- participantes
@@ -169,6 +188,7 @@ class LiveSession {
 
   next() {
     if (this.phase === 'lobby') {
+      if (!this.questions.length) return; // sala aberta sem perguntas (D4): "Iniciar" é ignorado, sem erro
       this.startedAt = Date.now();
       return this.openQuestion(0);
     }
@@ -451,6 +471,14 @@ class LiveSession {
     if (this._snapTimer.unref) this._snapTimer.unref();
   }
 
+  // cópia enviada já (ex.: logo após importar perguntas), sem esperar o próximo agendamento
+  snapshotNow() {
+    clearTimeout(this._snapTimer);
+    this._snapTimer = null;
+    const room = this.io.sockets && this.io.sockets.adapter && this.io.sockets.adapter.rooms.get(this.hostRoom);
+    if (room && room.size) this.io.to(this.hostRoom).emit('host:snapshot', this.snapshot());
+  }
+
   // Estado completo da sessão (inclui gabarito e tokens dos participantes: vai só para o telão autenticado).
   // As imagens não entram: o telão as recupera do quiz salvo no navegador ao restaurar.
   snapshot() {
@@ -566,10 +594,11 @@ function sanitizeSnapshot(snap) {
   const quiz = normalizeQuiz(snap.quiz && typeof snap.quiz === 'object' ? snap.quiz : {}, {
     id: shortStr(snap.quizId, 40) || nanoid(10), createdAt: new Date().toISOString(),
   });
-  if (!quiz.questions.length || quiz.questions.some(q => q.options.length < 2)) throw bad('Cópia da sessão inválida (perguntas).');
+  let phase = PHASES.includes(snap.phase) ? snap.phase : 'lobby';
+  // 0 perguntas só vale na sala de espera (sala aberta antes da importação, 3.3.0); a decisão usa a fase ORIGINAL da cópia
+  if ((!quiz.questions.length && phase !== 'lobby') || quiz.questions.some(q => q.options.length < 2)) throw bad('Cópia da sessão inválida (perguntas).');
   const qById = new Map(quiz.questions.map(q => [q.id, q]));
 
-  let phase = PHASES.includes(snap.phase) ? snap.phase : 'lobby';
   let index = Number.isInteger(snap.index) ? snap.index : -1;
   if ((phase === 'question' || phase === 'reveal' || phase === 'leaderboard') && (index < 0 || index >= quiz.questions.length)) phase = 'lobby';
   if (phase === 'lobby') index = -1;

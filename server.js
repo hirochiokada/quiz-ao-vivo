@@ -14,6 +14,7 @@ const { nanoid } = require('nanoid');
 const { normalizeQuiz, validateForLive } = require('./quiz');
 const { SessionManager, MAX_PARTICIPANTS } = require('./session');
 const { toCsv, toXlsx, fileName } = require('./export');
+const { readQuestionsSheet, buildTemplate, SheetFileError, MSG: SHEET_MSG, MAX_BYTES } = require('./sheet');
 const { loadConfig } = require('./config');
 const { createLoginLimiter } = require('./loginlimit');
 
@@ -127,7 +128,8 @@ app.post('/api/logout', requireAdmin, (req, res) => {
 // ---------------- sessões
 app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
   const quiz = normalizeQuiz((req.body && req.body.quiz) || {}, null);
-  const errors = validateForLive(quiz);
+  // 3.3.0 (D4): a sala pode ser aberta com 0 perguntas; os demais erros continuam valendo
+  const errors = validateForLive(quiz, { allowNoQuestions: true });
   if (errors.length) return res.status(400).json({ error: 'Corrija o quiz antes de iniciar.', errors });
   const s = sessions.create(quiz);
   res.json({ code: s.code });
@@ -135,6 +137,7 @@ app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
 const iso = t => (t ? new Date(t).toISOString() : null);
 app.get('/api/sessions', requireAdmin, (req, res) => res.json(sessions.list().map(s => ({
   code: s.code, title: s.quiz.title, phase: s.phase, participants: s.participants.size,
+  questions: s.questions.length, // total de perguntas da sessão (3.3.0, Painel: selo e importação)
   sessionId: s.sessionId,
   createdAt: iso(s.createdAt), startedAt: iso(s.startedAt), endedAt: iso(s.endedAt),
   expiresAt: iso(s.expiresAt()), // até quando fica no servidor (se ele não reiniciar antes)
@@ -150,6 +153,62 @@ app.post('/api/sessions/restore', requireAdmin, bigJson, (req, res) => {
     res.status(e.status || 400).json({ error: e.status ? e.message : 'Não foi possível restaurar a sessão.' });
   }
 });
+// ---------------- perguntas pela planilha (3.3.0)
+// Importa a aba Perguntas de um .xlsx na sessão em sala de espera. O arquivo vem como corpo binário (até 1 MB),
+// é lido só em memória e nunca gravado em disco. Tudo ou nada: com qualquer erro, a sessão não muda.
+const STARTED_MSG = 'O quiz já começou. Não é possível trocar as perguntas.';
+const sheetBody = express.raw({ type: () => true, limit: MAX_BYTES });
+const findLobby = (req, res, next) => {
+  const s = sessions.get(req.params.code);
+  if (!s) return res.status(404).json({ error: 'Sala não encontrada.', notFound: true }); // nenhuma sessão nova é criada
+  if (s.phase !== 'lobby') return res.status(409).json({ error: STARTED_MSG });
+  req.liveSession = s;
+  next();
+};
+const readSheetBody = (req, res, next) => sheetBody(req, res, err => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large' || err.status === 413) return res.status(413).json({ error: SHEET_MSG.big, previous: req.liveSession.quiz.questions.length });
+  next(err);
+});
+app.post('/api/sessions/:code/import', requireAdmin, findLobby, readSheetBody, async (req, res) => {
+  const s = req.liveSession;
+  const previous = s.quiz.questions.length;
+  let out;
+  try {
+    out = await readQuestionsSheet(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+  } catch (e) {
+    if (e instanceof SheetFileError) return res.status(e.status).json({ error: e.message, previous });
+    console.error(e);
+    return res.status(400).json({ error: SHEET_MSG.unreadable, previous });
+  }
+  if (out.errors) return res.status(400).json({ error: 'A planilha tem erros. Nada foi trocado.', errors: out.errors, previous });
+  // a leitura é assíncrona: confere de novo se a sala ainda existe e continua na sala de espera
+  if (sessions.get(s.code) !== s) return res.status(404).json({ error: 'Sala não encontrada.', notFound: true });
+  const prev = s.importQuestions(out.questions);
+  if (prev === null) return res.status(409).json({ error: STARTED_MSG });
+  const warnings = [...out.warnings];
+  if (out.hasSettingsSheet) warnings.push(SHEET_MSG.settingsIgnored); // D6
+  if (s.settings.shuffleQuestions) warnings.push(SHEET_MSG.shuffle);
+  const letters = q => q.options.map((o, i) => (o.correct ? 'ABCDEF'[i] : null)).filter(Boolean);
+  console.log(`[sessão] ${s.code}: ${out.questions.length} perguntas importadas pela planilha (antes ${prev}).`);
+  res.json({
+    imported: out.questions.length,
+    previous: prev,
+    participants: s.participants.size,
+    preview: out.questions.slice(0, 3).map(q => ({ text: q.text, correct: letters(q), timeLimit: q.timeLimit, points: q.points })),
+    warnings,
+    shuffleQuestions: !!s.settings.shuffleQuestions,
+    questions: out.questions, // na ordem da planilha, com os ids da sessão (para o quiz salvo no navegador, X12)
+  });
+});
+// modelo de planilha para baixar (o token vai no cabeçalho, nunca na URL)
+app.get('/api/sheet-template.xlsx', requireAdmin, async (req, res) => {
+  const buf = await buildTemplate();
+  res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').set('Cache-Control', 'no-store');
+  res.attachment('modelo-quiz-ao-vivo.xlsx');
+  res.send(buf);
+});
+
 app.get('/api/sessions/:code/result', requireAdmin, (req, res) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sessão não encontrada.' });

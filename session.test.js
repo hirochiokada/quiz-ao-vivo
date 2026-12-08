@@ -133,7 +133,7 @@ test('cópia inválida é recusada com 400', () => {
   const s = new SessionManager(fakeIo()).create(makeQuiz());
   const snap = roundTrip(s.snapshot());
   const m = new SessionManager(fakeIo());
-  for (const bad of [null, {}, { ...snap, v: 2 }, { ...snap, code: 'abc' }, { ...snap, code: 'IIIIII' }, { ...snap, quiz: { title: 'x', questions: [] } }]) {
+  for (const bad of [null, {}, { ...snap, v: 2 }, { ...snap, code: 'abc' }, { ...snap, code: 'IIIIII' }, { ...snap, phase: 'question', index: 0, quiz: { title: 'x', questions: [] } }]) { // 3.3.0 (X05): 0 perguntas só é aceita no lobby
     assert.throws(() => m.restore(bad), e => e.status === 400);
   }
   assert.throws(() => m.restore({ ...snap, createdAt: Date.now() - MAX_AGE_MS - 1000 }), e => e.status === 410);

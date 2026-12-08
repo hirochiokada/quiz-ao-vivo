@@ -4,7 +4,7 @@ Quiz interativo em tempo real. O apresentador projeta o QR Code e até **250 par
 
 Stack: Node.js 18+ · Express · Socket.IO (WebSocket) · front-end em HTML/JS puro, sem etapa de build.
 
-**O servidor não grava nada em disco.** Os quizzes (com as imagens, já reduzidas) e os resultados ficam salvos no navegador do apresentador; para trocar de computador, use **Backup / Importar** em /admin. Por isso o app roda em hospedagens gratuitas, cujo disco é apagado (ex.: Render Free).
+**O servidor não grava nada em disco.** Os quizzes (com as imagens, já reduzidas) e os resultados ficam salvos no navegador do apresentador; para trocar de computador, use **⬇ Backup / ⬆ Restaurar backup** em /admin. Por isso o app roda em hospedagens gratuitas, cujo disco é apagado (ex.: Render Free).
 
 ## Rodando localmente
 
@@ -39,7 +39,7 @@ Valores inválidos nessas variáveis impedem o servidor de subir, com a explica�
 
 O app precisa de **um único processo Node com WebSocket**. Funciona em qualquer VPS, Render, Railway, Fly.io etc.
 
-**Render (gratuito):** New › Web Service › conectar o repositório › Build `npm install` › Start `npm start` › Instance type **Free** › variável `ADMIN_PASSWORD` (12+ caracteres; sem ela o deploy falha ao iniciar) e `NODE_ENV=production` (recomendada). `TRUST_PROXY` já vem com o valor certo para o Render (1). O endereço do QR Code é detectado sozinho. O serviço dorme após 15 min sem uso: abra o link 1–2 min antes do evento.
+**Render (gratuito):** New › Web Service › conectar o repositório › Build `npm install` › Start `npm start` › Instance type **Free** › variável `ADMIN_PASSWORD` (12+ caracteres; sem ela o deploy falha ao iniciar) e `NODE_ENV=production` (recomendada). `TRUST_PROXY` já vem com o valor certo para o Render (1). O endereço do QR Code é detectado sozinho. O serviço dorme após 15 min sem uso: abra o link 1–2 min antes do evento. Com o telão aberto, ele faz uma requisição leve (`/healthz`) a cada 5 min enquanto a sessão não termina, para o serviço não dormir durante uma sala de espera longa.
 
 **Docker:**
 ```bash
@@ -56,11 +56,43 @@ docker run -d -p 3000:3000 -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://... quiz-
 
 1. **/admin**: crie o quiz (ou carregue o quiz de exemplo) (título, descrição, capa, mensagens de abertura e encerramento, perguntas com 2 a 6 alternativas, tempo de 5 a 120 s, pontuação, imagens). Para reordenar as perguntas, arraste pelo ⠿. O editor salva sozinho. Perguntas novas vêm **sem alternativa correta marcada**: o editor mostra a pendência até você marcar.
 2. **Pré-visualizar**: simula o celular do participante, passo a passo.
-3. **Iniciar**: abre a tela do apresentador com QR Code, código da sala e nomes de quem entrou. Ponha em tela cheia (F) no projetor.
+3. **Abrir sala**: abre a tela do apresentador (telão) com QR Code, código da sala e nomes de quem entrou. Ponha em tela cheia (F) no projetor. A sala pode ser aberta **sem perguntas** (só com o título): elas podem ser importadas depois pela planilha (veja abaixo). Enquanto a sala não tiver perguntas, o **▶ Iniciar quiz** do telão fica desabilitado com "Importe as perguntas para iniciar"; a barra mostra "Perguntas: n · conectados · inscritos".
 4. Os participantes escaneiam o QR Code, digitam o nome e esperam. Também podem acessar `/join` e digitar o código (o telão mostra "ABC 123"; o espaço é aceito). Com as entradas liberadas, o telão mostra sempre a faixa "Entre em …/join · código", usando o endereço de `PUBLIC_URL`.
 5. Para conduzir o quiz, use os botões da barra inferior ou os atalhos: **Espaço/→/PageDown/Enter** avançam (funciona com passador de slides; toques repetidos em menos de 0,8 s avançam uma etapa só), **P** pausa ou retoma, **H** oculta os controles. Durante a pergunta, o teclado não encerra a pergunta. O botão **Mostrar gabarito (aparece no telão)** desliga sozinho a cada nova pergunta. Pelo painel 👥 você remove participantes. Também dá para bloquear novas entradas.
 **Fonte:** Atkinson Hyperlegible Next (SIL OFL 1.1, licença em `fonts/OFL.txt`), servida pelo próprio servidor em `/fonts/`, sem CDN. O arquivo `fonts/atkinson-next-var.woff2` foi gerado do TTF variável oficial (repositório google/fonts) com `node tools/woff2.js <entrada.ttf> fonts/atkinson-next-var.woff2`. Se trocar a fonte, troque também o nome do arquivo (o cache é de 1 ano).
 6. No final, exporte para **Excel** ou **CSV**. O resultado também fica salvo no navegador, em /admin › Resultados. Ele é salvo quando o telão vê a sessão encerrada (também ao abrir ou recarregar o telão depois do fim) e, com o /admin aberto, automaticamente para sessões iniciadas neste navegador. Em /admin › Sessões ao vivo, sessões encerradas mostram "salvo / não salvo", com **Salvar resultado**, **Excel** e **CSV**. Se faltar espaço no navegador, nenhum resultado antigo é apagado sem você confirmar.
+
+## Perguntas pela planilha (Excel)
+
+Para montar o quiz durante a reunião, sem tirar ninguém da sala:
+
+1. No dia da reunião, crie o quiz (só o título basta) e clique em **Abrir sala**. A sala vale por 24 h a partir de quando é aberta. Deixe o telão aberto até o fim.
+2. Em /admin, clique em **⬇ Modelo de planilha** (`modelo-quiz-ao-vivo.xlsx`) e escreva uma pergunta por linha na aba **Perguntas**.
+3. Salve (Ctrl+S). Em **Sessões ao vivo**, na linha da sala, clique em **Importar perguntas (planilha)** e escolha o arquivo. O resumo mostra quantas perguntas entraram, as 3 primeiras para conferir e os avisos.
+4. Pode importar quantas vezes quiser antes de iniciar: cada importação **substitui todas** as perguntas da sessão (vale a última). Código, QR Code, participantes e configurações não mudam, e o público não vê nada.
+5. Depois de **Iniciar quiz**, a importação é recusada. Para corrigir, use no telão **■ Encerrar quiz** e depois **↻ Reiniciar sessão**: a sala volta à espera e a importação é aceita de novo.
+
+**Formato da aba Perguntas** (as colunas são achadas pelo cabeçalho da linha 1, sem diferenciar maiúsculas e acentos, em qualquer ordem):
+
+| Coluna | Obrigatória | Valor |
+|---|---|---|
+| `Pergunta` | sim | até 500 caracteres |
+| `A`, `B` | sim | alternativas, até 200 caracteres |
+| `C` a `F` | não | alternativas, sem pular colunas |
+| `Correta` | sim | letra(s) da(s) correta(s): `B`, `c`, `A,C`, `A;C`, `A C` ou `AC`. Duas ou mais letras = várias respostas corretas |
+| `Tempo` | não | segundos de 5 a 120 (vazio = 20; fora da faixa é ajustado, com aviso) |
+| `Pontos` | não | 0 a 100000 (vazio = 1000; fora da faixa é ajustado, com aviso) |
+
+- Se não houver aba chamada Perguntas, vale a primeira aba (com aviso). A aba **Configurações** do modelo só serve de ajuda: numa sala aberta ela é ignorada (com aviso).
+- **Tudo ou nada:** se qualquer linha tiver erro, nada é trocado e o /admin lista os erros com linha e coluna (ex.: "Linha 5, coluna H (Correta): a correta é D, mas a alternativa D está vazia.").
+- Limites: só `.xlsx` (o formato é reconhecido pelo conteúdo; `.xls`, `.csv` e `.ods` são recusados), até **1 MB**, até **200 perguntas**, sem imagens. São lidas no máximo as linhas 1 a 201 e as 20 primeiras colunas.
+- A planilha é lida **só em memória** no servidor; nada é gravado em disco. A importação também dispara na hora a cópia de segurança do telão, para a sala voltar com as perguntas importadas se o servidor reiniciar.
+- Se a sala foi aberta neste navegador, as perguntas importadas também ficam no quiz salvo em Meus quizzes.
+
+Rotas (todas exigem o token do apresentador no cabeçalho):
+- `GET /api/sheet-template.xlsx`: modelo para baixar.
+- `POST /api/sessions/:code/import`: corpo = o arquivo `.xlsx` (binário). 200 com `imported`, `previous`, `participants`, `preview`, `warnings`, `shuffleQuestions` e `questions`; 400 com `errors` (linha e coluna) ou arquivo ilegível; 404 sala inexistente; 409 quiz já iniciado; 413 acima de 1 MB; 415 formato que não é `.xlsx`.
+- `GET /api/sessions` traz também `questions` (total de perguntas da sessão).
 
 ## Segurança
 
@@ -87,7 +119,7 @@ O número da versão vem só do `package.json` e aparece no rodapé do /admin e 
 ## Testes
 
 ```bash
-npm test                                        # pontuação, validação, CSV, configuração, limite de login, rotas, snapshot, tokens/contraste/fonte
+npm test                                        # pontuação, validação, CSV, configuração, limite de login, rotas, snapshot, tokens/contraste/fonte, planilha (leitor, importação, modelo)
 npm run loadtest -- http://localhost:3000 250 "sua-senha"   # 250 participantes simulados, quiz com marca e logo de ~80 KB (sem senha padrão)
 npm run loadtest -- http://localhost:3000 250 "sua-senha" --sem-marca   # o mesmo, sem marca
 ```

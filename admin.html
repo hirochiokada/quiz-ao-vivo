@@ -31,14 +31,29 @@
       <div class="section-title"><h2>Sessões ao vivo</h2></div>
       <div class="card"><table class="list"><thead><tr><th>Código</th><th>Quiz</th><th>Status</th><th>Participantes</th><th></th></tr></thead><tbody id="liveList"></tbody></table></div>
     </div>
+    <!-- 3.3: fora de #liveList, que é recriada a cada 10 s (o seletor de arquivo e o resultado não se perdem) -->
+    <input type="file" id="sheetFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <section class="card import-panel hidden" id="importPanel" role="status" aria-live="polite"></section>
 
     <div class="section-title"><h2>Meus quizzes</h2>
       <div class="row" style="gap:.5rem">
+        <button id="templateBtn" class="small" title="Baixa um Excel pronto para escrever as perguntas">⬇ Modelo de planilha</button>
         <button id="backupBtn" class="small" title="Baixa um arquivo com todos os quizzes">⬇ Backup</button>
-        <label class="btn small" style="margin:0" title="Restaura quizzes de um arquivo de backup">⬆ Importar<input type="file" id="importFile" accept=".json,application/json" hidden></label>
+        <label class="btn small" style="margin:0" title="Restaura quizzes de um arquivo de backup (.json)">⬆ Restaurar backup<input type="file" id="importFile" accept=".json,application/json" hidden></label>
         <button id="newQuiz" class="primary">+ Novo quiz</button>
       </div></div>
     <p class="muted small" style="margin-top:-.5rem">Os quizzes ficam salvos <b>neste navegador</b>. Para usar em outro computador ou não perder nada, faça um backup de vez em quando.</p>
+    <details class="sheet-help">
+      <summary>Como montar o quiz pela planilha durante a reunião</summary>
+      <ol>
+        <li><b>Abra a sala no dia da reunião.</b> Ela vale por 24 h a partir de quando é aberta. Crie o quiz (só o título basta) e clique em <b>Abrir sala</b>.</li>
+        <li><b>Deixe o telão aberto até o fim.</b> Ele guarda a cópia da sala e mantém o servidor acordado.</li>
+        <li>Baixe o <b>Modelo de planilha</b> e escreva uma pergunta por linha.</li>
+        <li><b>Salve (Ctrl+S) antes de enviar.</b> Se o arquivo estiver no OneDrive, espere a sincronização terminar.</li>
+        <li>Em <b>Sessões ao vivo</b>, clique em <b>Importar perguntas (planilha)</b>. Pode importar quantas vezes quiser: vale a última, e ninguém sai da sala.</li>
+        <li>Depois de <b>Iniciar quiz</b>, as perguntas não podem mais ser trocadas. Se precisar corrigir, no telão use <b>■ Encerrar quiz</b> e depois <b>↻ Reiniciar sessão</b>. As respostas são zeradas, todos continuam na sala e a importação volta a ser aceita.</li>
+      </ol>
+    </details>
     <div id="quizList" class="quiz-grid"></div>
 
     <div class="section-title"><h2>Resultados</h2></div>
@@ -113,7 +128,15 @@ function liveRow(s) {
   } else if (ended) {
     status = '<span class="badge">Encerrado · sem respostas</span>';
   }
-  btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/host/${esc(s.code)}" target="_blank">Abrir painel</a>`);
+  // 3.3: na sala de espera, selo de perguntas, validade e "Importar perguntas (planilha)" (some quando o quiz começa)
+  if (s.phase === 'lobby') {
+    const n = Number(s.questions) || 0;
+    status += n ? ` <span class="badge ok">${n} pergunta${n === 1 ? '' : 's'}</span>` : ' <span class="badge warn">Sem perguntas</span>';
+    note = `<div class="small muted" style="margin-top:.3rem">Vale até ${fmtUntil(s.expiresAt)}</div>`;
+    const busy = importing.has(s.code);
+    btns.push(`<button class="small primary" data-import="${esc(s.code)}" aria-label="Importar perguntas (planilha) na sala ${esc(s.code)}" ${busy ? 'disabled' : ''}>${busy ? 'Lendo planilha…' : 'Importar perguntas (planilha)'}</button>`);
+  }
+  btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/host/${esc(s.code)}" target="_blank">Abrir telão</a>`);
   return `<tr><td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)}</td><td>${status}${note}</td><td>${s.participants}</td>
     <td><div class="row end" style="gap:.3rem">${btns.join('')}</div></td></tr>`;
 }
@@ -134,17 +157,21 @@ async function load() {
   const interrupted = serverOk ? LiveStore.list().filter(r => r.snap && !liveCodes.has(r.code)) : [];
 
   $('#quizList').innerHTML = quizzes.length ? quizzes.map(q => {
-    const errors = validateQuiz(q);
+    // 3.3 (D4): 0 perguntas não é pendência para abrir a sala (as perguntas podem vir da planilha)
+    const errors = validateQuiz(q).filter(e => e !== NO_QUESTIONS_MSG);
+    const badge = errors.length
+      ? `<span class="badge warn" title="${esc(errors.join('\n'))}">Incompleto: ${errors.length} pendência${errors.length > 1 ? 's' : ''}</span>`
+      : !q.questions.length ? '<span class="badge">Sem perguntas: importe na sala</span>' : '<span class="badge ok">Pronto</span>';
     return `
     <div class="card quiz-card" data-id="${esc(q.id)}">
       <div class="cover" ${q.coverImage ? `style="background-image:url('${esc(q.coverImage)}')"` : ''}></div>
       <div class="body">
         <h3>${esc(q.title || 'Sem título')}</h3>
         <div class="muted small">${q.questions.length} pergunta${q.questions.length === 1 ? '' : 's'} · editado em ${fmtDate(q.updatedAt)}</div>
-        ${errors.length ? `<div style="margin-top:.5rem"><span class="badge warn" title="${esc(errors.join('\n'))}">Incompleto: ${errors.length} pendência${errors.length > 1 ? 's' : ''}</span></div>` : '<div style="margin-top:.5rem"><span class="badge ok">Pronto</span></div>'}
+        <div style="margin-top:.5rem">${badge}</div>
       </div>
       <div class="actions">
-        <button class="primary small" data-act="start" ${errors.length ? 'disabled title="Corrija as pendências no editor"' : ''}>▶ Iniciar</button>
+        <button class="primary small" data-act="start" ${errors.length ? 'disabled title="Corrija as pendências no editor"' : 'title="Abre a sala de espera no telão com QR Code e código. As perguntas podem ser importadas depois."'}>Abrir sala</button>
         <a class="btn small" href="/admin/quiz/${esc(q.id)}">Editar</a>
         <a class="btn small" href="/admin/preview/${esc(q.id)}" target="_blank">Pré-visualizar</a>
         <button class="small ghost" data-act="dup">Duplicar</button>
@@ -154,6 +181,7 @@ async function load() {
 
   $('#liveWrap').classList.toggle('hidden', !live.length && !interrupted.length);
   $('#liveList').innerHTML = live.map(liveRow).join('') + interrupted.map(interruptedRow).join('');
+  if (serverOk) { liveByCode = new Map(live.map(s => [s.code, s])); checkImportPanel(); }
 
   $('#resultList').innerHTML = results.length ? results.map(r => `<tr>
     <td>${fmtDate(r.endedAt)}</td><td>${esc(r.quizTitle)}</td><td>${esc(r.code)}</td><td>${r.participants.length}</td><td>${esc(r.participants[0] ? r.participants[0].name : '—')}</td>
@@ -184,6 +212,10 @@ $('#importFile').onchange = async e => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
+  // Excel escolhido por engano no botão de backup (3.3): explica onde fica a importação de perguntas
+  if (/\.xlsx?$/i.test(f.name) || /spreadsheet|ms-excel/.test(f.type)) {
+    return toast('Este botão restaura backups (.json). Para trazer perguntas do Excel, abra a sala e use Importar perguntas (planilha) em Sessões ao vivo.', true);
+  }
   try {
     const data = JSON.parse(await f.text());
     const list = Array.isArray(data) ? data : data.quizzes;
@@ -238,6 +270,163 @@ document.addEventListener('click', async e => {
   const dc = e.target.closest('[data-discard]');
   if (dc && await confirmDialog('Descartar a cópia de segurança desta sessão? Ela não poderá mais ser restaurada.', 'Descartar', true)) { LiveStore.remove(dc.dataset.discard); load(); }
 });
+// ---------------- 3.3: perguntas pela planilha (modelo, importação na sala de espera e resultado)
+$('#templateBtn').onclick = async e => {
+  const btn = e.currentTarget; // depois do await, e.currentTarget vira null
+  btn.disabled = true;
+  try { await downloadFile('/api/sheet-template.xlsx', {}, 'modelo-quiz-ao-vivo.xlsx'); } finally { btn.disabled = false; }
+};
+
+const importing = new Set();        // salas com envio em andamento (sobrevive ao refresh da tabela)
+let liveByCode = new Map();         // última lista de Sessões ao vivo
+let importTarget = null;            // sala escolhida no botão da linha (o input fica fora da tabela)
+let panelState = null;              // { code, kind: 'loading' | 'ok' | 'error' | 'started', ... }
+const SHEET_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const MSG_BIG = 'A planilha passa de 1 MB. Apague abas, imagens ou linhas que não são usadas e envie de novo.';
+const MSG_NET = 'Não foi possível falar com o servidor. Confira a internet e tente de novo. As perguntas da sala não mudaram.';
+const MSG_RESTORING = 'A sala está sendo restaurada. Abra o telão e tente de novo em alguns segundos.';
+const MSG_NO_LOCAL = 'Este navegador não tem o quiz desta sala: as perguntas valem para esta sessão, mas não foram salvas no quiz.';
+const MSG_LOCAL_FULL = 'Espaço do navegador cheio: as perguntas valem para esta sessão, mas não foram salvas no quiz deste navegador.';
+const plural = (n, one, many) => (n === 1 ? one : many);
+const fmtUntil = iso => {
+  if (!iso) return '—';
+  const d = new Date(iso), p = n => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} às ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+const cut = (s, n) => (s.length > n ? s.slice(0, n) + '…' : s);
+const joinE = list => (list.length > 1 ? `${list.slice(0, -1).join(', ')} e ${list[list.length - 1]}` : list.join(''));
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-import]');
+  if (b && !b.disabled) { importTarget = b.dataset.import; $('#sheetFile').click(); }
+  const again = e.target.closest('[data-import-again]');
+  if (again) { importTarget = again.dataset.importAgain; $('#sheetFile').click(); }
+  if (e.target.closest('[data-panel-close]')) { panelState = null; renderImportPanel(); }
+  const all = e.target.closest('[data-all-warnings]');
+  if (all) { panelState.allWarnings = true; renderImportPanel(); }
+});
+
+$('#sheetFile').onchange = e => {
+  const f = e.target.files[0], code = importTarget;
+  e.target.value = '';
+  if (f && code) importSheet(code, f);
+};
+
+async function importSheet(code, file) {
+  const before = liveByCode.get(code);
+  const prevCount = before ? Number(before.questions) || 0 : 0;
+  importing.add(code);
+  setRowBusy(code, true);
+  panelState = { code, kind: 'loading', fileName: file.name };
+  renderImportPanel();
+  const slow = setTimeout(() => { if (panelState && panelState.kind === 'loading' && panelState.code === code) { panelState.slow = true; renderImportPanel(); } }, 15000);
+  try {
+    if (file.size > 1024 * 1024) return showImportError(code, { message: MSG_BIG, previous: prevCount, retry: true });
+    let res;
+    try {
+      res = await fetch(`/api/sessions/${encodeURIComponent(code)}/import`, { method: 'POST', body: file, headers: { 'content-type': SHEET_MIME, authorization: 'Bearer ' + Auth.token } });
+    } catch { return showImportError(code, { message: MSG_NET }); }
+    let data = null;
+    try { data = await res.json(); } catch {}
+    if (res.status === 401) { Auth.token = null; location.href = '/admin?next=' + encodeURIComponent(location.pathname); return; }
+    if (res.status === 404) {
+      const rec = LiveStore.get(code);
+      return showImportError(code, { message: rec && rec.snap ? MSG_RESTORING : `A sala ${fmtCode(code)} não existe mais no servidor. Abra uma sala nova em Meus quizzes.` });
+    }
+    if (res.status === 409) return showImportError(code, { message: (data && data.error) || 'O quiz já começou. Não é possível trocar as perguntas.' });
+    if (!res.ok || !data) {
+      const previous = data && Number.isInteger(data.previous) ? data.previous : prevCount;
+      if (data && Array.isArray(data.errors)) return showImportError(code, { errors: data.errors, previous, retry: true });
+      return showImportError(code, { message: (data && data.error) || MSG_NET, previous, retry: true });
+    }
+    // X12: as perguntas importadas também ficam no quiz salvo neste navegador (título, marca e configurações não mudam)
+    const warnings = [...data.warnings];
+    const rec = LiveStore.get(code), local = rec && rec.quizId ? QuizStore.get(rec.quizId) : null;
+    if (!local) warnings.push(MSG_NO_LOCAL);
+    else {
+      local.questions = data.questions;
+      if (!saveQuietly(local)) warnings.push(MSG_LOCAL_FULL);
+    }
+    panelState = { code, kind: 'ok', fileName: file.name, at: new Date(), data, warnings };
+    renderImportPanel();
+  } finally {
+    clearTimeout(slow);
+    importing.delete(code);
+    load().catch(() => {});
+  }
+}
+// grava o quiz sem o toast de QuizStore.save (o aviso vai no resumo da importação, sem dizer que ela falhou)
+function saveQuietly(q) {
+  q.updatedAt = new Date().toISOString();
+  try { localStorage.setItem('quiz_q_' + q.id, JSON.stringify(q)); return true; } catch { return false; }
+}
+function setRowBusy(code, busy) {
+  const b = document.querySelector(`[data-import="${CSS.escape(code)}"]`);
+  if (b) { b.disabled = busy; b.textContent = busy ? 'Lendo planilha…' : 'Importar perguntas (planilha)'; }
+}
+function showImportError(code, info) {
+  panelState = { code, kind: 'error', ...info };
+  renderImportPanel();
+}
+
+// se a sala do resultado saiu da sala de espera (percebido no refresh), o painel troca para o texto neutro
+function checkImportPanel() {
+  if (!panelState || panelState.kind === 'loading' || panelState.kind === 'started') return;
+  const s = liveByCode.get(panelState.code);
+  if (s && s.phase !== 'lobby') {
+    panelState = { code: panelState.code, kind: 'started', total: Number(s.questions) || 0 };
+    renderImportPanel();
+  }
+}
+
+function renderImportPanel() {
+  const el = $('#importPanel');
+  const st = panelState;
+  el.classList.toggle('hidden', !st);
+  el.classList.toggle('is-error', !!st && st.kind === 'error');
+  if (!st) { el.innerHTML = ''; return; }
+  el.setAttribute('role', st.kind === 'error' ? 'alert' : 'status');
+  el.setAttribute('aria-live', st.kind === 'error' ? 'assertive' : 'polite');
+  const close = '<button class="small ghost icon import-close" data-panel-close aria-label="Fechar resultado da importação">✕</button>';
+  const room = fmtCode(st.code);
+  let html = '';
+  if (st.kind === 'loading') {
+    html = `<p class="import-title">Lendo ${esc(st.fileName)}…</p>${st.slow ? '<p>Ainda lendo… O servidor pode estar acordando. Não feche esta página.</p>' : ''}`;
+  } else if (st.kind === 'started') {
+    html = `${close}<p>O quiz da sala ${esc(room)} começou com ${st.total} ${plural(st.total, 'pergunta', 'perguntas')}. A partir de agora, elas não podem mais ser trocadas.</p>`;
+  } else if (st.kind === 'ok') {
+    const d = st.data, n = d.imported, p = d.participants, prev = d.previous;
+    const head = `✓ ${n} ${plural(n, 'pergunta importada', 'perguntas importadas')} na sala ${room}`;
+    const repl = prev ? ` (${plural(n, 'substitui', 'substituem')} ${prev === 1 ? 'a 1 anterior' : `as ${prev} anteriores`})` : '';
+    const people = p ? (p === 1 ? 'O 1 participante na sala continua.' : `Os ${p} participantes na sala continuam.`) : 'A sala continua aberta com o mesmo código e QR Code.';
+    const time = st.at.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const w = st.warnings, shown = st.allWarnings ? w : w.slice(0, 5);
+    html = `${close}<p class="import-title"><b>${esc(head)}</b>${prev ? esc(repl) + '.' : '<b>.</b>'} ${esc(people)}</p>
+      <p class="muted small">${esc(st.fileName)} · às ${time}</p>
+      <p><b>${n === 1 ? 'Confira a primeira:' : 'Confira as primeiras:'}</b></p>
+      <ol>${d.preview.map(q => `<li>${esc(cut(q.text, 90))} · ${q.correct.length > 1 ? 'corretas' : 'correta'}: <b>${esc(joinE(q.correct))}</b> · ${q.timeLimit} s · ${q.points} pts</li>`).join('')}</ol>
+      ${w.length ? `<p><b>Avisos (${w.length}):</b></p><ul>${shown.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+        ${shown.length < w.length ? `<button class="small ghost" data-all-warnings>Ver todos os ${w.length} avisos</button>` : ''}` : ''}
+      <p class="muted small">Achou um erro? Corrija no Excel, salve (Ctrl+S) e importe de novo: vale a última. Confira o total no telão antes de iniciar.</p>`;
+  } else {
+    const prev = st.previous;
+    const keep = prev == null ? '' : prev ? `A sala continua com ${prev === 1 ? 'a <b>1 pergunta anterior</b>' : `as <b>${prev} perguntas anteriores</b>`}.` : 'A sala continua sem perguntas.';
+    const again = st.retry ? `<p>${keep} Corrija no Excel, salve (Ctrl+S) e importe de novo.</p><button class="small" data-import-again="${esc(st.code)}">Importar de novo</button>` : '';
+    if (st.errors) {
+      const k = st.errors.length, list = st.errors.slice(0, 20);
+      html = `${close}<p class="import-title" tabindex="-1">✕ Nada foi trocado. A planilha tem ${k} ${plural(k, 'erro', 'erros')}:</p>
+        <ol>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+        ${k > 20 ? `<p>… e mais ${k - 20} ${plural(k - 20, 'erro', 'erros')}. Corrija estes e importe de novo para ver o resto.</p>` : ''}${again}`;
+    } else if (st.retry) {
+      html = `${close}<p class="import-title" tabindex="-1">✕ Nada foi trocado.</p><p>${esc(st.message)}</p>${again}`;
+    } else {
+      html = `${close}<p class="import-title" tabindex="-1">✕ ${esc(st.message)}</p>`;
+    }
+  }
+  el.innerHTML = html;
+  if (st.kind === 'error') { const t = el.querySelector('.import-title'); if (t) t.focus(); }
+}
+
 setInterval(() => { if (!$('#dash').classList.contains('hidden') && !document.hidden) load().catch(() => {}); }, 10000);
 LiveStore.prune();
 boot();

@@ -8,8 +8,7 @@ const seenChips = new Set();
 const MAX_CHIPS = 60;      // sala de espera: só os 60 mais recentes (o resto vira "+N participantes")
 let joinHost = null, joinHostPending = false; // endereço público (PUBLIC_URL), o mesmo do QR Code
 
-// código agrupado 3+3 só na exibição ("K7M 2QX"); QR e link continuam sem espaço
-const fmtCode = c => (c && c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c || '');
+// fmtCode (código agrupado 3+3 só na exibição) fica em common.js desde a 3.3 (usado também no Painel)
 const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1 });
 
 const goLogin = () => { Auth.token = null; setTimeout(() => location.href = '/admin?next=' + encodeURIComponent(location.pathname), 1200); };
@@ -45,8 +44,18 @@ socket.on('host:state', s => {
     endsAt = performance.now() + s.question.remainingMs;
   }
   if (s.phase !== 'question') endsAt = 0;
+  keepAwake(s.phase !== 'ended');
   draw();
 });
+
+// X06 (3.3): enquanto a sessão não termina, uma requisição HTTP leve a cada 5 min para o Render Free não "dormir"
+// durante uma sala de espera longa. Silenciosa: falha não mostra nada (a restauração continua sendo a rede de segurança).
+// Usa /healthz (a rota da versão é só do /admin, regra do H10). Continua com a aba em segundo plano.
+let pingTimer = null;
+function keepAwake(on) {
+  if (on && !pingTimer) pingTimer = setInterval(() => { fetch('/healthz', { cache: 'no-store' }).catch(() => {}); }, 5 * 60e3);
+  if (!on && pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+}
 
 // ações do apresentador; sem resposta do servidor em 10 s conta como erro (libera a trava de avanço)
 const act = (action, payload) => new Promise(res => socket.timeout(10000).emit('host:action', { action, payload }, (err, r) => {
@@ -272,16 +281,41 @@ function updateTimer() {
 }
 
 // ---------- controles
+// "Iniciar quiz" na sala de espera: o que ainda impede (null = pode iniciar)
+const startBlocker = () => (!S.quiz.total ? 'Importe as perguntas para iniciar' : !S.total ? 'Aguardando participantes' : null);
+
+// Barra: na sala de espera mostra também o total de perguntas (3.3), que pisca uma vez quando muda (importação)
+let lastQTotal = null;
+function renderStat() {
+  const st = $('#stat');
+  if (S.phase !== 'lobby') {
+    lastQTotal = null;
+    st.textContent = S.phase === 'question' ? `${S.answered}/${S.connected} responderam` : `${S.connected} conectados · ${S.total} inscritos`;
+    return;
+  }
+  const n = S.quiz.total, changed = lastQTotal !== null && lastQTotal !== n;
+  const prev = st.querySelector('.qn');
+  if (!prev || changed || prev.textContent !== String(n)) {
+    st.innerHTML = `Perguntas: <span class="qn${n ? '' : ' zero'}${changed ? ' blink' : ''}">${n}</span> · <span class="cc"></span>`;
+  }
+  st.querySelector('.cc').textContent = `${S.connected} conectados · ${S.total} inscritos`;
+  lastQTotal = n;
+}
+
 // espaço reservado no fim do palco = altura real da barra (que pode quebrar em duas linhas)
 const syncBarHeight = () => document.body.style.setProperty('--bar-h', $('#controls').offsetHeight + 'px');
 function renderControls() {
   const last = S.question && S.question.index >= S.question.total - 1;
   const during = !!(S.question && S.question.rankingNext);
   const b = [];
-  $('#stat').textContent = S.phase === 'question' ? `${S.answered}/${S.connected} responderam` : `${S.connected} conectados · ${S.total} inscritos`;
+  renderStat();
   if (S.phase === 'lobby') {
     b.push(`<button class="small" data-a="lock">${S.locked ? '🔓 Liberar entradas' : '🔒 Bloquear entradas'}</button>`);
-    b.push(`<button class="primary" data-a="next" ${S.total ? '' : 'disabled title="Aguardando participantes"'}>▶ Iniciar quiz</button>`);
+    // motivo em texto visível ao lado do botão (não só no title), na ordem de prioridade da CX §2.2
+    const why = startBlocker();
+    b.push(why
+      ? `<span id="startWhy" class="why">${esc(why)}</span><button class="primary" data-a="next" disabled aria-describedby="startWhy">▶ Iniciar quiz</button>`
+      : '<button class="primary" data-a="next">▶ Iniciar quiz</button>');
   } else if (S.phase === 'question') {
     b.push(`<button class="small" data-a="lock">${S.locked ? '🔓 Liberar entradas' : '🔒 Bloquear entradas'}</button>`);
     b.push(S.paused ? '<button class="warnb" data-a="resume">▶ Retomar</button>' : '<button data-a="pause">⏸ Pausar</button>');
@@ -374,7 +408,7 @@ document.addEventListener('keydown', e => {
     e.preventDefault();
     if (e.repeat) return; // tecla mantida pressionada (repetição automática): um avanço só
     // durante a pergunta nada avança pelo teclado (encerrar continua só pelo botão)
-    if (['lobby', 'reveal', 'leaderboard'].includes(S.phase) && (S.phase !== 'lobby' || S.total)) advance();
+    if (['lobby', 'reveal', 'leaderboard'].includes(S.phase) && (S.phase !== 'lobby' || !startBlocker())) advance();
   }
   if ((e.key === 'p' || e.key === 'P') && S.phase === 'question') act(S.paused ? 'resume' : 'pause');
 });

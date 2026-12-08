@@ -63,10 +63,12 @@ function normalizeQuiz(input, existing) {
 }
 
 // Erros que impedem iniciar uma sessão (o rascunho pode ser salvo incompleto).
-function validateForLive(quiz) {
+// allowNoQuestions (3.3.0, D4): a sala pode ser aberta sem perguntas; elas são importadas pela planilha depois.
+const NO_QUESTIONS = 'Cadastre pelo menos uma pergunta.';
+function validateForLive(quiz, { allowNoQuestions = false } = {}) {
   const errors = [];
   if (!quiz.title) errors.push('O quiz precisa de um título.');
-  if (!quiz.questions.length) errors.push('Cadastre pelo menos uma pergunta.');
+  if (!quiz.questions.length && !allowNoQuestions) errors.push(NO_QUESTIONS);
   quiz.questions.forEach((q, i) => {
     const n = `Pergunta ${i + 1}`;
     if (!q.text && !q.image) errors.push(`${n}: informe o texto ou uma imagem.`);
@@ -85,4 +87,4 @@ function duplicateQuiz(quiz) {
   return normalizeQuiz(copy, null);
 }
 
-module.exports = { normalizeQuiz, validateForLive, duplicateQuiz, RANKING_SIZES };
+module.exports = { normalizeQuiz, validateForLive, duplicateQuiz, RANKING_SIZES, NO_QUESTIONS };

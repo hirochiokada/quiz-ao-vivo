@@ -3,6 +3,8 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+// código agrupado 3+3 só na exibição ("K7M 2QX"); QR e link continuam sem espaço
+const fmtCode = c => (c && c.length === 6 ? `${c.slice(0, 3)} ${c.slice(3)}` : c || '');
 
 const Auth = {
   get token() { try { return localStorage.getItem('quiz_admin_token'); } catch { return null; } },
@@ -247,11 +249,13 @@ const LiveStore = {
   prune() { const now = Date.now(); this.list().forEach(r => { if (!r.code || now - (r.createdAt || 0) > this.MAX_AGE) this.remove(r.code); }); },
 };
 
-// mesma validação do servidor, para mostrar pendências no editor
+// mesma validação do servidor, para mostrar pendências no editor.
+// No cartão do /admin, NO_QUESTIONS_MSG não bloqueia "Abrir sala" (3.3: perguntas podem vir da planilha).
+const NO_QUESTIONS_MSG = 'Cadastre pelo menos uma pergunta.';
 function validateQuiz(quiz) {
   const errors = [];
   if (!(quiz.title || '').trim()) errors.push('O quiz precisa de um título.');
-  if (!quiz.questions.length) errors.push('Cadastre pelo menos uma pergunta.');
+  if (!quiz.questions.length) errors.push(NO_QUESTIONS_MSG);
   quiz.questions.forEach((q, i) => {
     const n = `Pergunta ${i + 1}`;
     if (!(q.text || '').trim() && !q.image) errors.push(`${n}: informe o texto ou uma imagem.`);

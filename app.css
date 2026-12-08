@@ -336,3 +336,17 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
   .container { padding: 1rem .9rem 5rem; }
   .q-body { padding: .8rem; }
 }
+
+/* 3.3.0: perguntas pela planilha no /admin (ajuda e resultado da importação, fora da tabela recriada a cada 10 s) */
+.sheet-help { margin: 0 0 1rem; }
+.sheet-help summary { cursor: pointer; font-weight: var(--fw-bold); min-height: var(--tap-min); display: flex; align-items: center; border-radius: var(--radius-sm); }
+.sheet-help summary:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+.sheet-help ol { margin: .3rem 0 0; padding-left: 1.4rem; }
+.sheet-help li { margin: .3rem 0; }
+.import-panel { position: relative; margin-top: 1rem; }
+.import-panel .import-title { margin-top: 0; padding-right: 3rem; }
+.import-panel .import-title:focus { outline: none; }
+.import-panel .import-close { position: absolute; top: .5rem; right: .5rem; min-height: var(--tap-min); }
+.import-panel.is-error { border: 2px solid var(--danger-ink); }
+.import-panel.is-error .import-title { color: var(--danger-ink); font-weight: var(--fw-bold); }
+.list button[data-import] { min-height: var(--tap-min); }
