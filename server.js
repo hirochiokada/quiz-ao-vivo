@@ -11,7 +11,7 @@ const QRCode = require('qrcode');
 const { Server } = require('socket.io');
 const { nanoid } = require('nanoid');
 
-const { normalizeQuiz, validateForLive } = require('./quiz');
+const { normalizeQuiz, validateForLive, dropBlankQuestions } = require('./quiz');
 const { SessionManager, MAX_PARTICIPANTS } = require('./session');
 const { toCsv, toXlsx, fileName } = require('./export');
 const { readQuestionsSheet, buildTemplate, SheetFileError, MSG: SHEET_MSG, MAX_BYTES } = require('./sheet');
@@ -127,7 +127,8 @@ app.post('/api/logout', requireAdmin, (req, res) => {
 
 // ---------------- sessões
 app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
-  const quiz = normalizeQuiz((req.body && req.body.quiz) || {}, null);
+  // 3.3.1: perguntas totalmente em branco (a que o editor cria sozinho) são descartadas antes de validar
+  const quiz = dropBlankQuestions(normalizeQuiz((req.body && req.body.quiz) || {}, null));
   // 3.3.0 (D4): a sala pode ser aberta com 0 perguntas; os demais erros continuam valendo
   const errors = validateForLive(quiz, { allowNoQuestions: true });
   if (errors.length) return res.status(400).json({ error: 'Corrija o quiz antes de iniciar.', errors });

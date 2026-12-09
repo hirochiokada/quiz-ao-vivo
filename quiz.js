@@ -81,10 +81,15 @@ function validateForLive(quiz, { allowNoQuestions = false } = {}) {
   return errors;
 }
 
+// 3.3.1: pergunta TOTALMENTE em branco (sem texto, sem imagem, alternativas sem texto e nenhuma correta) não conta
+// como pergunta. É a que o editor cria sozinho ao abrir um quiz só com título; ela é descartada ao abrir a sala.
+const isBlankQuestion = q => !q.text && !q.image && (q.options || []).every(o => !o.text && !o.correct);
+const dropBlankQuestions = quiz => ({ ...quiz, questions: quiz.questions.filter(q => !isBlankQuestion(q)) });
+
 function duplicateQuiz(quiz) {
   const copy = JSON.parse(JSON.stringify(quiz));
   copy.title = (quiz.title + ' (cópia)').slice(0, 120);
   return normalizeQuiz(copy, null);
 }
 
-module.exports = { normalizeQuiz, validateForLive, duplicateQuiz, RANKING_SIZES, NO_QUESTIONS };
+module.exports = { normalizeQuiz, validateForLive, duplicateQuiz, isBlankQuestion, dropBlankQuestions, RANKING_SIZES, NO_QUESTIONS };

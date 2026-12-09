@@ -218,3 +218,31 @@ test('X09: modelo gerado é um .xlsx válido de até 1 MB', async () => {
   assert.ok(b.length < 1024 * 1024);
   assert.strictEqual(b.readUInt32LE(0), 0x04034b50);
 });
+
+// ---------- 3.3.1: pergunta totalmente em branco (a que o editor cria sozinho) não conta
+const blankQ = () => ({ id: 'b1', text: '', image: null, multiple: false, timeLimit: 20, points: 1000,
+  options: [{ id: 'o1', text: '', correct: false }, { id: 'o2', text: '', correct: false }, { id: 'o3', text: '', correct: false }, { id: 'o4', text: '', correct: false }] });
+
+test('3.3.1: POST /api/sessions descarta pergunta totalmente em branco (200, sala com 0 perguntas)', async () => {
+  const r = await openRoom({ title: 'Só título', questions: [blankQ()] });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual((await sessionOf((await r.json()).code)).questions, 0);
+});
+
+test('3.3.1: em branco no meio de perguntas válidas é descartada; as válidas ficam', async () => {
+  const ok = { text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] };
+  const r = await openRoom({ title: 'Q', questions: [ok, blankQ(), ok] });
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual((await sessionOf((await r.json()).code)).questions, 2);
+});
+
+test('3.3.1: pergunta parcialmente preenchida continua bloqueando (400)', async () => {
+  const soCorreta = blankQ(); soCorreta.options[0].correct = true; // nenhuma correta conta como preenchimento
+  const soTexto = { ...blankQ(), text: 'Qual?' };
+  const soAlt = blankQ(); soAlt.options[1].text = 'B';
+  for (const q of [soCorreta, soTexto, soAlt]) {
+    const r = await openRoom({ title: 'Q', questions: [q] });
+    assert.strictEqual(r.status, 400);
+    assert.ok((await r.json()).errors.length > 0);
+  }
+});

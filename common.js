@@ -249,6 +249,12 @@ const LiveStore = {
   prune() { const now = Date.now(); this.list().forEach(r => { if (!r.code || now - (r.createdAt || 0) > this.MAX_AGE) this.remove(r.code); }); },
 };
 
+// Pergunta em branco: mesma regra do servidor (quiz.js). Pergunta TOTALMENTE em branco (sem texto, sem imagem, alternativas sem
+// texto e nenhuma correta) não conta: não gera pendência no cartão do /admin e é descartada ao abrir a sala.
+// No editor ela continua aparecendo (e com pendência) para quem cadastra à mão.
+const isBlankQuestion = q => !(q.text || '').trim() && !q.image && (q.options || []).every(o => !(o.text || '').trim() && !o.correct);
+const withoutBlankQuestions = quiz => ({ ...quiz, questions: (quiz.questions || []).filter(q => !isBlankQuestion(q)) });
+
 // mesma validação do servidor, para mostrar pendências no editor.
 // No cartão do /admin, NO_QUESTIONS_MSG não bloqueia "Abrir sala" (3.3: perguntas podem vir da planilha).
 const NO_QUESTIONS_MSG = 'Cadastre pelo menos uma pergunta.';
@@ -414,6 +420,7 @@ function downloadBlob(blob, name) {
 }
 
 async function startSession(quiz) {
+  quiz = withoutBlankQuestions(quiz); // o servidor também descarta, mas não enviamos pergunta em branco
   const win = window.open('about:blank', '_blank');
   try {
     const r = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ quiz }) });
