@@ -61,7 +61,7 @@ test('X04/X09: modelo baixado (com token) e importado numa sala vazia; telão re
   assert.strictEqual((await fetch(`${base}/api/sheet-template.xlsx`)).status, 401);
   const tpl = await fetch(`${base}/api/sheet-template.xlsx`, { headers: auth() });
   assert.strictEqual(tpl.status, 200);
-  assert.match(tpl.headers.get('content-disposition'), /modelo-quiz-ao-vivo\.xlsx/);
+  assert.match(tpl.headers.get('content-disposition'), /modelo-quizhiro\.xlsx/);
   const file = Buffer.from(await tpl.arrayBuffer());
 
   const { code } = await (await openRoom({ title: 'Reunião', questions: [] })).json();

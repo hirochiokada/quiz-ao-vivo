@@ -9,13 +9,36 @@ function markDirty() {
   dirty = true;
   setStatus('Alterações não salvas…');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(save, 1200);
+  saveTimer = setTimeout(() => save().catch(() => {}), 1200); // sem espaço: a faixa de erro já avisa (QA 4.0, D5)
 }
+
+// 4.0 (K08): erro ao salvar aparece numa faixa com ícone, título, o que fazer e "Tentar de novo"
+let focusBeforeError = null; // para onde o foco volta depois de "Tentar de novo" com sucesso (QA 4.0, D4)
+function showSaveError(on) {
+  const box = $('#saveError');
+  if (on && !box.innerHTML) {
+    const a = document.activeElement;
+    focusBeforeError = a && a !== document.body && !box.contains(a) ? a : null;
+  }
+  box.classList.toggle('sys-error', on);
+  box.innerHTML = on ? `<p class="sys-error-title"><span aria-hidden="true">⛔</span> Não foi possível salvar</p>
+    <p>${esc(SPACE_FULL_MSG)}</p><button type="button" class="small" data-retry-save>Tentar de novo</button>` : '';
+}
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-retry-save]')) return;
+  save().then(() => {
+    toast('Quiz salvo.');
+    const back = focusBeforeError && focusBeforeError.isConnected ? focusBeforeError : $('#saveStatus');
+    focusBeforeError = null;
+    back.focus();
+  }).catch(() => {});
+});
 
 async function save() {
   clearTimeout(saveTimer);
-  const ok = QuizStore.save(quiz);
-  if (!ok) { setStatus('Erro ao salvar'); throw new Error('Sem espaço no navegador'); }
+  const ok = QuizStore.save(quiz, true);
+  if (!ok) { setStatus('Não salvo: veja o aviso'); showSaveError(true); throw new Error('Sem espaço no navegador'); }
+  if ($('#saveError').innerHTML) showSaveError(false);
   dirty = false;
   setStatus('Salvo neste navegador ✓');
   showErrors(validateQuiz(quiz));
@@ -25,13 +48,13 @@ async function save() {
 function showErrors(errors) {
   const box = $('#errorsBox');
   $('#startBtn').disabled = !!errors.length;
-  if (!errors.length) { box.innerHTML = '<span class="badge ok">Pronto para iniciar</span>'; return; }
-  box.innerHTML = `<details><summary class="badge warn" style="cursor:pointer">${errors.length} pendência${errors.length > 1 ? 's' : ''} antes de iniciar</summary>
+  if (!errors.length) { box.innerHTML = '<span class="badge ok">✓ Pronto para iniciar</span>'; return; }
+  box.innerHTML = `<details><summary class="badge warn" style="cursor:pointer">⚠ ${errors.length} pendência${errors.length > 1 ? 's' : ''} antes de iniciar</summary>
     <div class="errors" style="margin-top:.5rem;position:absolute;bottom:4.2rem;max-width:520px"><ul>${errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div></details>`;
 }
 
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save(); } });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); save().catch(() => {}); } });
 
 // ---------- imagem (capa e perguntas)
 function imageField(url, onChange, label = 'Adicionar imagem') {
@@ -39,7 +62,7 @@ function imageField(url, onChange, label = 'Adicionar imagem') {
   wrap.className = 'img-drop';
   const draw = () => {
     wrap.innerHTML = url
-      ? `<img src="${esc(url)}" alt=""><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/*" hidden></label><button type="button" class="small ghost danger" data-rm>Remover</button></div>`
+      ? `<img src="${esc(url)}" alt=""><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/*" hidden></label><button type="button" class="small" data-rm>Remover</button></div>`
       : `<label class="btn small" style="margin:0">🖼 ${label}<input type="file" accept="image/*" hidden></label>
          <div class="small" style="margin-top:.3rem">JPG, PNG, WebP ou GIF. Imagens grandes são reduzidas automaticamente. Você também pode arrastar o arquivo até aqui.</div>
          <p class="small muted help-2">GIFs animados ficam sem animação e fundos transparentes ficam brancos.</p>`;
@@ -90,7 +113,7 @@ function questionCard(q, i) {
       <button class="icon ghost small" data-a="up" title="Mover para cima" ${i === 0 ? 'disabled' : ''}>↑</button>
       <button class="icon ghost small" data-a="down" title="Mover para baixo" ${i === quiz.questions.length - 1 ? 'disabled' : ''}>↓</button>
       <button class="icon ghost small" data-a="dup" title="Duplicar pergunta">⧉</button>
-      <button class="icon ghost small danger" data-a="del" title="Excluir pergunta">✕</button>
+      <button class="small danger-outline" data-a="del" aria-label="Excluir pergunta ${i + 1}"><span aria-hidden="true">🗑</span> Excluir</button>
     </div>
     <div class="q-body">
       <div class="grid2" style="grid-template-columns:2fr 1fr">
@@ -120,7 +143,7 @@ function questionCard(q, i) {
     row.innerHTML = `<span class="opt-chip o${j + 1}">${LETTERS[j]}</span>
       <input type="text" maxlength="200" value="${esc(o.text)}" placeholder="Alternativa ${LETTERS[j]}" data-o="${j}">
       <label class="opt-correct"><input type="${q.multiple ? 'checkbox' : 'radio'}" name="c-${q.id}" data-c="${j}" ${o.correct ? 'checked' : ''}>Correta</label>
-      <button class="icon ghost small danger" data-rmopt="${j}" title="Remover alternativa" ${q.options.length <= 2 ? 'disabled' : ''}>✕</button>`;
+      <button class="icon ghost small opt-rm" data-rmopt="${j}" title="Remover alternativa ${LETTERS[j]}" aria-label="Remover alternativa ${LETTERS[j]}" ${q.options.length <= 2 ? 'disabled' : ''}>✕</button>`;
     opts.appendChild(row);
   });
 
@@ -168,7 +191,10 @@ function questionCard(q, i) {
         quiz.questions.splice(idx + 1, 0, c); renderQuestions(); markDirty(); break;
       }
       case 'del':
-        if (q.text || q.options.some(o => o.text)) { if (!await confirmDialog('Excluir esta pergunta?', 'Excluir', true)) return; }
+        if (q.text || q.options.some(o => o.text)) {
+          if (!await confirmDialog('O texto, a imagem e as alternativas desta pergunta serão apagados. Isso não pode ser desfeito.', 'Excluir pergunta', true,
+            { title: `Excluir a pergunta ${idx + 1}?` })) return;
+        }
         quiz.questions.splice(idx, 1); renderQuestions(); markDirty(); break;
     }
   });
@@ -292,13 +318,14 @@ function brandingCard() {
       : c.level === 'ok' ? ` no telão e no celular · ${fmtRatio(c.ratio)}:1`
       : c.phone < c.tv ? ` no celular, que usa a cor de fundo · ${fmtRatio(c.phone)}:1`
       : ` no telão, sobre a imagem · ${fmtRatio(c.tv)}:1`;
-    return `<span class="badge ${cls} brand-note">${CONTRAST_MSG[c.level]}${where}</span>`;
+    const icon = c.level === 'ok' ? '' : '<span aria-hidden="true">⚠</span> '; // pendência: ⚠ além da cor
+    return `<span class="badge ${cls} brand-note">${icon}${CONTRAST_MSG[c.level]}${where}</span>`;
   }
 
   function drawImage() {
     const box = $('#bImg');
     box.innerHTML = b.bgImage
-      ? `<img src="${esc(b.bgImage)}" alt="Imagem de fundo da capa"><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="small ghost danger" data-rmimg>Remover</button></div>`
+      ? `<img src="${esc(b.bgImage)}" alt="Imagem de fundo da capa"><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="small" data-rmimg>Remover</button></div>`
       : `<label class="btn small" style="margin:0">🖼 Adicionar imagem de fundo<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
          <div class="small" style="margin-top:.3rem">JPG, PNG ou WebP, de preferência na horizontal (16:9). A imagem é reduzida automaticamente (até 1920 px e 300 KB).</div>`;
   }
@@ -307,7 +334,7 @@ function brandingCard() {
     const box = $('#bLogo');
     box.innerHTML = b.logo
       ? `<div class="brand-logo-box stage">${Branding.logoHtml(b)}</div>
-         <div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/*" hidden></label><button type="button" class="small ghost danger" data-rmlogo>Remover</button></div>`
+         <div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/*" hidden></label><button type="button" class="small" data-rmlogo>Remover</button></div>`
       : `<label class="btn small" style="margin:0">🖼 Adicionar logo<input type="file" accept="image/*" hidden></label>
          <div class="small" style="margin-top:.3rem">PNG com fundo transparente, na horizontal, com pelo menos 400 px de largura. Também aceita WebP e JPG. O logo é reduzido automaticamente.</div>`;
     const lb = $('.brand-logo-box', box);
@@ -408,7 +435,7 @@ async function init() {
   quiz = QuizStore.get(quizId);
   if (!quiz) { document.getElementById('app').innerHTML = '<div class="card empty">Quiz não encontrado neste navegador. <a href="/admin">Voltar</a></div>'; return; }
   quiz.errors = validateQuiz(quiz);
-  document.title = (quiz.title || 'Quiz') + ' · Editar';
+  document.title = `${quiz.title || 'Quiz'} · Editar quiz · QuizHiro`;
   $$('[data-k]').forEach(inp => {
     inp.value = quiz[inp.dataset.k] || '';
     inp.addEventListener('input', () => {
@@ -431,7 +458,7 @@ async function init() {
   syncRankingSize();
   $('#cover').appendChild(imageField(quiz.coverImage, u => { quiz.coverImage = u; markDirty(); }, 'Adicionar capa'));
   $('#previewBtn').href = '/admin/preview/' + quizId;
-  $('#previewBtn').addEventListener('click', () => { if (dirty) save(); });
+  $('#previewBtn').addEventListener('click', () => { if (dirty) save().catch(() => {}); });
   showErrors(quiz.errors || []);
   delete quiz.errors;
   if (!quiz.questions.length) quiz.questions.push(newQuestion());
@@ -447,7 +474,7 @@ $('#addQ').onclick = () => {
   last.scrollIntoView({ behavior: 'smooth', block: 'center' });
   setTimeout(() => $('textarea', last).focus(), 300);
 };
-$('#saveBtn').onclick = () => save().then(() => toast('Quiz salvo.'));
+$('#saveBtn').onclick = () => save().then(() => toast('Quiz salvo.')).catch(() => {});
 $('#startBtn').onclick = async () => {
   try { await save(); } catch { return; }
   startSession(quiz);

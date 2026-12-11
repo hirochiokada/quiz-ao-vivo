@@ -394,7 +394,7 @@ async function readQuestionsSheet(buf) {
 // ---------------------------------------------------------------- modelo para baixar (CX §4)
 async function buildTemplate() {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Quiz ao Vivo';
+  wb.creator = 'QuizHiro';
   wb.views = [{ activeTab: 0, firstSheet: 0 }];
   const bold = { bold: true };
 
@@ -422,7 +422,7 @@ async function buildTemplate() {
   u.getColumn(1).alignment = { wrapText: true, vertical: 'top' };
   [
     'Como montar o quiz durante a reunião',
-    '1. No dia da reunião, crie o quiz no Quiz ao Vivo (só o título basta) e clique em Abrir sala. Coloque o QR Code e o código no seu slide. A sala vale por 24 h.',
+    '1. No dia da reunião, crie o quiz no QuizHiro (só o título basta) e clique em Abrir sala. Coloque o QR Code e o código no seu slide. A sala vale por 24 h.',
     '2. Deixe o telão aberto até o fim da reunião. As pessoas podem entrar na sala quando quiserem.',
     '3. Escreva uma pergunta por linha na aba Perguntas, a partir da linha 2. Não mude a linha 1. Apague as 2 linhas de exemplo.',
     '4. Obrigatórios: Pergunta, A, B e Correta. Em Correta, use a letra certa (B) ou várias letras se houver mais de uma certa (A,C). Tempo e Pontos podem ficar vazios (20 s e 1000 pontos).',

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
-  <title id="t">Quiz ao Vivo</title>
+  <title id="t">QuizHiro</title>
   <style>
     .s { fill: none; stroke-width: 10; }
     .s1 { stroke: #3b3fd8; } .s2 { stroke: #c8303a; } .s3 { stroke: #e9a100; } .s4 { stroke: #8e4ec6; }

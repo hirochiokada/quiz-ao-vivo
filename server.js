@@ -1,5 +1,5 @@
 'use strict';
-// Servidor do Quiz ao Vivo.
+// Servidor do QuizHiro.
 // Não grava nada em disco: os quizzes ficam no navegador do apresentador e são enviados
 // ao iniciar uma sessão. Assim funciona em hospedagens gratuitas (ex.: Render), cujo disco é apagado.
 const fs = require('fs');
@@ -206,7 +206,7 @@ app.post('/api/sessions/:code/import', requireAdmin, findLobby, readSheetBody, a
 app.get('/api/sheet-template.xlsx', requireAdmin, async (req, res) => {
   const buf = await buildTemplate();
   res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').set('Cache-Control', 'no-store');
-  res.attachment('modelo-quiz-ao-vivo.xlsx');
+  res.attachment('modelo-quizhiro.xlsx');
   res.send(buf);
 });
 
@@ -367,7 +367,7 @@ io.on('connection', socket => {
 
 // os testes importam o módulo e sobem o servidor numa porta livre
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`Quiz ao Vivo ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
+  server.listen(PORT, () => console.log(`QuizHiro ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
     (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
 }
 module.exports = { app, server, io };

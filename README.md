@@ -1,6 +1,6 @@
-# Quiz ao Vivo
+# QuizHiro
 
-Quiz interativo em tempo real. O apresentador projeta o QR Code e até **250 participantes** entram pelo celular, sem precisar de conta, e respondem ao vivo.
+Quiz interativo em tempo real (até a versão 3.3 o produto se chamava "Quiz ao Vivo"; o nome técnico `quiz-ao-vivo` continua no repositório, no pacote, na imagem Docker e no endereço do Render). O apresentador projeta o QR Code e até **250 participantes** entram pelo celular, sem precisar de conta, e respondem ao vivo.
 
 Stack: Node.js 18+ · Express · Socket.IO (WebSocket) · front-end em HTML/JS puro, sem etapa de build.
 
@@ -67,7 +67,7 @@ docker run -d -p 3000:3000 -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://... quiz-
 Para montar o quiz durante a reunião, sem tirar ninguém da sala:
 
 1. No dia da reunião, crie o quiz (só o título basta) e clique em **Abrir sala**. A sala vale por 24 h a partir de quando é aberta. Deixe o telão aberto até o fim.
-2. Em /admin, clique em **⬇ Modelo de planilha** (`modelo-quiz-ao-vivo.xlsx`) e escreva uma pergunta por linha na aba **Perguntas**.
+2. Em /admin, clique em **⬇ Modelo de planilha** (`modelo-quizhiro.xlsx`; o modelo antigo `modelo-quiz-ao-vivo.xlsx` continua aceito) e escreva uma pergunta por linha na aba **Perguntas**.
 3. Salve (Ctrl+S). Em **Sessões ao vivo**, na linha da sala, clique em **Importar perguntas (planilha)** e escolha o arquivo. O resumo mostra quantas perguntas entraram, as 3 primeiras para conferir e os avisos.
 4. Pode importar quantas vezes quiser antes de iniciar: cada importação **substitui todas** as perguntas da sessão (vale a última). Código, QR Code, participantes e configurações não mudam, e o público não vê nada.
 5. Depois de **Iniciar quiz**, a importação é recusada. Para corrigir, use no telão **■ Encerrar quiz** e depois **↻ Reiniciar sessão**: a sala volta à espera e a importação é aceita de novo.
@@ -113,6 +113,8 @@ Rotas (todas exigem o token do apresentador no cabeçalho):
 Pontuação por tempo · mostrar a resposta correta · mostrar a pontuação individual no celular · classificação (durante, só no final ou nunca) · tamanho do ranking (Top 3/5/10/20/todos) · embaralhar perguntas · embaralhar alternativas.
 
 **Aparência (marca do cliente, 3.0.0):** cartão "Aparência" no editor. Uma cor de fundo (#RGB ou #RRGGBB, com ou sem "#") e um logo opcional (PNG/WebP/JPG, reduzido no navegador para 512 px mantendo a transparência, até 150 KB; SVG não é aceito). O texto do palco fica branco ou preto automaticamente, o de maior contraste (sempre ≥ 4,5:1). A marca aparece na sala de espera, na entrada pelo celular e no encerramento (pódio final); com "Usar também durante as perguntas e a classificação", aparece também nessas telas. Alternativas, verde/vermelho de acerto/erro, pódio, QR (preto sobre caixa branca), painel e editor não mudam. A marca é salva no quiz, vai junto no backup e na duplicação; quizzes antigos abrem com a marca desligada.
+
+**Identidade QuizHiro (4.0.0):** /admin e o editor usam o vermelho da marca (#C8102E) por escopo (classe `presenter-area` no `<body>`); telão, celular, pré-visualização e teste de carga não mudam de cor. Ações destrutivas usam o tom de perigo #A8202A com ícone e verbo (sólido só no diálogo de confirmação, que abre com o foco em "Cancelar"); pendências são âmbar com ⚠; erros de sistema aparecem numa faixa com ⛔, título e o que fazer.
 
 O número da versão vem só do `package.json` e aparece no rodapé do /admin e no log de inicialização.
 

@@ -1,0 +1,1302 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proposta de design: nova marca, admin vermelho, editor, telão + controle e celular</title>
+<style>
+/* ===== Documento ===== */
+:root{
+  --red:#C8102E; --red-h:#A30D25; --red-soft:#FDECEE; --red-ink:#A8202A;
+  --ink:#14142B; --ink2:#5C5C75; --bg:#F6F5F8; --card:#fff; --line:#E4E2EA; --line2:#CFCBD8;
+  --ok:#0B7F3E; --ok-soft:#DCF7E7; --warn:#F5A524; --warn-soft:#FFF3D6; --warn-ink:#8A5A00;
+  --o1:#C8303A; --o2:#2F6FEC; --o3:#E9A100; --o4:#0B7F3E;
+  --gold:#F5B301; --silver:#A9B4C2; --bronze:#D08A4F;
+  /* tema do quiz de exemplo ("Noite"), usado igual no telão e no celular */
+  --sbg:#1A1240; --sbg2:#33207A; --sink:#FFFFFF; --sink2:#C9C3F0; --ssurf:rgba(255,255,255,.10); --sline:rgba(255,255,255,.22);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;color:var(--ink);background:var(--bg);line-height:1.5;font-size:16px}
+a{color:var(--red-h)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+.hero{background:linear-gradient(120deg,#8E0B22 0%,var(--red) 55%,#E0384F 100%);color:#fff;padding:40px 0 34px}
+.hero h1{margin:6px 0 8px;font-size:34px;line-height:1.15;letter-spacing:-.01em}
+.hero p{margin:0;max-width:820px;color:#FFE3E7}
+.hero .kick{font-size:13px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#FFD9DE}
+.toc{position:sticky;top:0;z-index:50;background:rgba(255,255,255,.96);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+.toc .wrap{display:flex;gap:4px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.toc a{color:var(--ink);text-decoration:none;font-weight:600;font-size:14px;padding:6px 12px;border-radius:999px}
+.toc a:hover,.toc a:focus-visible{background:var(--red-soft);color:var(--red-h);outline:none}
+.toc a:focus-visible{box-shadow:0 0 0 3px var(--red)}
+section.sec{padding:44px 0 12px;scroll-margin-top:56px}
+.sec h2{font-size:26px;margin:0 0 6px;letter-spacing:-.01em;display:flex;align-items:center;gap:12px}
+.sec h2 .tag{background:var(--red);color:#fff;border-radius:10px;font-size:16px;width:34px;height:34px;display:inline-grid;place-items:center}
+.sec h3{font-size:19px;margin:28px 0 10px}
+.lead{color:var(--ink2);max-width:900px;margin:0 0 18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 1px 2px rgba(20,20,43,.05),0 4px 14px rgba(20,20,43,.04)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+@media (max-width:900px){.grid2,.grid3,.grid4{grid-template-columns:1fr}}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font-size:13px;font-weight:700}
+.p-ok{background:var(--ok-soft);color:#0A6B34}.p-warn{background:var(--warn-soft);color:var(--warn-ink)}.p-red{background:var(--red-soft);color:var(--red-h)}.p-gray{background:#ECEBF1;color:var(--ink2)}
+.note{border-left:4px solid var(--red);background:#fff;padding:12px 16px;border-radius:0 12px 12px 0;margin:14px 0;color:var(--ink)}
+.note.amber{border-color:var(--warn)}
+.why{font-size:14px;color:var(--ink2)}
+table.t{width:100%;border-collapse:collapse;font-size:14px;background:#fff;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.t th,.t td{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.t th{background:#FBFAFC;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink2)}
+.t tr:last-child td{border-bottom:0}
+.t td.st{font-weight:700;white-space:nowrap}
+.sw-c{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;border:1px solid rgba(0,0,0,.15);margin-right:6px}
+ul.clean{margin:8px 0;padding-left:20px}ul.clean li{margin:4px 0}
+.cap{font-size:13px;font-weight:700;color:var(--ink2);text-transform:uppercase;letter-spacing:.06em;margin:0 0 8px}
+.cap small{text-transform:none;letter-spacing:0;font-weight:500}
+footer.doc{padding:40px 0 60px;color:var(--ink2);font-size:14px}
+
+/* ===== Nomes ===== */
+.name-card{display:flex;flex-direction:column;gap:10px}
+.name-card.rec{border:2px solid var(--red);position:relative}
+.name-card.rec::before{content:"Recomendado";position:absolute;top:-12px;left:18px;background:var(--red);color:#fff;font-size:12px;font-weight:800;padding:2px 10px;border-radius:999px;letter-spacing:.04em}
+.logo-box{height:96px;border-radius:12px;display:grid;place-items:center;background:#fff;border:1px solid var(--line)}
+.logo-box.dark{background:var(--red);border-color:var(--red)}
+.wm{font-weight:900;letter-spacing:-.02em;font-size:34px;line-height:1;display:inline-flex;align-items:center}
+.wm .ring{width:.78em;height:.78em;margin:0 .02em;transform:translateY(.04em)}
+.pron{font-size:14px;color:var(--ink2)}
+/* Lockup QuizHiro: o anel "Q de votos" (3.2) é o Q; "uiz" em peso médio; "Hiro" em destaque */
+.qh{display:inline-flex;align-items:center;line-height:1;letter-spacing:-.02em;white-space:nowrap}
+.qh .q{width:1.02em;height:1.02em;flex-shrink:0;transform:translateY(.05em);margin-right:-.04em}
+.qh .uiz{font-weight:700;color:var(--ink)}
+.qh .hiro{font-weight:900;color:var(--red)}
+.qh.neg .q{background:#fff;border-radius:30%;padding:.07em;width:1.12em;height:1.12em;margin-right:.08em;transform:none}
+.qh.neg .uiz{color:#FFD9DE;font-weight:600}
+.qh.neg .hiro{color:#fff}
+.chosen{border:2px solid var(--red);position:relative;padding:28px}
+.chosen::before{content:"Escolhido pelo investidor";position:absolute;top:-13px;left:22px;background:var(--red);color:#fff;font-size:12px;font-weight:800;padding:3px 12px;border-radius:999px;letter-spacing:.04em}
+.lockups{display:grid;grid-template-columns:1.3fr 1.3fr .8fr;gap:14px}
+.lk{border-radius:14px;display:grid;place-items:center;min-height:150px;border:1px solid var(--line)}
+.lk.pos{background:#fff}.lk.red{background:var(--red);border-color:var(--red)}.lk.stage{background:radial-gradient(120% 120% at 90% 0,var(--sbg2),var(--sbg));border:0}
+.favs{display:flex;gap:14px;align-items:flex-end;justify-content:center}
+.favs div{text-align:center;font-size:11px;color:var(--ink2)}
+.hist .card{padding:14px;opacity:.82;box-shadow:none}
+.hist .logo-box{height:64px}
+.hist .wm{font-size:24px}
+.hist b{font-size:14px}
+.hist .pc{font-size:12.5px}
+@media (max-width:900px){.lockups{grid-template-columns:1fr}}
+.pc{font-size:14px;margin:0;padding-left:18px}.pc li{margin:2px 0}
+.pc .plus::marker{content:"+  ";color:var(--ok);font-weight:900}
+.pc .minus::marker{content:"–  ";color:var(--red-ink);font-weight:900}
+
+/* ===== Mockups genéricos ===== */
+.frame{background:#fff;border-radius:12px;border:1px solid var(--line2);overflow:hidden;box-shadow:0 10px 30px rgba(20,20,43,.10)}
+.frame .bar{height:26px;background:#EEEDF2;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid var(--line)}
+.frame .bar i{width:9px;height:9px;border-radius:50%;background:#D5D2DD;display:block}
+.frame .bar .url{margin-left:10px;background:#fff;border-radius:6px;font-size:10px;color:var(--ink2);padding:1px 10px;flex:0 1 320px}
+
+/* Telão 16:9 (escala via container query) */
+.tv{container-type:inline-size;aspect-ratio:16/9;width:100%;border-radius:10px;overflow:hidden;position:relative;color:var(--sink);
+  background:radial-gradient(120% 90% at 85% -10%,var(--sbg2) 0%,var(--sbg) 58%);box-shadow:0 0 0 6px #0D0C16,0 14px 30px rgba(20,20,43,.25)}
+.tv .in{position:absolute;inset:0;padding:2.6cqw 3.2cqw;display:flex;flex-direction:column;font-size:1.7cqw;line-height:1.2}
+.tvtop{display:flex;align-items:center;gap:1.2cqw;font-weight:800}
+.grow{flex:1}
+.spill{background:var(--ssurf);border:1px solid var(--sline);border-radius:999px;padding:.35cqw 1.2cqw;font-size:1.45cqw;font-weight:800;white-space:nowrap}
+.clogo{display:inline-flex;align-items:center;gap:.45em;font-weight:900;letter-spacing:.02em}
+.clogo i{width:1.05em;height:1.05em;display:block;background:linear-gradient(135deg,#FFB547,#FF5E7E);clip-path:polygon(50% 0,100% 100%,0 100%);}
+.qr{background:#fff;border-radius:1.2cqw;padding:1cqw;display:block}
+.qr svg{display:block;width:100%;height:auto}
+/* lobby telão */
+.tvlobby{flex:1;display:grid;grid-template-columns:30% 1fr;gap:3.2cqw;margin-top:2cqw;min-height:0}
+.tvlobby .qrcap{text-align:center;font-size:1.35cqw;color:var(--sink2);margin-top:.8cqw;font-weight:700}
+.tvttl{font-size:4.4cqw;font-weight:900;letter-spacing:-.02em;line-height:1.05}
+.joinbig{margin-top:1.4cqw;background:var(--ssurf);border:1px solid var(--sline);border-radius:1.4cqw;padding:1cqw 1.6cqw;display:inline-flex;align-items:baseline;gap:1.4cqw;font-weight:800;font-size:2cqw}
+.joinbig b{font-size:5.2cqw;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+.tvsub{color:var(--sink2);font-size:1.45cqw;margin-top:.8cqw}
+.chips{display:flex;flex-wrap:wrap;gap:.6cqw;margin-top:1.6cqw}
+.chip{background:var(--ssurf);border:1px solid var(--sline);border-radius:999px;padding:.3cqw 1cqw;font-size:1.35cqw;font-weight:800}
+.chip.new{background:#fff;color:var(--sbg)}
+.tvcount{margin-top:1.4cqw;font-size:1.6cqw;font-weight:900}
+/* pergunta telão */
+.qrow{display:grid;grid-template-columns:1fr auto;gap:2.4cqw;align-items:center;margin-top:2cqw}
+.qtxt{font-size:3.6cqw;font-weight:900;line-height:1.1;letter-spacing:-.01em}
+.timer{width:11cqw;height:11cqw;position:relative}
+.timer svg{width:100%;height:100%;transform:rotate(-90deg)}
+.timer b{position:absolute;inset:0;display:grid;place-items:center;font-size:4.6cqw;font-weight:900;font-variant-numeric:tabular-nums}
+.answered{display:flex;align-items:center;gap:1cqw;justify-content:center;font-weight:800;font-size:1.6cqw;margin:1.4cqw 0}
+.answered .trk{width:22cqw;height:.9cqw;background:var(--ssurf);border-radius:999px;overflow:hidden}
+.answered .trk i{display:block;height:100%;background:#fff;border-radius:999px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:1.2cqw;margin-top:auto}
+.opt{border-radius:1.2cqw;padding:1.4cqw 1.6cqw;display:flex;align-items:center;gap:1.2cqw;font-weight:900;font-size:2.4cqw;color:#fff;position:relative;overflow:hidden;min-height:7.6cqw;border:2px solid rgba(255,255,255,.25)}
+.opt .l{width:3.6cqw;height:3.6cqw;border-radius:.8cqw;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:2cqw;flex-shrink:0;position:relative;z-index:1}
+.opt .tx{flex:1;position:relative;z-index:1}
+.opt .n{position:relative;z-index:1;font-variant-numeric:tabular-nums}
+.opt .bar2{position:absolute;left:0;top:0;bottom:0;background:rgba(0,0,0,.18)}
+.o1{background:var(--o1)}.o2{background:var(--o2)}.o3{background:var(--o3);color:var(--ink)!important}.o3 .l{background:rgba(20,20,43,.14)}.o4{background:var(--o4)}
+.opt.dim{opacity:.35}
+.opt.right{outline:.55cqw solid #fff;outline-offset:.35cqw}
+.ck{display:inline-grid;place-items:center;width:3cqw;height:3cqw;border-radius:50%;background:#fff;color:var(--o3);font-size:1.8cqw;position:relative;z-index:1}
+.o3 .ck{background:var(--ink);color:#fff}
+.tvbanner{margin-top:1.6cqw;display:flex;gap:1.4cqw;align-items:center;font-size:1.8cqw;font-weight:800}
+.tvbanner .big{font-size:3.4cqw;font-weight:900}
+/* ranking telão */
+.board{max-width:70%;margin:1.4cqw auto 0;width:100%}
+.board h4{margin:0 0 .4cqw;text-align:center;font-size:3.6cqw;font-weight:900}
+.board .sub{text-align:center;color:var(--sink2);font-size:1.5cqw;margin-bottom:1.4cqw}
+.lbr{display:flex;align-items:center;gap:1.4cqw;background:var(--ssurf);border:1px solid var(--sline);border-radius:1.2cqw;padding:.9cqw 1.4cqw;margin-bottom:.8cqw;font-weight:900;font-size:2.1cqw}
+.lbr .pos{width:3cqw;text-align:center}
+.av{width:3.2cqw;height:3.2cqw;border-radius:50%;display:grid;place-items:center;font-size:1.5cqw;color:var(--ink);background:#fff;font-weight:900}
+.lbr .nm{flex:1}
+.mv{font-size:1.35cqw;font-weight:800;padding:.2cqw .7cqw;border-radius:999px}
+.mv.up{background:rgba(52,211,120,.22);color:#B9F5CF}.mv.dn{background:rgba(255,120,120,.2);color:#FFD0D0}.mv.eq{background:var(--ssurf);color:var(--sink2)}
+.lbr .sc{font-variant-numeric:tabular-nums;min-width:8cqw;text-align:right}
+.lbr.top1{background:rgba(245,179,1,.22);border-color:rgba(245,179,1,.6)}
+/* pódio telão */
+.podium{flex:1;display:flex;justify-content:center;align-items:flex-end;gap:2cqw;margin-top:1cqw;position:relative}
+.pod{width:17cqw;text-align:center}
+.pod .nm{font-weight:900;font-size:2.4cqw}
+.pod .sc{color:var(--sink2);font-weight:800;font-size:1.5cqw;margin:.2cqw 0 .8cqw}
+.pod .blk{border-radius:1.4cqw 1.4cqw 0 0;display:grid;place-items:center;font-size:5cqw;font-weight:900;color:var(--ink)}
+.pod.r1 .blk{background:var(--gold);height:20cqw}.pod.r2 .blk{background:var(--silver);height:14cqw}.pod.r3 .blk{background:var(--bronze);height:10cqw}
+.crown{font-size:3cqw;line-height:1}
+.confetti{position:absolute;inset:0;pointer-events:none;background:
+ radial-gradient(circle,#FFB547 .35cqw,transparent .4cqw) 8% 12%/9cqw 7cqw,
+ radial-gradient(circle,#FF5E7E .3cqw,transparent .35cqw) 30% 30%/11cqw 9cqw,
+ radial-gradient(circle,#6EA8FF .3cqw,transparent .35cqw) 60% 5%/13cqw 8cqw;opacity:.8}
+.tvfoot{margin-top:auto;display:flex;align-items:center;gap:1cqw;color:var(--sink2);font-size:1.3cqw;font-weight:700}
+
+/* Celular do participante (mesmo tema do telão) */
+.ph{container-type:inline-size;width:100%;max-width:210px;margin:0 auto;aspect-ratio:9/19;border-radius:28px;border:7px solid #0D0C16;overflow:hidden;position:relative;color:var(--sink);
+  background:radial-gradient(140% 70% at 90% -5%,var(--sbg2) 0%,var(--sbg) 60%);box-shadow:0 14px 30px rgba(20,20,43,.25)}
+.ph .in{position:absolute;inset:0;padding:9cqw 6cqw 6cqw;display:flex;flex-direction:column;font-size:5.2cqw;line-height:1.25}
+.ph .notch{position:absolute;top:2.4cqw;left:50%;transform:translateX(-50%);width:28cqw;height:4.6cqw;background:#0D0C16;border-radius:999px}
+.phtop{display:flex;align-items:center;gap:2cqw;font-size:4.2cqw;font-weight:800}
+.phtop .me{background:var(--ssurf);border:1px solid var(--sline);border-radius:999px;padding:.6cqw 2.6cqw}
+.ph .big{font-size:8.4cqw;font-weight:900;line-height:1.1;letter-spacing:-.01em}
+.ph .sub{color:var(--sink2);font-size:4.4cqw}
+.ph .center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3cqw}
+.dots{display:flex;gap:2cqw}.dots i{width:2.6cqw;height:2.6cqw;border-radius:50%;background:#fff;opacity:.4}.dots i:nth-child(2){opacity:.7}.dots i:nth-child(3){opacity:1}
+.phmsg{background:var(--ssurf);border:1px solid var(--sline);border-radius:4cqw;padding:3cqw 4cqw;font-size:4.2cqw;text-align:left;color:var(--sink)}
+.phq{font-size:6cqw;font-weight:900;line-height:1.15;margin:3cqw 0}
+.phopts{display:flex;flex-direction:column;gap:2.4cqw}
+.popt{border-radius:3.4cqw;padding:3cqw 3.4cqw;display:flex;align-items:center;gap:3cqw;font-weight:900;font-size:5cqw;color:#fff;min-height:12cqw;border:2px solid rgba(255,255,255,.25)}
+.popt .l{width:8cqw;height:8cqw;border-radius:2cqw;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:4.4cqw;flex-shrink:0}
+.popt.o3 .l{background:rgba(20,20,43,.14)}
+.popt.sel{outline:1.2cqw solid #fff;outline-offset:.8cqw}
+.popt.dim{opacity:.35}
+.popt .mk{margin-left:auto;width:6.4cqw;height:6.4cqw;border-radius:50%;background:#fff;color:var(--ink);display:grid;place-items:center;font-size:4cqw}
+.pbtn{margin-top:auto;background:#fff;color:var(--sbg);border-radius:999px;text-align:center;font-weight:900;padding:3.4cqw;font-size:5cqw}
+.phtimer{width:13cqw;height:13cqw;position:relative}
+.phtimer svg{width:100%;height:100%;transform:rotate(-90deg)}
+.phtimer b{position:absolute;inset:0;display:grid;place-items:center;font-size:5cqw;font-weight:900}
+.res{border-radius:5cqw;padding:6cqw 4cqw;text-align:center;width:100%}
+.res.ok{background:#0B7F3E}.res .emo{font-size:12cqw;line-height:1}
+.pts{display:inline-block;margin-top:2cqw;background:#fff;color:#0A6B34;border-radius:999px;padding:1cqw 4cqw;font-weight:900;font-size:5.4cqw}
+.streak{font-size:4.2cqw;color:var(--sink2)}
+.rankbig{font-size:22cqw;font-weight:900;line-height:1;letter-spacing:-.03em}
+.mvph{display:inline-block;background:rgba(52,211,120,.22);color:#B9F5CF;border-radius:999px;padding:.8cqw 3cqw;font-weight:800;font-size:4.4cqw}
+.gap{background:var(--ssurf);border:1px solid var(--sline);border-radius:4cqw;padding:3cqw;font-size:4.2cqw;width:100%}
+.medal{width:26cqw;height:26cqw;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:11cqw;color:var(--ink);background:conic-gradient(#E9EDF3,#A9B4C2,#E9EDF3,#A9B4C2,#E9EDF3);border:1.2cqw solid rgba(255,255,255,.35)}
+
+/* Controle (notebook) – área do apresentador: identidade vermelha do produto */
+.nb{container-type:inline-size;width:100%;aspect-ratio:16/10;background:#F6F5F8;border-radius:10px 10px 4px 4px;overflow:hidden;position:relative;border:6px solid #2A2833;border-bottom-width:10px;box-shadow:0 14px 30px rgba(20,20,43,.2);color:var(--ink)}
+.nb .in{position:absolute;inset:0;display:flex;flex-direction:column;font-size:1.65cqw;line-height:1.3}
+.nbh{background:var(--red);color:#fff;display:flex;align-items:center;gap:1.4cqw;padding:1cqw 2cqw;font-weight:700;font-size:1.55cqw}
+.nbh{white-space:nowrap}
+.nbh .lg{font-size:2.2cqw;display:inline-flex;align-items:center;flex-shrink:0}
+.nbh > span:not(.lg):not(.stat):not(.grow){overflow:hidden;text-overflow:ellipsis;min-width:0}
+.stat{display:inline-flex;align-items:center;gap:.6cqw;background:rgba(255,255,255,.16);border-radius:999px;padding:.25cqw 1cqw;font-size:1.35cqw}
+.stat i{width:1cqw;height:1cqw;border-radius:50%;background:#5BE39A;display:block}
+.nbb{flex:1;display:grid;grid-template-columns:1.55fr 1fr;gap:1.6cqw;padding:1.6cqw 2cqw;min-height:0}
+.pan{background:#fff;border:1px solid var(--line);border-radius:1.2cqw;padding:1.4cqw 1.6cqw;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:1cqw}
+.pan h5{margin:0;font-size:1.3cqw;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2)}
+.kv{display:flex;align-items:baseline;gap:1cqw}
+.kv b{font-size:4.2cqw;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.prog{height:1cqw;background:#ECEBF1;border-radius:999px;overflow:hidden}.prog i{display:block;height:100%;background:var(--red)}
+.dist{display:flex;flex-direction:column;gap:.6cqw}
+.drow{display:grid;grid-template-columns:2.6cqw 1fr 3cqw;gap:.8cqw;align-items:center;font-size:1.4cqw;font-weight:700}
+.drow .l{width:2.6cqw;height:2.6cqw;border-radius:.6cqw;display:grid;place-items:center;color:#fff;font-weight:900;font-size:1.3cqw}
+.drow .b{height:1.8cqw;background:#ECEBF1;border-radius:.5cqw;overflow:hidden}.drow .b i{display:block;height:100%}
+.gab{display:inline-flex;align-items:center;gap:.6cqw;background:var(--ok-soft);color:#0A6B34;font-weight:800;border-radius:.8cqw;padding:.4cqw 1cqw;font-size:1.35cqw}
+.plist{display:flex;flex-direction:column;gap:.2cqw;font-size:1.4cqw}
+.prow{display:flex;align-items:center;gap:.8cqw;padding:.45cqw .6cqw;border-radius:.6cqw}
+.prow:nth-child(odd){background:#FAF9FC}
+.prow .dot{width:.9cqw;height:.9cqw;border-radius:50%;background:var(--ok)}
+.prow .dot.off{background:transparent;border:2px dashed #8A8AA3}
+.prow .x{margin-left:auto;color:var(--ink2);font-size:1.2cqw;border:1px solid var(--line2);border-radius:.6cqw;padding:0 .6cqw}
+.nbf{display:flex;align-items:center;gap:1cqw;padding:1.2cqw 2cqw;background:#fff;border-top:1px solid var(--line)}
+.b2{border:1.5px solid var(--line2);background:#fff;border-radius:.9cqw;padding:.8cqw 1.4cqw;font-weight:700;font-size:1.45cqw;white-space:nowrap;color:var(--ink)}
+.b1{background:var(--red);color:#fff;border-radius:.9cqw;padding:1cqw 2.4cqw;font-weight:900;font-size:1.9cqw;white-space:nowrap;box-shadow:0 .3cqw 0 var(--red-h)}
+.kbd{font-size:1.1cqw;border:1px solid rgba(255,255,255,.5);border-radius:.4cqw;padding:0 .5cqw;margin-left:.6cqw;font-weight:700;opacity:.9}
+.b2 .kbd{border-color:var(--line2);color:var(--ink2)}
+.minitv{border-radius:.8cqw;overflow:hidden}
+.mq{font-weight:800;font-size:1.7cqw;line-height:1.2}
+.small{font-size:1.25cqw;color:var(--ink2)}
+
+/* Controle (celular do apresentador) */
+.phc{container-type:inline-size;width:100%;max-width:210px;margin:0 auto;aspect-ratio:9/19;border-radius:28px;border:7px solid #0D0C16;overflow:hidden;position:relative;background:#F6F5F8;color:var(--ink);box-shadow:0 14px 30px rgba(20,20,43,.2)}
+.phc .in{position:absolute;inset:0;display:flex;flex-direction:column;font-size:4.6cqw;line-height:1.25}
+.phc .hd{background:var(--red);color:#fff;padding:9cqw 4.5cqw 3cqw;font-weight:800;font-size:3.4cqw;display:flex;align-items:center;gap:2cqw;white-space:nowrap}
+.phc .hd .lg{font-size:5cqw;flex-shrink:0;display:inline-flex}
+.phc .hd > span:last-child{overflow:hidden;text-overflow:ellipsis;min-width:0;opacity:.95}
+.phc .bd{flex:1;padding:4cqw 5cqw;display:flex;flex-direction:column;gap:3cqw;min-height:0}
+.phc .box{background:#fff;border:1px solid var(--line);border-radius:4cqw;padding:3.4cqw 4cqw}
+.phc .lbl{font-size:3.4cqw;text-transform:uppercase;letter-spacing:.06em;color:var(--ink2);font-weight:700}
+.phc .num{font-size:12cqw;font-weight:900;line-height:1;font-variant-numeric:tabular-nums}
+.phc .row{display:flex;gap:2.4cqw}
+.phc .sb{flex:1;background:#fff;border:1.5px solid var(--line2);border-radius:3cqw;padding:2.6cqw 1cqw;text-align:center;font-weight:800;font-size:3.8cqw}
+.phc .pb{background:var(--red);color:#fff;border-radius:4cqw;padding:5cqw;text-align:center;font-weight:900;font-size:5.6cqw;box-shadow:0 1cqw 0 var(--red-h)}
+.phc .ft{padding:0 5cqw 5cqw;display:flex;flex-direction:column;gap:2.6cqw}
+.phc .drow{grid-template-columns:6cqw 1fr 7cqw;font-size:3.6cqw;gap:2cqw}
+.phc .drow .l{width:6cqw;height:6cqw;border-radius:1.4cqw;font-size:3.4cqw}
+.phc .drow .b{height:4cqw;border-radius:1cqw}
+.phc .gab{font-size:3.6cqw;padding:1cqw 2.4cqw;border-radius:2cqw}
+.phc .prog{height:2.4cqw}
+
+/* ===== Admin / Editor (desktop) ===== */
+.app{font-size:12px;color:var(--ink);background:#F6F5F8}
+.ah{background:var(--red);color:#fff;display:flex;align-items:center;gap:14px;padding:10px 18px}
+.ah{white-space:nowrap}
+.ah .lg{display:inline-flex;align-items:center;font-size:20px;flex-shrink:0}
+.ah .lg .tile{width:26px;height:26px;border-radius:7px;background:#fff;display:grid;place-items:center}
+.ah .lg .tile svg{width:20px;height:20px}
+.ah .lg small{font-weight:600;font-size:11px;color:#FFD9DE;letter-spacing:0;margin-left:2px}
+.ah nav{display:flex;gap:4px;margin-left:12px}
+.ah nav a{color:#FFE3E7;text-decoration:none;font-weight:700;padding:5px 10px;border-radius:8px}
+.ah nav a.on{background:rgba(255,255,255,.18);color:#fff}
+.ah .usr{width:26px;height:26px;border-radius:50%;background:#fff;color:var(--red);display:grid;place-items:center;font-weight:900}
+.ab{padding:18px}
+.ab h4{font-size:18px;margin:0}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:9px;padding:7px 12px;font-weight:700;font-size:12px;border:1.5px solid var(--line2);background:#fff;color:var(--ink);white-space:nowrap}
+.btn.pri{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.sm{padding:5px 9px;font-size:11px}
+.livebar{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--red);border-radius:12px;padding:10px 14px;margin:12px 0 16px}
+.livedot{width:9px;height:9px;border-radius:50%;background:var(--red);box-shadow:0 0 0 4px var(--red-soft)}
+.qgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.qcard{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative}
+.qcard .cv{height:78px;display:flex;align-items:flex-end;padding:10px;color:#fff;font-weight:900;font-size:13px}
+.qcard .bd{padding:10px 12px}
+.qcard h6{margin:0 0 2px;font-size:14px}
+.qcard .meta{color:var(--ink2);font-size:11px}
+.qcard .ac{display:flex;gap:6px;padding:0 12px 12px;align-items:center}
+.menu{position:absolute;right:10px;bottom:46px;background:#fff;border:1px solid var(--line2);border-radius:10px;box-shadow:0 12px 30px rgba(20,20,43,.18);width:170px;padding:5px;z-index:2}
+.menu div{padding:6px 8px;border-radius:6px;display:flex;gap:8px;align-items:center;font-weight:600}
+.menu div:hover{background:#F3F2F7}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.menu .del{color:var(--red-ink)}
+.trash{width:13px;height:13px;display:inline-block}
+.dlg{background:#fff;border-radius:14px;box-shadow:0 20px 50px rgba(20,20,43,.25);padding:18px;max-width:330px;border:1px solid var(--line)}
+.dlg .ico{width:34px;height:34px;border-radius:50%;background:var(--red-soft);display:grid;place-items:center;color:var(--red-ink);margin-bottom:8px}
+.btn.danger{background:#fff;border:1.5px solid var(--red-ink);color:var(--red-ink)}
+.btn.danger-solid{background:var(--red-ink);border-color:var(--red-ink);color:#fff}
+
+/* editor */
+.eh{background:#fff;border-bottom:1px solid var(--line);padding:10px 18px 0}
+.eh .t1{display:flex;align-items:center;gap:10px}
+.eh .ttl{font-size:17px;font-weight:800;padding:2px 6px;border-radius:6px;border:1.5px dashed transparent}
+.eh .ttl:hover{border-color:var(--line2)}
+.tabs{display:flex;gap:4px;margin-top:10px}
+.tab{padding:9px 14px;font-weight:700;color:var(--ink2);border-bottom:3px solid transparent;display:flex;align-items:center;gap:6px}
+.tab .n{width:18px;height:18px;border-radius:50%;background:#ECEBF1;display:grid;place-items:center;font-size:10px;font-weight:900;color:var(--ink2)}
+.tab.on{color:var(--red-h);border-color:var(--red)}
+.tab.on .n{background:var(--red);color:#fff}
+.tab .okc{color:var(--ok);font-weight:900}
+.tab .warnc{background:var(--warn-soft);color:var(--warn-ink);border-radius:999px;font-size:10px;padding:0 6px}
+.eb{padding:16px 18px;min-height:360px}
+.sbar{display:flex;align-items:center;gap:8px;background:#fff;border-top:1px solid var(--line);padding:10px 18px;box-shadow:0 -4px 14px rgba(20,20,43,.05)}
+.saved{color:var(--ok);font-weight:700;display:inline-flex;gap:5px;align-items:center}
+.pend{display:inline-flex;align-items:center;gap:6px;background:var(--warn-soft);color:var(--warn-ink);border-radius:8px;padding:5px 9px;font-weight:700}
+.f{margin-bottom:12px}
+.f label,.lab{display:block;font-weight:700;margin-bottom:4px;font-size:12px}
+.inp{background:#fff;border:1.5px solid #8A8AA3;border-radius:8px;padding:7px 9px;color:var(--ink);min-height:30px}
+.inp.ta{min-height:54px}
+.hint{color:var(--ink2);font-size:11px;margin-top:3px}
+.pcard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+.pcard h6{margin:0 0 10px;font-size:13px}
+.swt{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-top:1px solid #F0EFF4}
+.swt:first-of-type{border-top:0}
+.sw{width:32px;height:18px;border-radius:999px;background:var(--red);position:relative;flex-shrink:0;margin-top:1px}
+.sw::after{content:"";position:absolute;top:2px;right:2px;width:14px;height:14px;border-radius:50%;background:#fff}
+.sw.off{background:#8A8AA3}.sw.off::after{right:auto;left:2px}
+.seg{display:inline-flex;background:#ECEBF1;border-radius:9px;padding:3px;gap:2px}
+.seg span{padding:5px 10px;border-radius:7px;font-weight:700;color:var(--ink2)}
+.seg span.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,20,43,.15)}
+.qlist{display:flex;flex-direction:column;gap:6px}
+.qi{display:flex;gap:8px;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:10px;padding:7px 8px}
+.qi.on{border-color:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
+.qi .num{font-weight:900;color:var(--ink2);width:16px}
+.qi .th{width:44px;height:28px;border-radius:5px;background:#F0EFF5;display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:3px;flex-shrink:0}
+.qi .th i{border-radius:2px}
+.qi .tt{flex:1;font-weight:600;font-size:11px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.qi .wd{width:8px;height:8px;border-radius:50%;background:var(--warn);flex-shrink:0}
+.aopt{display:flex;align-items:center;gap:8px;border-radius:10px;padding:8px 10px;color:#fff;font-weight:700;min-height:44px}
+.aopt .l{width:22px;height:22px;border-radius:6px;background:rgba(255,255,255,.22);display:grid;place-items:center;font-weight:900}
+.aopt .tx{flex:1;background:rgba(255,255,255,.14);border-radius:6px;padding:4px 7px}
+.aopt.o3 .tx{background:rgba(20,20,43,.08)}
+.aopt .rc{width:20px;height:20px;border-radius:50%;border:2px solid rgba(255,255,255,.8);display:grid;place-items:center;font-size:11px}
+.aopt .rc.on{background:#fff;color:var(--ok);border-color:#fff}
+.aopt.o3 .rc{border-color:rgba(20,20,43,.6)}
+.drop{border:1.5px dashed #8A8AA3;border-radius:10px;padding:10px;text-align:center;color:var(--ink2);background:#FBFAFD}
+.themes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.thm{border-radius:10px;border:2px solid var(--line);overflow:hidden;font-size:10px;font-weight:700;background:#fff}
+.thm .pv{height:42px;position:relative}
+.thm .pv i{position:absolute;bottom:6px;width:12px;height:8px;border-radius:2px}
+.thm .nm{padding:4px 6px;display:flex;justify-content:space-between}
+.thm.on{border-color:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
+.fonts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.fo{border:1.5px solid var(--line);border-radius:9px;padding:6px;text-align:center;background:#fff}
+.fo b{display:block;font-size:18px;line-height:1.1}
+.fo.on{border-color:var(--red);box-shadow:0 0 0 3px var(--red-soft)}
+.colorrow{display:flex;gap:8px;align-items:center}
+.swatch{width:30px;height:30px;border-radius:8px;border:1.5px solid var(--line2)}
+.contr{display:inline-flex;align-items:center;gap:5px;background:var(--ok-soft);color:#0A6B34;font-weight:800;border-radius:999px;padding:3px 9px;font-size:11px}
+.adv{border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fff;display:flex;align-items:center;gap:8px;font-weight:700}
+.sticky{position:relative;background:#EEEDF3;border-radius:14px;padding:12px}
+.sticky .pin{position:absolute;top:10px;right:12px;font-size:10px;font-weight:700;color:var(--ink2)}
+
+/* Fluxo */
+.flow{display:flex;align-items:stretch;gap:0;flex-wrap:wrap}
+.fbox{background:#fff;border:1.5px solid var(--line2);border-radius:14px;padding:12px 14px;min-width:150px;flex:1}
+.fbox b{display:block;font-size:15px}
+.fbox span{font-size:13px;color:var(--ink2)}
+.fbox.red{border-color:var(--red);background:var(--red-soft)}
+.farr{display:grid;place-items:center;width:34px;color:var(--red);font-weight:900;font-size:22px}
+.fanout{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-top:6px}
+.fan{border-radius:14px;padding:14px;color:#fff}
+.fan b{font-size:16px;display:block}.fan p{margin:4px 0 0;font-size:13px}
+.states{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 18px}
+.stc{background:#fff;border:1.5px solid var(--line2);border-radius:999px;padding:6px 12px;font-weight:700;font-size:14px}
+.stc.loop{border-style:dashed}
+.sarr{color:var(--red);font-weight:900}
+.matrix td{font-size:13.5px}
+.matrix td:nth-child(2){background:#F8F6FF}
+.matrix td:nth-child(3){background:#FFF7F8}
+.matrix td:nth-child(4){background:#F6FBFF}
+
+/* Estados (seção F) */
+.state{margin:26px 0 34px}
+.state h3{display:flex;align-items:center;gap:10px}
+.state h3 .num{background:var(--ink);color:#fff;border-radius:8px;width:28px;height:28px;display:grid;place-items:center;font-size:14px}
+.sgrid{display:grid;grid-template-columns:1.75fr 1fr;gap:22px;align-items:start}
+.sgrid .ctl{display:grid;grid-template-columns:1.9fr 1fr;gap:18px;align-items:start;margin-top:18px}
+.sgrid .pcol{display:flex;flex-direction:column;align-items:center}
+@media (max-width:900px){.sgrid,.sgrid .ctl{grid-template-columns:1fr}}
+.legend{font-size:13px;color:var(--ink2);margin-top:8px}
+
+/* QR falso (símbolo) */
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+
+<!-- Símbolos reutilizados -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- anel "Q de votos" (logo aprovado na 3.2), sem a perna: vira o "o" do wordmark -->
+    <symbol id="ring" viewBox="0 0 56 56">
+      <g transform="rotate(-90 28 28)" fill="none" stroke-width="10">
+        <circle cx="28" cy="28" r="19" stroke="#3b3fd8" stroke-dasharray="44.25 200"/>
+        <circle cx="28" cy="28" r="19" stroke="#c8303a" stroke-dasharray="26.35 200" stroke-dashoffset="-47.75"/>
+        <circle cx="28" cy="28" r="19" stroke="#e9a100" stroke-dasharray="20.38 200" stroke-dashoffset="-77.60"/>
+        <circle cx="28" cy="28" r="19" stroke="#8e4ec6" stroke-dasharray="14.41 200" stroke-dashoffset="-101.48"/>
+      </g>
+    </symbol>
+    <!-- símbolo completo (com a perna) -->
+    <symbol id="qmark" viewBox="0 0 64 64">
+      <use href="#ring" x="0" y="0" width="56" height="56"/>
+      <line x1="38.5" y1="38.5" x2="55" y2="55" stroke="#14142b" stroke-width="9" stroke-linecap="round"/>
+    </symbol>
+    <!-- QR ilustrativo -->
+    <symbol id="qr" viewBox="0 0 25 25">
+      <g fill="#14142b">
+        <path d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2z" fill-rule="evenodd"/>
+        <path d="M18 0h7v7h-7zM19 1v5h5V1zM20 2h3v3h-3z" fill-rule="evenodd"/>
+        <path d="M0 18h7v7H0zM1 19v5h5v-5zM2 20h3v3H2z" fill-rule="evenodd"/>
+        <path d="M9 0h1v1H9zM11 1h2v1h-2zM9 2h1v2H9zM12 3h1v2h-1zM14 0h2v1h-2zM15 2h1v1h-1zM10 5h2v1h-2zM14 4h1v2h-1zM9 7h1v1H9zM11 7h1v2h-1zM13 8h2v1h-2zM16 7h1v1h-1zM0 9h2v1H0zM3 9h1v2H3zM5 8h1v1H5zM6 10h2v1H6zM1 12h1v2H1zM3 13h2v1H3zM6 12h1v1H6zM8 11h1v2H8zM10 10h1v1h-1zM12 10h3v1h-3zM16 9h1v2h-1zM18 9h2v1h-2zM21 8h1v2h-1zM23 9h2v1h-2zM19 11h1v1h-1zM22 11h2v1h-2zM10 12h1v2h-1zM12 13h2v1h-2zM15 12h1v1h-1zM17 12h1v2h-1zM20 13h1v1h-1zM23 13h1v2h-1zM0 15h1v1H0zM2 16h2v1H2zM5 15h2v1H5zM8 15h1v2H8zM10 16h2v1h-2zM13 15h1v1h-1zM15 15h2v1h-2zM18 15h1v2h-1zM21 15h1v1h-1zM9 18h2v1H9zM12 18h1v2h-1zM14 17h1v1h-1zM16 18h3v1h-3zM20 17h2v2h-2zM23 17h2v1h-2zM9 20h1v2H9zM11 21h2v1h-2zM14 20h2v1h-2zM17 20h1v1h-1zM19 21h2v1h-2zM22 20h1v2h-1zM10 23h2v1h-2zM13 23h1v2h-1zM15 22h2v1h-2zM18 23h2v1h-2zM21 23h1v1h-1zM24 22h1v3h-1z"/>
+      </g>
+    </symbol>
+    <symbol id="trash" viewBox="0 0 16 16"><path d="M6 1h4l1 1h3v2H2V2h3zM3 5h10l-1 10H4z" fill="currentColor"/></symbol>
+  </defs>
+</svg>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="kick">Proposta de design · CX/UX · 11/12/2026 · para aprovação do investidor</div>
+    <h1><span class="qh neg" role="img" aria-label="QuizHiro" style="font-size:40px"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span><br><span style="font-weight:600;font-size:24px">nova marca, admin vermelho, editor por abas, telão separado do controle e celular com a cara do telão</span></h1>
+    <p>Nada aqui está implementado. Este documento junta os 5 pedidos dos clientes, já aprovados como direção pelo PM, e mostra como ficaria. Depois da sua aprovação, o PO transforma em histórias. As telas são desenhadas em HTML/CSS em escala reduzida e o conteúdo é fictício (empresa "Atlas").</p>
+  </div>
+</header>
+
+<nav class="toc" aria-label="Índice">
+  <div class="wrap">
+    <a href="#a">A · Resumo</a><a href="#b">B · Nome</a><a href="#c">C · Fluxo</a><a href="#d">D · Admin</a><a href="#e">E · Editor</a><a href="#f">F · Telão, controle e celular</a><a href="#g">G · Modo simples</a><a href="#h">H · Acessibilidade e decisões</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ===================== A ===================== -->
+<section class="sec" id="a">
+  <h2><span class="tag">A</span>Resumo da proposta</h2>
+  <div class="card">
+    <p style="margin-top:0">O produto passa a se chamar <b>QuizHiro</b>, nome escolhido pelo investidor. Para quem já usa, a troca de nome fica tranquila: "Quiz" continua no começo. O anel colorido "Q de votos", aprovado na 3.2, continua sendo o "Q", e "Hiro" ganha destaque. Na área do apresentador (lista de quizzes, editor e controle), a <b>cor da marca é o vermelho</b>. Para que vermelho não seja lido como "erro", exclusão e erro passam a ser indicados pela <b>forma, pelo ícone e pelo texto</b>, nunca só pela cor. O editor deixa de ser uma página única comprida e passa a ter <b>4 abas</b>. A aba Aparência tem duas colunas, com uma <b>prévia ao vivo fixa</b> do telão e do celular. A apresentação passa a ter <b>três telas</b>: o <b>Telão</b>, que só exibe (sem botões, em tela cheia); o <b>Controle</b>, que o apresentador usa no notebook ou no celular por QR; e o <b>celular do participante</b>, que usa o mesmo tema do telão em todos os momentos e mostra a pergunta e as alternativas. O ranking completo e o pódio ficam só no telão. No celular, cada pessoa vê a própria posição. O <b>modo simples</b>, com uma tela só, continua disponível.</p>
+    <div class="grid3" style="margin-top:10px">
+      <div><p class="cap">Muda</p><ul class="clean"><li>Nome e logo (QuizHiro)</li><li>Vermelho como cor da área do apresentador</li><li>Editor em abas com barra de ações fixa</li><li>Controle em tela separada, com abertura por QR</li><li>Tema do quiz aplicado ao jogo inteiro, no telão e no celular</li><li>Pergunta no celular (opção por quiz, ligada por padrão)</li></ul></div>
+      <div><p class="cap">Não muda</p><ul class="clean"><li>Cores e letras A/B/C/D das alternativas</li><li>Código de sala, QR de entrada, regras de pontuação</li><li>Importação por planilha e backup</li><li>Modo de uma tela (vira o "modo simples")</li><li>Fonte de leitura (Atkinson Hyperlegible) na área do apresentador</li></ul></div>
+      <div><p class="cap">Revê decisões anteriores</p><ul class="clean"><li>3.1: "durante o quiz o palco é branco e preto". Agora o tema vale para todos os momentos (ver H, decisão 2)</li><li>3.2: "o logo do produto nunca aparece no palco". Continua valendo: QuizHiro só aparece na área do apresentador e, discreto, na tela de entrada sem marca do cliente</li><li>A cor primária azul #3b3fd8 sai da área do apresentador</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== B ===================== -->
+<section class="sec" id="b">
+  <h2><span class="tag">B</span>Nome: QuizHiro</h2>
+  <p class="lead">O investidor escolheu <b>QuizHiro</b>. O logotipo aproveita o símbolo já aprovado na 3.2: o anel "Q de votos" (com a perna) é a própria letra Q. "uiz" vem em peso médio e "Hiro" em destaque, em vermelho no fundo claro e em branco no fundo vermelho.</p>
+
+  <div class="card chosen">
+    <div class="lockups">
+      <div class="lk pos"><span class="qh" role="img" aria-label="QuizHiro" style="font-size:58px"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></div>
+      <div class="lk red"><span class="qh neg" role="img" aria-label="QuizHiro" style="font-size:52px"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></div>
+      <div class="lk pos"><div class="favs">
+        <div><svg width="48" height="48" aria-hidden="true"><use href="#qmark"/></svg><br>48 px</div>
+        <div><svg width="32" height="32" aria-hidden="true"><use href="#qmark"/></svg><br>32</div>
+        <div><svg width="16" height="16" aria-hidden="true"><use href="#qmark"/></svg><br>16</div>
+      </div></div>
+    </div>
+    <div class="grid3" style="margin-top:18px">
+      <div><p class="cap">Pronúncia e ideia</p><p style="margin:0">"kuíz-RÍ-ro". Diz o que é (quiz) e leva o nome de quem criou (Hiro). Quem já conhece "Quiz ao Vivo" reconhece o "Quiz" no começo.</p></div>
+      <div><p class="cap">Construção</p><ul class="clean" style="margin:0"><li><b>Q</b> = símbolo da 3.2 (cores fixas, sem verde, sem girar)</li><li><b>uiz</b> = peso 700, tinta #14142B (no vermelho: #FFD9DE, 4,6:1)</li><li><b>Hiro</b> = peso 900, #C8102E sobre branco (5,9:1) ou branco sobre #C8102E (5,9:1)</li><li>No fundo vermelho, o Q fica numa placa branca para a fatia vermelha não sumir</li><li>Favicon: só o Q (já está no produto)</li></ul></div>
+      <div><p class="cap">Prós e cuidados</p><ul class="pc"><li class="plus">Descritivo e próprio ao mesmo tempo</li><li class="plus">Não imita a marca de nenhuma concorrente</li><li class="plus">Reaproveita o símbolo e o favicon atuais</li><li class="minus">Nome mais longo: os cabeçalhos foram ajustados (logo sem quebra de linha; no controle do celular, logo um pouco menor e dados da sala em texto menor, cortados com "…" se faltar espaço)</li><li class="minus">Fazer a busca no INPI (classes 9 e 41) antes de uso fora da empresa</li></ul></div>
+    </div>
+  </div>
+
+  <h3>Histórico: opções avaliadas antes da escolha</h3>
+  <div class="grid4 hist">
+    <div class="card name-card">
+      <div class="logo-box"><span class="wm">KaHir<svg class="ring" aria-hidden="true"><use href="#ring"/></svg></span></div>
+      <b>KaHiro</b><span class="pron">"ka-RÍ-ro". É a sugestão dos clientes: "Kahoot" + "Hiro".</span>
+      <ul class="pc"><li class="plus">Nasceu dos usuários, que já se identificam com ele</li><li class="plus">Todo mundo entende na hora que é um jogo de quiz</li><li class="minus"><b>Risco de marca:</b> imita o começo e o ritmo de "Kahoot!", marca registrada de uma concorrente direta da mesma categoria. Uso externo pode gerar notificação</li><li class="minus">Passa a ideia de "cópia do Kahoot"</li></ul>
+    </div>
+    <div class="card name-card">
+      <div class="logo-box"><span class="wm">Hir<svg class="ring" aria-hidden="true"><use href="#ring"/></svg><span style="color:var(--red)">!</span></span></div>
+      <b>"Hiro" com exclamação</b><span class="pron">"RÍ-ro". Era a recomendação inicial do CX (soa como <i>hero</i>).</span>
+      <ul class="pc"><li class="plus">Curto, com energia de jogo</li><li class="minus">A exclamação também aparece em Kahoot! e Yahoo!</li><li class="minus">Não diz o que o produto é</li></ul>
+    </div>
+    <div class="card name-card">
+      <div class="logo-box"><span class="wm">Hir<svg class="ring" aria-hidden="true"><use href="#ring"/></svg><span style="font-weight:500;color:var(--ink2)">Quiz</span></span></div>
+      <b>HiroQuiz</b><span class="pron">"ri-ro-KUÍZ". Nome que descreve o produto. A ordem invertida, QuizHiro, foi a escolhida.</span>
+      <ul class="pc"><li class="plus">Diz exatamente o que é</li><li class="plus">Risco de marca muito baixo</li><li class="minus">Sem graça e longo para falar em voz alta</li><li class="minus">Prende o produto a "quiz" se ele crescer (enquetes, nuvem de palavras)</li></ul>
+    </div>
+    <div class="card name-card">
+      <div class="logo-box"><span class="wm" style="font-size:26px">Hir<svg class="ring" aria-hidden="true"><use href="#ring"/></svg><span style="font-weight:500;color:var(--ink2);margin-left:.2em">ao Vivo</span></span></div>
+      <b>Hiro ao Vivo</b><span class="pron">"RÍ-ro ao VÍ-vo". Mantém o nome atual.</span>
+      <ul class="pc"><li class="plus">Transição sem susto: só "Quiz" vira "Hiro"</li><li class="plus">O "ao Vivo" mostra o diferencial</li><li class="minus">Longo: na prática as pessoas vão dizer só "Hiro"</li><li class="minus">Pouco memorável</li></ul>
+    </div>
+    <div class="card name-card">
+      <div class="logo-box"><span class="wm">Hir<svg class="ring" aria-hidden="true"><use href="#ring"/></svg>lê</span></div>
+      <b>Hirolê</b><span class="pron">"ri-ro-LÊ". "Hiro" + "rolê": o encontro, a resenha.</span>
+      <ul class="pc"><li class="plus">Bem brasileiro, simpático, quebra o gelo</li><li class="plus">Não lembra nenhum concorrente</li><li class="minus">Gíria: pode soar informal demais em reunião de diretoria</li><li class="minus">Equipes de fora do Brasil não entendem</li></ul>
+    </div>
+    <div class="card name-card">
+      <div class="logo-box"><span class="wm" style="font-size:28px"><span style="font-weight:600;color:var(--ink2);margin-right:.2em">Super</span>Hir<svg class="ring" aria-hidden="true"><use href="#ring"/></svg></span></div>
+      <b>Super Hiro</b><span class="pron">"SU-per RÍ-ro". Trocadilho com super-herói.</span>
+      <ul class="pc"><li class="plus">Trocadilho fácil, combina com pódio e campeão</li><li class="plus">Rende mascote e conteúdo</li><li class="minus">"Super Hero" é muito usado (franquias, jogos): busca e marca difíceis</li><li class="minus">Infantil para alguns públicos</li></ul>
+    </div>
+    <div class="card name-card">
+      <div class="logo-box"><span class="wm">Hir<svg class="ring" aria-hidden="true"><use href="#ring"/></svg><svg class="ring" aria-hidden="true"><use href="#ring"/></svg></span></div>
+      <b>Hiroo</b><span class="pron">"ri-RÚ", como um "uhuu!" de comemoração.</span>
+      <ul class="pc"><li class="plus">Som de vibração, combina com acerto</li><li class="plus">Dois anéis: logo forte e simétrico</li><li class="minus">Grafia confusa: Hiro, Hirou, Hiruu?</li><li class="minus">Dois anéis podem lembrar marcas de outros setores</li></ul>
+    </div>
+  </div>
+
+  <div class="note" style="margin-top:20px">
+    <b>Nome decidido: QuizHiro.</b> <b>KaHiro</b>, a sugestão dos clientes, pode virar apelido interno ou mote de lançamento ("o KaHiro agora se chama QuizHiro"), mas não deve aparecer em nada que saia da empresa, porque imita "Kahoot!". Antes de qualquer uso externo de QuizHiro, o PM deve fazer a busca no INPI (classes 9 e 41).
+  </div>
+  <div class="note amber"><b>Cuidado parecido com as alternativas:</b> o Kahoot! usa a combinação triângulo vermelho, losango azul, círculo amarelo e quadrado verde. Hoje usamos <b>letras A/B/C/D</b> em quadradinhos, o que nos separa dessa identidade e ainda ajuda daltônicos e quem acompanha por áudio ("letra C"). Recomendo <b>manter as letras e não adotar essas quatro formas</b>.</div>
+</section>
+
+<!-- ===================== C ===================== -->
+<section class="sec" id="c">
+  <h2><span class="tag">C</span>Fluxo completo</h2>
+  <p class="lead">Da criação do quiz ao encerramento. A grande mudança está em "Abrir sala": em vez de cair direto no telão com botões, o apresentador escolhe como vai apresentar.</p>
+
+  <div class="card">
+    <div class="flow">
+      <div class="fbox red"><b>1 · Meus quizzes</b><span>Admin vermelho. Criar, editar, abrir sala</span></div>
+      <div class="farr" aria-hidden="true">→</div>
+      <div class="fbox"><b>2 · Editor</b><span>Abas Informações · Perguntas · Aparência · Regras</span></div>
+      <div class="farr" aria-hidden="true">→</div>
+      <div class="fbox red"><b>3 · Abrir sala</b><span>Tela "Como você vai apresentar?"</span></div>
+      <div class="farr" aria-hidden="true">→</div>
+      <div class="fbox"><b>4 · Apresentação</b><span>3 telas conectadas à mesma sala</span></div>
+    </div>
+    <div class="fanout" style="margin-top:18px">
+      <div class="fan" style="background:linear-gradient(135deg,var(--sbg),var(--sbg2))"><b>Telão</b><p>Projetor ou TV. Só mostra, sem botões. Tema do quiz. Aberto pelo botão "Abrir telão" (nova janela, arrastar para o projetor, tela cheia).</p></div>
+      <div class="fan" style="background:linear-gradient(135deg,#8E0B22,var(--red))"><b>Controle</b><p>Notebook do apresentador ("Abrir controle aqui") ou celular dele (QR exclusivo, que pede o login do admin). Identidade QuizHiro vermelha.</p></div>
+      <div class="fan" style="background:linear-gradient(135deg,#1E3A8A,#2F6FEC)"><b>Celular do participante</b><p>Entra pelo QR ou pelo código do telão. Mesmo tema do telão. Mostra a pergunta, as alternativas e o resultado pessoal.</p></div>
+    </div>
+  </div>
+
+  <h3>Sequência de estados do jogo</h3>
+  <div class="states" aria-label="Sequência de estados">
+    <span class="stc">Sala de espera</span><span class="sarr">→</span>
+    <span class="stc">Prepare-se (3 s)</span><span class="sarr">→</span>
+    <span class="stc">Pergunta</span><span class="sarr">→</span>
+    <span class="stc">Resultado da pergunta</span><span class="sarr">→</span>
+    <span class="stc">Ranking parcial*</span><span class="sarr">→</span>
+    <span class="stc loop">↻ próxima pergunta…</span><span class="sarr">→</span>
+    <span class="stc">Pódio</span><span class="sarr">→</span>
+    <span class="stc">Encerramento</span>
+  </div>
+  <p class="why" style="margin-top:-8px">* Só aparece quando a regra de ranking é "Durante o quiz" e o apresentador escolhe mostrar. "Pausa" pode acontecer em qualquer momento da pergunta.</p>
+
+  <h3>O que cada tela mostra em cada estado</h3>
+  <table class="t matrix">
+    <thead><tr><th style="width:15%">Estado</th><th>Telão (só exibição)</th><th>Controle (apresentador)</th><th>Celular do participante</th></tr></thead>
+    <tbody>
+      <tr><td class="st">Sala de espera</td><td>Logo do cliente, título, QR grande, código, nomes chegando, contador de pessoas, mensagem de abertura</td><td>Contador, lista com moderação (remover, bloquear entradas), nº de perguntas, situação do telão (conectado ou não), importar planilha, <b>Iniciar quiz</b></td><td>"Você está dentro, Ana!", "procure seu nome no telão", mensagem de abertura, logo do cliente. Botão para trocar o nome</td></tr>
+      <tr><td class="st">Prepare-se</td><td>"Pergunta 3 de 10", contagem 3·2·1, tipo (única/múltipla)</td><td>Prévia da pergunta e <b>gabarito</b> (só aqui), botão Pular contagem</td><td>"Pergunta 3 de 10 · prepare-se" com a mesma contagem</td></tr>
+      <tr><td class="st">Pergunta</td><td>Texto, imagem, timer grande, "27 de 38 responderam", 4 alternativas com cor e letra. Sem distribuição dos votos (evita efeito manada)</td><td>Timer, respostas recebidas, <b>distribuição parcial</b> e gabarito (só para o apresentador), Pausar, +10 s, <b>Encerrar tempo</b></td><td><b>Pergunta + alternativas</b> (opção ligada por padrão), timer, Confirmar. Depois: "Resposta registrada". Com a opção desligada, só os blocos A/B/C/D</td></tr>
+      <tr><td class="st">Pausa</td><td>Faixa "⏸ Pausado" sobre a pergunta</td><td>Botão Retomar em destaque</td><td>"Quiz pausado · aguarde o apresentador"</td></tr>
+      <tr><td class="st">Resultado da pergunta</td><td>Correta com ✓ e contorno, barras com o nº de votos, "58% acertaram"</td><td>Mesmo resumo, quem não respondeu, <b>Mostrar ranking</b> ou Próxima pergunta</td><td>Certo/errado/sem resposta, +pontos, sequência de acertos, alternativa correta marcada</td></tr>
+      <tr><td class="st">Ranking parcial</td><td>Top N (regra do quiz) com subidas e descidas</td><td>Top 10 + busca de qualquer pessoa, <b>Próxima pergunta</b></td><td><b>Só a própria posição</b>: "4º de 38", pontos, ▲2, "faltam 110 pts para o 3º". Sem lista completa</td></tr>
+      <tr><td class="st">Pódio</td><td>3º, 2º e 1º revelados em sequência, confete</td><td>Revelar próximo lugar, <b>Encerrar e salvar resultado</b>, exportar</td><td>"Olhe para o telão!" durante a revelação. Depois, a medalha pessoal ou "Você ficou em 4º"</td></tr>
+      <tr><td class="st">Encerramento</td><td>Mensagem de encerramento, agradecimento, logo do cliente</td><td>Resultado salvo ✓, Excel/CSV, Reiniciar sessão, Voltar aos quizzes</td><td>Mensagem de encerramento + resumo pessoal (acertos, pontos, posição)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ===================== D ===================== -->
+<section class="sec" id="d">
+  <h2><span class="tag">D</span>Admin em vermelho (Meus quizzes)</h2>
+  <p class="lead">O vermelho fica nas <b>superfícies de marca</b>: cabeçalho sólido, botão principal, aba ativa e seleção. As ações perigosas <b>nunca usam vermelho sólido fora do diálogo de confirmação</b>: ficam no menu "⋯", com ícone de lixeira, separadas por uma linha. Pendência deixa de ser vermelha e passa a ser âmbar.</p>
+
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span class="url">…/admin</span></div>
+    <div class="app">
+      <div class="ah">
+        <span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span>
+        <nav><a class="on">Meus quizzes</a><a>Resultados</a><a>Ajuda</a></nav>
+        <span class="grow"></span>
+        <span style="color:#FFE3E7;font-weight:600">Entrar como participante ↗</span>
+        <span class="usr">A</span>
+      </div>
+      <div class="ab">
+        <div class="livebar">
+          <span class="livedot" aria-hidden="true"></span>
+          <b>Ao vivo agora</b><span>Integração 2027 · sala <b style="letter-spacing:.08em">KQ7 4TX</b> · 38 participantes · Pergunta 3 de 10</span>
+          <span class="grow"></span>
+          <span class="btn sm">Abrir telão</span><span class="btn sm pri">Abrir controle</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+          <h4>Meus quizzes</h4><span class="pill p-gray">4</span>
+          <span class="grow"></span>
+          <span class="inp" style="min-width:200px;color:var(--ink2)">🔍 Buscar quiz…</span>
+          <span class="btn">⬇ Modelo de planilha</span><span class="btn">Backup ▾</span>
+          <span class="btn pri">+ Novo quiz</span>
+        </div>
+        <div class="qgrid">
+          <div class="qcard">
+            <div class="cv" style="background:radial-gradient(120% 120% at 90% 0,var(--sbg2),var(--sbg))"><span class="clogo" style="font-size:13px"><i></i>Atlas</span></div>
+            <div class="bd"><h6>Integração 2027</h6><div class="meta">10 perguntas · editado hoje 14:32</div><div style="margin-top:6px"><span class="pill p-ok">✓ Pronto</span></div></div>
+            <div class="ac"><span class="btn sm pri">▶ Abrir sala</span><span class="btn sm">Editar</span><span class="grow"></span><span class="btn sm ghost" aria-label="Mais ações">⋯</span></div>
+          </div>
+          <div class="qcard">
+            <div class="cv" style="background:linear-gradient(135deg,#0E4D64,#1B8A9E)">Segurança da informação</div>
+            <div class="bd"><h6>Semana de Segurança</h6><div class="meta">8 perguntas · editado ontem</div><div style="margin-top:6px"><span class="pill p-warn">⚠ 2 pendências</span></div></div>
+            <div class="ac"><span class="btn sm" style="opacity:.55" title="Corrija as pendências no editor">▶ Abrir sala</span><span class="btn sm">Editar</span><span class="grow"></span><span class="btn sm ghost" style="background:#F3F2F7">⋯</span></div>
+            <div class="menu" role="menu">
+              <div>👁 Pré-visualizar</div><div>⧉ Duplicar</div><div>⬇ Exportar</div><hr>
+              <div class="del"><svg class="trash" aria-hidden="true"><use href="#trash"/></svg>Excluir quiz…</div>
+            </div>
+          </div>
+          <div class="qcard">
+            <div class="cv" style="background:linear-gradient(135deg,#F2F2F7,#FFFFFF);color:var(--ink)">Capa padrão</div>
+            <div class="bd"><h6>Quiz de fim de ano</h6><div class="meta">0 perguntas · importe na sala</div><div style="margin-top:6px"><span class="pill p-gray">Sem perguntas</span></div></div>
+            <div class="ac"><span class="btn sm pri">▶ Abrir sala</span><span class="btn sm">Editar</span><span class="grow"></span><span class="btn sm ghost">⋯</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2" style="margin-top:20px;align-items:start">
+    <div>
+      <p class="cap">Confirmação de exclusão <small>(único lugar com vermelho sólido "perigoso")</small></p>
+      <div class="app" style="padding:16px;border-radius:12px;background:rgba(20,20,43,.55)">
+        <div class="dlg">
+          <div class="ico"><svg class="trash" style="width:16px;height:16px" aria-hidden="true"><use href="#trash"/></svg></div>
+          <b style="font-size:14px">Excluir "Semana de Segurança"?</b>
+          <p style="margin:6px 0 14px;color:var(--ink2)">As 8 perguntas e a aparência serão apagadas deste navegador. Não dá para desfazer. Os resultados já salvos continuam em Resultados.</p>
+          <div style="display:flex;gap:8px;justify-content:flex-end"><span class="btn" style="box-shadow:0 0 0 3px var(--red-soft),0 0 0 5px var(--red)">Cancelar</span><span class="btn danger-solid"><svg class="trash" aria-hidden="true"><use href="#trash"/></svg>Excluir quiz</span></div>
+        </div>
+      </div>
+      <p class="why">O foco começa em <b>Cancelar</b>. O botão destrutivo usa o vermelho-escuro #A8202A (diferente do vermelho da marca), tem ícone e repete o verbo ("Excluir quiz"), não um "OK".</p>
+    </div>
+    <div>
+      <p class="cap">Como separar "vermelho marca" de "vermelho perigo"</p>
+      <table class="t">
+        <thead><tr><th>Significado</th><th>Como aparece</th><th>Contraste</th></tr></thead>
+        <tbody>
+          <tr><td><span class="sw-c" style="background:#C8102E"></span><b>Marca</b> #C8102E</td><td>Superfície sólida: cabeçalho, botão principal, aba ativa, seleção. Sem ícone de alerta</td><td>Branco sobre ele: <b>5,9:1</b> ✓ AA<br>Como texto sobre branco: <b>5,9:1</b></td></tr>
+          <tr><td><span class="sw-c" style="background:#A30D25"></span>Marca hover/pressionado #A30D25</td><td>Hover, sombra do botão, links</td><td>Branco: <b>8,0:1</b> ✓ AAA</td></tr>
+          <tr><td><span class="sw-c" style="background:#FDECEE"></span>Marca suave #FDECEE</td><td>Fundo de seleção, anel de foco externo</td><td>Tinta #14142B: <b>15,8:1</b> · vermelho #C8102E: <b>5,2:1</b></td></tr>
+          <tr><td><span class="sw-c" style="background:#FFD9DE"></span>Texto secundário no cabeçalho #FFD9DE</td><td>Descritor "quiz ao vivo", links da barra</td><td>Sobre #C8102E: <b>4,6:1</b> ✓ AA</td></tr>
+          <tr><td><span class="sw-c" style="background:#A8202A"></span><b>Perigo</b> #A8202A</td><td><b>Contorno + ícone 🗑 + verbo</b>. Sólido só no diálogo de confirmação</td><td>Sobre branco: <b>7,2:1</b> ✓ AAA</td></tr>
+          <tr><td><span class="sw-c" style="background:#F5A524"></span><b>Pendência</b> (âmbar)</td><td>"⚠ 2 pendências", ponto âmbar na pergunta incompleta. <b>Deixa de ser vermelho</b></td><td>#8A5A00 sobre #FFF3D6: <b>5,6:1</b> ✓</td></tr>
+          <tr><td><span class="sw-c" style="background:#fff;border:3px solid #A8202A"></span><b>Erro do sistema</b></td><td>Faixa branca, borda esquerda #A8202A, ícone ⛔, título "Não foi possível salvar" + o que fazer</td><td>Texto #A8202A: <b>7,2:1</b></td></tr>
+          <tr><td>Anel de foco</td><td>2 px branco + 2 px #C8102E (funciona em fundo branco e vermelho)</td><td>Contra o branco: <b>5,9:1</b> (≥ 3:1)</td></tr>
+        </tbody>
+      </table>
+      <p class="why">Regra para o Dev: <b>vermelho nunca é o único sinal</b>. Perigo sempre tem ícone e verbo; erro sempre tem ícone, título e caminho de saída. O vermelho das alternativas (A, #C8303A) continua só no palco.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== E ===================== -->
+<section class="sec" id="e">
+  <h2><span class="tag">E</span>Editor redesenhado</h2>
+  <p class="lead"><b>Abas, não assistente passo a passo.</b> Quem edita volta várias vezes a partes diferentes (corrige uma pergunta, ajusta uma cor), e um assistente obrigaria a passar por etapas que não interessam. As abas são numeradas e mostram o status (✓ completa, ⚠ pendências), então funcionam como guia para quem cria do zero, sem prender quem já sabe o que quer. Cabeçalho, abas e barra de ações ficam fixos; só o conteúdo rola. Quiz novo abre em <b>Informações</b>; quiz existente abre em <b>Perguntas</b>, onde está a maior parte do trabalho.</p>
+
+  <h3>E1 · Aba Perguntas <small style="font-weight:500;color:var(--ink2)">(a mais usada: lista à esquerda e pergunta aberta à direita, como em apresentações de slides)</small></h3>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span class="url">…/admin/quiz/integracao-2027</span></div>
+    <div class="app">
+      <div class="ah"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><nav><a class="on">Meus quizzes</a><a>Resultados</a></nav><span class="grow"></span><span class="usr">A</span></div>
+      <div class="eh">
+        <div class="t1"><span class="btn sm ghost">← Meus quizzes</span><span class="ttl">Integração 2027 ✎</span><span class="grow"></span><span class="saved">✓ Salvo automaticamente às 14:32</span></div>
+        <div class="tabs" role="tablist">
+          <span class="tab"><span class="n">1</span>Informações <span class="okc">✓</span></span>
+          <span class="tab on"><span class="n">2</span>Perguntas <span class="pill p-gray" style="font-size:10px">10</span><span class="warnc">1 pendência</span></span>
+          <span class="tab"><span class="n">3</span>Aparência <span class="okc">✓</span></span>
+          <span class="tab"><span class="n">4</span>Regras <span class="okc">✓</span></span>
+        </div>
+      </div>
+      <div class="eb" style="display:grid;grid-template-columns:240px 1fr;gap:16px">
+        <div>
+          <div class="qlist">
+            <div class="qi"><span class="num">1</span><span class="th"><i style="background:var(--o1)"></i><i style="background:var(--o2)"></i><i style="background:var(--o3)"></i><i style="background:var(--o4)"></i></span><span class="tt">Qual é o valor nº 1 da Atlas?</span></div>
+            <div class="qi"><span class="num">2</span><span class="th"><i style="background:var(--o1)"></i><i style="background:var(--o2)"></i></span><span class="tt">A Atlas foi fundada em 1998. Verdadeiro ou falso?</span></div>
+            <div class="qi on"><span class="num">3</span><span class="th"><i style="background:var(--o1)"></i><i style="background:var(--o2)"></i><i style="background:var(--o3)"></i><i style="background:var(--o4)"></i></span><span class="tt">Em quantos países a Atlas tem escritório?</span></div>
+            <div class="qi"><span class="num">4</span><span class="th"><i style="background:var(--o1)"></i><i style="background:var(--o2)"></i><i style="background:var(--o3)"></i></span><span class="tt">Quem é o patrocinador do programa de mentoria?</span><span class="wd" title="Sem resposta correta"></span></div>
+            <div class="qi"><span class="num">5</span><span class="th"><i style="background:var(--o1)"></i><i style="background:var(--o2)"></i><i style="background:var(--o3)"></i><i style="background:var(--o4)"></i></span><span class="tt">Qual canal usar para reportar phishing?</span></div>
+            <div class="qi" style="justify-content:center;color:var(--ink2);border-style:dashed">… mais 5</div>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:10px"><span class="btn pri" style="flex:1;justify-content:center">+ Pergunta</span><span class="btn">⬆ Planilha</span></div>
+          <p class="hint">Arraste ⠿ ou use Alt+↑/↓ para reordenar.</p>
+        </div>
+        <div class="pcard" style="padding:16px">
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><b style="font-size:14px">Pergunta 3</b><span class="grow"></span><span class="seg"><span class="on">Escolha única</span><span>Múltipla</span></span><span class="btn sm">⧉ Duplicar</span><span class="btn sm danger" aria-label="Excluir pergunta"><svg class="trash" aria-hidden="true"><use href="#trash"/></svg></span></div>
+          <div style="display:grid;grid-template-columns:1fr 150px;gap:12px">
+            <div class="f"><label>Texto da pergunta</label><div class="inp ta" style="font-size:14px;font-weight:700">Em quantos países a Atlas tem escritório?</div><div class="hint" style="text-align:right">42/200</div></div>
+            <div class="f"><label>Imagem (opcional)</label><div class="drop" style="height:66px;display:grid;place-items:center">＋ Arraste ou clique</div></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:4px 0 12px">
+            <div class="aopt o1"><span class="l">A</span><span class="tx">3</span><span class="rc" title="Marcar como correta"></span></div>
+            <div class="aopt o2"><span class="l">B</span><span class="tx">5</span><span class="rc"></span></div>
+            <div class="aopt o3" style="color:var(--ink)"><span class="l">C</span><span class="tx">8</span><span class="rc on" style="color:var(--ink);background:#fff;border-color:var(--ink)">✓</span></div>
+            <div class="aopt o4"><span class="l">D</span><span class="tx">12</span><span class="rc"></span></div>
+          </div>
+          <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+            <div><span class="lab">Tempo</span><span class="seg"><span>10 s</span><span class="on">20 s</span><span>30 s</span><span>60 s</span></span></div>
+            <div><span class="lab">Pontos</span><span class="seg"><span class="on">Padrão</span><span>Dobro</span><span>Sem pontos</span></span></div>
+            <span class="grow"></span><span class="btn sm ghost">+ Alternativa (até 6)</span>
+          </div>
+        </div>
+      </div>
+      <div class="sbar"><span class="pend">⚠ Pergunta 4 sem resposta correta <u>Ir para</u></span><span class="grow"></span><span class="btn">👁 Pré-visualizar</span><span class="btn">Salvar</span><span class="btn pri">▶ Abrir sala</span></div>
+    </div>
+  </div>
+
+  <h3>E2 · Aba Aparência <small style="font-weight:500;color:var(--ink2)">(2 colunas: escolhas à esquerda, prévia ao vivo fixa à direita)</small></h3>
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span class="url">…/admin/quiz/integracao-2027#aparencia</span></div>
+    <div class="app">
+      <div class="eh" style="padding-top:12px">
+        <div class="t1"><span class="btn sm ghost">← Meus quizzes</span><span class="ttl">Integração 2027 ✎</span><span class="grow"></span><span class="saved">✓ Salvo às 14:35</span></div>
+        <div class="tabs"><span class="tab"><span class="n">1</span>Informações <span class="okc">✓</span></span><span class="tab"><span class="n">2</span>Perguntas <span class="warnc">1 pendência</span></span><span class="tab on"><span class="n">3</span>Aparência</span><span class="tab"><span class="n">4</span>Regras <span class="okc">✓</span></span></div>
+      </div>
+      <div class="eb" style="display:grid;grid-template-columns:1fr 1.1fr;gap:18px;align-items:start">
+        <div>
+          <div class="pcard" style="margin-bottom:10px">
+            <h6>Tema <span class="hint" style="font-weight:500">vale para o telão e o celular, do começo ao fim</span></h6>
+            <div class="themes">
+              <div class="thm"><div class="pv" style="background:#fff;border-bottom:1px solid var(--line)"><i style="left:6px;background:var(--o1)"></i><i style="left:20px;background:var(--o2)"></i></div><div class="nm">Claro</div></div>
+              <div class="thm on"><div class="pv" style="background:radial-gradient(120% 120% at 90% 0,var(--sbg2),var(--sbg))"><i style="left:6px;background:var(--o1)"></i><i style="left:20px;background:var(--o2)"></i></div><div class="nm">Noite <span style="color:var(--red)">✓</span></div></div>
+              <div class="thm"><div class="pv" style="background:linear-gradient(135deg,#0E4D64,#1B8A9E)"><i style="left:6px;background:var(--o1)"></i><i style="left:20px;background:var(--o2)"></i></div><div class="nm">Oceano</div></div>
+              <div class="thm"><div class="pv" style="background:linear-gradient(135deg,#7A0F24,#C8102E)"><i style="left:6px;background:var(--o3)"></i><i style="left:20px;background:var(--o2)"></i></div><div class="nm">QuizHiro</div></div>
+              <div class="thm"><div class="pv" style="background:repeating-linear-gradient(45deg,#F3F2F7 0 6px,#fff 6px 12px);display:grid;place-items:center;font-size:16px;color:var(--ink2)">＋</div><div class="nm">Minha cor</div></div>
+            </div>
+          </div>
+          <div class="pcard" style="margin-bottom:10px">
+            <h6>Logo da empresa</h6>
+            <div style="display:flex;gap:10px;align-items:center">
+              <div style="width:96px;height:48px;border-radius:8px;background:var(--sbg);display:grid;place-items:center;color:#fff"><span class="clogo" style="font-size:15px"><i></i>Atlas</span></div>
+              <div><b>atlas-logo.svg</b><div class="hint">Bem visível neste fundo ✓</div></div><span class="grow"></span><span class="btn sm">Trocar</span><span class="btn sm danger" aria-label="Remover logo"><svg class="trash" aria-hidden="true"><use href="#trash"/></svg></span>
+            </div>
+          </div>
+          <div class="pcard" style="margin-bottom:10px">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <div><span class="lab">Cor de fundo</span><div class="colorrow"><span class="swatch" style="background:var(--sbg)"></span><span class="inp" style="flex:1">#1A1240</span></div></div>
+              <div><span class="lab">Cor do texto</span><div class="colorrow"><span class="swatch" style="background:#fff"></span><span class="inp" style="flex:1">Automática (branco)</span></div></div>
+            </div>
+            <div style="margin-top:8px"><span class="contr">✓ Contraste 17,4:1 · fácil de ler no telão</span></div>
+          </div>
+          <div class="pcard" style="margin-bottom:10px">
+            <h6>Fonte dos títulos</h6>
+            <div class="fonts">
+              <div class="fo on"><b style="font-family:system-ui">Aa</b>Atkinson<br><span class="hint">mais legível</span></div>
+              <div class="fo"><b style="font-family:'Arial Black',Arial;font-weight:900">Aa</b>Montserrat</div>
+              <div class="fo"><b style="font-family:Georgia,serif">Aa</b>Domine</div>
+              <div class="fo"><b style="font-family:'Arial Narrow',Arial;letter-spacing:-.04em;font-stretch:condensed">Aa</b>Oswald</div>
+            </div>
+          </div>
+          <div class="adv">▸ Opções avançadas <span class="hint" style="font-weight:500">imagem de fundo do telão, escurecer/clarear, tamanho do texto, placa atrás do logo</span></div>
+          <p class="hint" style="margin-top:8px"><span class="btn sm ghost" style="padding:2px 4px">↺ Voltar ao padrão</span></p>
+        </div>
+        <div class="sticky">
+          <span class="pin">📌 fica parada enquanto você rola</span>
+          <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+            <b>Prévia ao vivo</b>
+            <span class="seg"><span class="on">Sala de espera</span><span>Pergunta</span><span>Resultado</span></span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 92px;gap:12px;align-items:end">
+            <div class="tv" style="box-shadow:0 0 0 4px #0D0C16"><div class="in">
+              <div class="tvtop"><span class="clogo"><i></i>Atlas</span><span class="grow"></span><span class="spill">👥 0</span></div>
+              <div class="tvlobby"><div><div class="qr"><svg aria-hidden="true"><use href="#qr"/></svg></div></div>
+                <div><div class="tvttl">Integração 2027</div><div class="joinbig">Código <b>KQ7 4TX</b></div><div class="tvsub">Os nomes aparecem aqui quando as pessoas entrarem.</div></div></div>
+            </div></div>
+            <div class="ph" style="border-width:4px;border-radius:16px"><div class="in"><div class="center"><span class="clogo" style="font-size:8cqw"><i></i>Atlas</span><div class="big" style="font-size:9cqw">Você está dentro!</div><div class="dots"><i></i><i></i><i></i></div></div></div></div>
+          </div>
+          <p class="hint" style="margin:10px 0 0">Telão e celular · a prévia usa a pergunta 1 do quiz nas abas "Pergunta" e "Resultado". <u>Abrir pré-visualização completa ↗</u></p>
+        </div>
+      </div>
+      <div class="sbar"><span class="pend">⚠ Pergunta 4 sem resposta correta <u>Ir para</u></span><span class="grow"></span><span class="btn">👁 Pré-visualizar</span><span class="btn">Salvar</span><span class="btn pri">▶ Abrir sala</span></div>
+    </div>
+  </div>
+  <p class="why">Por quê: hoje são 13 controles seguidos e as prévias ficam no fim, então quem muda a cor não vê o efeito. Agora <b>temas prontos</b> resolvem 80% dos casos em um clique, <b>só 4 decisões ficam à vista</b> (tema, logo, cores, fonte), o resto fica recolhido em "Opções avançadas" e a prévia acompanha cada mudança. O aviso de contraste continua, agora como selo positivo e não só como erro.</p>
+
+  <div class="grid2" style="margin-top:22px;align-items:start">
+    <div>
+      <h3 style="margin-top:0">E3 · Aba Informações</h3>
+      <div class="frame"><div class="app">
+        <div class="eh" style="padding-top:12px"><div class="tabs" style="margin-top:0"><span class="tab on"><span class="n">1</span>Informações</span><span class="tab"><span class="n">2</span>Perguntas</span><span class="tab"><span class="n">3</span>Aparência</span><span class="tab"><span class="n">4</span>Regras</span></div></div>
+        <div class="eb" style="min-height:0;max-width:520px">
+          <div class="f"><label>Título do quiz *</label><div class="inp" style="font-weight:700">Integração 2027</div><div class="hint">Aparece no telão e no celular.</div></div>
+          <div class="f"><label>Descrição <span class="hint" style="font-weight:500">(só para você, na lista)</span></label><div class="inp ta">Quiz de boas-vindas da turma de janeiro.</div></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="f"><label>Mensagem de abertura</label><div class="inp ta">Bem-vindos! Entre pelo QR ✨</div><div class="hint">Sala de espera</div></div>
+            <div class="f"><label>Mensagem de encerramento</label><div class="inp ta">Obrigado por participar!</div><div class="hint">Depois do pódio</div></div>
+          </div>
+          <div class="f"><label>Imagem de capa na lista <span class="hint" style="font-weight:500">(opcional)</span></label><div class="drop">＋ Arraste uma imagem</div></div>
+        </div>
+        <div class="sbar"><span class="saved">✓ Salvo</span><span class="grow"></span><span class="btn">Próximo: Perguntas →</span></div>
+      </div></div>
+      <p class="why">Formulário curto e numa coluna só. Num quiz novo, a barra de ações sugere o próximo passo.</p>
+    </div>
+    <div>
+      <h3 style="margin-top:0">E4 · Aba Regras</h3>
+      <div class="frame"><div class="app">
+        <div class="eh" style="padding-top:12px"><div class="tabs" style="margin-top:0"><span class="tab"><span class="n">1</span>Informações</span><span class="tab"><span class="n">2</span>Perguntas</span><span class="tab"><span class="n">3</span>Aparência</span><span class="tab on"><span class="n">4</span>Regras</span></div></div>
+        <div class="eb" style="min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="pcard"><h6>📱 Celular dos participantes</h6>
+            <div class="swt"><span class="sw"></span><div><b>Mostrar pergunta e alternativas no celular</b><div class="hint">Recomendado. Ajuda quem está longe do telão ou tem baixa visão.</div></div></div>
+            <div class="swt"><span class="sw"></span><div><b>Mostrar pontuação e posição pessoal</b></div></div>
+            <div class="swt"><span class="sw"></span><div><b>Mostrar a resposta correta</b> depois de cada pergunta</div></div>
+          </div>
+          <div class="pcard"><h6>🏆 Ranking</h6>
+            <span class="lab">Quando mostrar no telão</span><span class="seg"><span class="on">Durante</span><span>Só no final</span><span>Nunca</span></span>
+            <div style="margin-top:10px"><span class="lab">Quantas pessoas</span><span class="seg"><span>Top 3</span><span class="on">Top 5</span><span>Top 10</span><span>Todos</span></span></div>
+          </div>
+          <div class="pcard"><h6>⏱ Pontuação</h6>
+            <div class="swt"><span class="sw"></span><div><b>Quem responde mais rápido ganha mais</b><div class="hint">De 100% a 50% dos pontos até o fim do tempo.</div></div></div>
+          </div>
+          <div class="pcard"><h6>🔀 Ordem</h6>
+            <div class="swt"><span class="sw off"></span><div>Embaralhar perguntas</div></div>
+            <div class="swt"><span class="sw off"></span><div>Embaralhar alternativas</div></div>
+          </div>
+        </div>
+      </div></div>
+      <p class="why">Opções agrupadas pelo efeito para quem joga, com interruptores no lugar de caixas de seleção e frases curtas. A nova opção "Mostrar pergunta no celular" fica aqui.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== F ===================== -->
+<section class="sec" id="f">
+  <h2><span class="tag">F</span>Telão · Controle · Celular, estado por estado</h2>
+  <p class="lead">Telão e celular do participante usam o <b>tema do quiz</b> (aqui, "Noite" com o logo Atlas), a mesma fonte e as <b>mesmas cores e letras das alternativas</b>. O Controle é área do apresentador e usa a identidade <b>QuizHiro vermelha</b>. Assim ninguém confunde o controle com o que o público vê.</p>
+
+  <!-- Estado 1 -->
+  <div class="state">
+    <h3><span class="num">1</span>Sala de espera</h3>
+    <div class="sgrid">
+      <div>
+        <p class="cap">Telão 16:9 <small>· só exibição, tela cheia</small></p>
+        <div class="tv"><div class="in">
+          <div class="tvtop"><span class="clogo"><i></i>ATLAS</span><span class="grow"></span><span class="spill">👥 38 na sala</span></div>
+          <div class="tvlobby">
+            <div><div class="qr"><svg aria-hidden="true"><use href="#qr"/></svg></div><div class="qrcap">Aponte a câmera do celular</div></div>
+            <div style="display:flex;flex-direction:column;min-height:0">
+              <div class="tvttl">Integração 2027</div>
+              <div><div class="joinbig">Código <b>KQ7 4TX</b></div></div>
+              <div class="tvsub">ou abra o site do quiz e digite o código</div>
+              <div class="chips"><span class="chip new">Ana</span><span class="chip new">Bruno</span><span class="chip">Carla M.</span><span class="chip">Diego</span><span class="chip">Elisa</span><span class="chip">Fábio</span><span class="chip">Gabi</span><span class="chip">Heitor</span><span class="chip">Iara</span><span class="chip">João P.</span><span class="chip">Karen</span><span class="chip">Léo</span><span class="chip">Marina</span><span class="chip">Nando</span><span class="chip">Otávio</span><span class="chip">+ 23</span></div>
+            </div>
+          </div>
+          <div class="tvfoot">Bem-vindos! Entre pelo QR ✨</div>
+        </div></div>
+        <div class="ctl">
+          <div><p class="cap">Controle · notebook</p>
+            <div class="nb"><div class="in">
+              <div class="nbh"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span>Integração 2027 · <b style="letter-spacing:.08em">KQ7 4TX</b></span><span class="grow"></span><span class="stat"><i></i>Telão conectado</span></div>
+              <div class="nbb">
+                <div class="pan">
+                  <h5>Sala de espera</h5>
+                  <div class="kv"><b>38</b><span>participantes</span></div>
+                  <div class="small">10 perguntas prontas ✓ · sala vale até 12/12 às 14:00</div>
+                  <div style="display:flex;gap:1cqw;flex-wrap:wrap"><span class="b2">⬆ Importar planilha</span><span class="b2">🔒 Bloquear entradas</span><span class="b2">⧉ Copiar link</span></div>
+                  <div class="small" style="margin-top:auto">Dica: arraste o telão para o projetor e aperte F para tela cheia.</div>
+                </div>
+                <div class="pan"><h5>Participantes · 38</h5>
+                  <div class="b2" style="color:var(--ink2);font-weight:500">🔍 Buscar nome…</div>
+                  <div class="plist"><div class="prow"><span class="dot"></span>Ana<span class="x">✕ Remover</span></div><div class="prow"><span class="dot"></span>Bruno<span class="x">✕</span></div><div class="prow"><span class="dot off"></span>Carla M.<span class="x">✕</span></div><div class="prow"><span class="dot"></span>Diego<span class="x">✕</span></div><div class="prow"><span class="dot"></span>Elisa<span class="x">✕</span></div></div>
+                </div>
+              </div>
+              <div class="nbf"><span class="b2">⚙ Telão</span><span class="b2">↗ Abrir modo simples</span><span class="grow"></span><span class="b1">▶ Iniciar quiz<span class="kbd">Espaço</span></span></div>
+            </div></div>
+          </div>
+          <div><p class="cap">Controle · celular</p>
+            <div class="phc"><div class="in"><span class="notch" style="position:absolute;top:2.4cqw;left:50%;transform:translateX(-50%);width:28cqw;height:4.6cqw;background:#0D0C16;border-radius:999px"></span>
+              <div class="hd"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span class="grow"></span><span>KQ7 4TX</span></div>
+              <div class="bd">
+                <div class="box"><div class="lbl">Na sala</div><div class="num">38</div><div style="font-size:3.6cqw;color:var(--ink2)">10 perguntas prontas ✓</div></div>
+                <div class="box" style="font-size:3.8cqw"><b>● Telão conectado</b></div>
+                <div class="row"><span class="sb">👥 Pessoas</span><span class="sb">🔒 Bloquear</span></div>
+              </div>
+              <div class="ft"><div class="pb">▶ Iniciar quiz</div></div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pcol">
+        <p class="cap">Celular do participante</p>
+        <div class="ph"><span class="notch"></span><div class="in">
+          <div class="phtop"><span class="clogo"><i></i>ATLAS</span><span class="grow"></span></div>
+          <div class="center">
+            <div style="width:22cqw;height:22cqw;border-radius:50%;background:#fff;color:var(--sbg);display:grid;place-items:center;font-weight:900;font-size:10cqw">A</div>
+            <div class="big">Você está dentro, Ana!</div>
+            <div class="sub">Procure seu nome no telão</div>
+            <div class="dots"><i></i><i></i><i></i></div>
+            <div class="phmsg">Bem-vindos! Entre pelo QR ✨</div>
+          </div>
+          <div class="sub" style="text-align:center;font-size:3.8cqw"><u>Trocar meu nome</u></div>
+        </div></div>
+        <p class="legend">Mesmo fundo, logo e fonte do telão. O "A" é o avatar com a inicial, igual ao do ranking.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Estado 2 -->
+  <div class="state">
+    <h3><span class="num">2</span>Pergunta</h3>
+    <div class="sgrid">
+      <div>
+        <p class="cap">Telão</p>
+        <div class="tv"><div class="in">
+          <div class="tvtop"><span class="spill">Pergunta 3 de 10</span><span class="grow"></span><span class="spill">Entre: KQ7 4TX</span></div>
+          <div class="qrow"><div class="qtxt">Em quantos países a Atlas tem escritório?</div>
+            <div class="timer"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="4"/><circle cx="22" cy="22" r="19" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="48"/></svg><b>12</b></div></div>
+          <div class="answered"><span>27 de 38 responderam</span><span class="trk"><i style="width:71%"></i></span></div>
+          <div class="opts">
+            <div class="opt o1"><span class="l">A</span><span class="tx">3</span></div>
+            <div class="opt o2"><span class="l">B</span><span class="tx">5</span></div>
+            <div class="opt o3"><span class="l">C</span><span class="tx">8</span></div>
+            <div class="opt o4"><span class="l">D</span><span class="tx">12</span></div>
+          </div>
+        </div></div>
+        <div class="ctl">
+          <div><p class="cap">Controle · notebook</p>
+            <div class="nb"><div class="in">
+              <div class="nbh"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span>Pergunta 3 de 10</span><span class="grow"></span><span class="stat"><i></i>Telão conectado</span></div>
+              <div class="nbb">
+                <div class="pan">
+                  <div style="display:flex;gap:1.4cqw;align-items:center">
+                    <div class="timer" style="width:7cqw;height:7cqw;color:var(--ink)"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="none" stroke="#ECEBF1" stroke-width="5"/><circle cx="22" cy="22" r="19" fill="none" stroke="var(--red)" stroke-width="5" stroke-linecap="round" stroke-dasharray="119.4" stroke-dashoffset="48"/></svg><b style="font-size:2.6cqw">12</b></div>
+                    <div class="mq">Em quantos países a Atlas tem escritório?</div>
+                  </div>
+                  <div class="kv"><b>27</b><span>de 38 responderam</span></div>
+                  <div class="prog"><i style="width:71%"></i></div>
+                  <h5 style="margin-top:.4cqw">Votos parciais · só você vê</h5>
+                  <div class="dist">
+                    <div class="drow"><span class="l" style="background:var(--o1)">A</span><span class="b"><i style="width:8%;background:var(--o1)"></i></span><span>2</span></div>
+                    <div class="drow"><span class="l" style="background:var(--o2)">B</span><span class="b"><i style="width:22%;background:var(--o2)"></i></span><span>6</span></div>
+                    <div class="drow"><span class="l" style="background:var(--o3);color:var(--ink)">C</span><span class="b"><i style="width:59%;background:var(--o3)"></i></span><span>16</span></div>
+                    <div class="drow"><span class="l" style="background:var(--o4)">D</span><span class="b"><i style="width:11%;background:var(--o4)"></i></span><span>3</span></div>
+                  </div>
+                </div>
+                <div class="pan"><h5>Gabarito</h5><span class="gab">✓ C · 8</span>
+                  <h5 style="margin-top:1cqw">A seguir</h5><div class="small">Resultado → Ranking (Top 5) → Pergunta 4: "Quem é o patrocinador do programa de mentoria?"</div>
+                  <h5 style="margin-top:1cqw">Ainda sem resposta · 11</h5><div class="small">Carla M., Fábio, Otávio, +8</div>
+                </div>
+              </div>
+              <div class="nbf"><span class="b2">⏸ Pausar<span class="kbd">P</span></span><span class="b2">+10 s</span><span class="b2">👥</span><span class="grow"></span><span class="b1">■ Encerrar tempo<span class="kbd">Espaço</span></span></div>
+            </div></div>
+          </div>
+          <div><p class="cap">Controle · celular</p>
+            <div class="phc"><div class="in"><span style="position:absolute;top:2.4cqw;left:50%;transform:translateX(-50%);width:28cqw;height:4.6cqw;background:#0D0C16;border-radius:999px"></span>
+              <div class="hd"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span class="grow"></span><span>Perg. 3/10</span></div>
+              <div class="bd">
+                <div class="box" style="display:flex;justify-content:space-between;align-items:center"><div><div class="lbl">Tempo</div><div class="num">12 s</div></div><div style="text-align:right"><div class="lbl">Respostas</div><div class="num" style="font-size:9cqw">27/38</div></div></div>
+                <div class="box"><div class="dist">
+                  <div class="drow"><span class="l" style="background:var(--o1)">A</span><span class="b"><i style="width:8%;background:var(--o1)"></i></span><span>2</span></div>
+                  <div class="drow"><span class="l" style="background:var(--o2)">B</span><span class="b"><i style="width:22%;background:var(--o2)"></i></span><span>6</span></div>
+                  <div class="drow"><span class="l" style="background:var(--o3);color:var(--ink)">C</span><span class="b"><i style="width:59%;background:var(--o3)"></i></span><span>16</span></div>
+                  <div class="drow"><span class="l" style="background:var(--o4)">D</span><span class="b"><i style="width:11%;background:var(--o4)"></i></span><span>3</span></div>
+                </div><div style="margin-top:2cqw"><span class="gab">✓ Correta: C</span></div></div>
+                <div class="row"><span class="sb">⏸ Pausar</span><span class="sb">+10 s</span></div>
+              </div>
+              <div class="ft"><div class="pb">■ Encerrar tempo</div></div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pcol">
+        <p class="cap">Celular do participante</p>
+        <div class="ph"><span class="notch"></span><div class="in">
+          <div class="phtop"><span class="me">3/10</span><span class="grow"></span><div class="phtimer"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="5"/><circle cx="22" cy="22" r="19" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="119.4" stroke-dashoffset="48"/></svg><b>12</b></div></div>
+          <div class="phq">Em quantos países a Atlas tem escritório?</div>
+          <div class="phopts">
+            <div class="popt o1"><span class="l">A</span>3</div>
+            <div class="popt o2"><span class="l">B</span>5</div>
+            <div class="popt o3 sel" style="color:var(--ink)"><span class="l">C</span>8<span class="mk">✓</span></div>
+            <div class="popt o4"><span class="l">D</span>12</div>
+          </div>
+          <div class="pbtn">Confirmar resposta</div>
+        </div></div>
+        <p class="legend">Com a opção ligada (padrão), o texto aparece no celular. A distribuição de votos <b>nunca</b> aparece aqui nem no telão durante a pergunta.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Estado 3 -->
+  <div class="state">
+    <h3><span class="num">3</span>Resultado da pergunta</h3>
+    <div class="sgrid">
+      <div>
+        <p class="cap">Telão</p>
+        <div class="tv"><div class="in">
+          <div class="tvtop"><span class="spill">Pergunta 3 de 10</span><span class="grow"></span><span class="spill">36 de 38 responderam</span></div>
+          <div class="qrow"><div class="qtxt" style="font-size:3cqw">Em quantos países a Atlas tem escritório?</div></div>
+          <div class="tvbanner"><span class="big">58%</span><span>acertaram · a resposta é <b>C · 8</b></span></div>
+          <div class="opts">
+            <div class="opt o1 dim"><span class="bar2" style="width:8%"></span><span class="l">A</span><span class="tx">3</span><span class="n">3</span></div>
+            <div class="opt o2 dim"><span class="bar2" style="width:22%"></span><span class="l">B</span><span class="tx">5</span><span class="n">8</span></div>
+            <div class="opt o3 right"><span class="bar2" style="width:58%;background:rgba(20,20,43,.12)"></span><span class="l">C</span><span class="tx">8</span><span class="n">21</span><span class="ck">✓</span></div>
+            <div class="opt o4 dim"><span class="bar2" style="width:11%"></span><span class="l">D</span><span class="tx">12</span><span class="n">4</span></div>
+          </div>
+        </div></div>
+        <div class="ctl">
+          <div><p class="cap">Controle · notebook</p>
+            <div class="nb"><div class="in">
+              <div class="nbh"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span>Resultado · Pergunta 3 de 10</span><span class="grow"></span><span class="stat"><i></i>Telão conectado</span></div>
+              <div class="nbb">
+                <div class="pan"><h5>Resumo</h5>
+                  <div style="display:flex;gap:3cqw"><div class="kv"><b>58%</b><span>acertos</span></div><div class="kv"><b>2</b><span>sem resposta</span></div><div class="kv"><b>6,4 s</b><span>média</span></div></div>
+                  <div class="dist">
+                    <div class="drow"><span class="l" style="background:var(--o1)">A</span><span class="b"><i style="width:8%;background:var(--o1)"></i></span><span>3</span></div>
+                    <div class="drow"><span class="l" style="background:var(--o2)">B</span><span class="b"><i style="width:22%;background:var(--o2)"></i></span><span>8</span></div>
+                    <div class="drow"><span class="l" style="background:var(--o3);color:var(--ink)">C</span><span class="b"><i style="width:58%;background:var(--o3)"></i></span><span>21 ✓</span></div>
+                    <div class="drow"><span class="l" style="background:var(--o4)">D</span><span class="b"><i style="width:11%;background:var(--o4)"></i></span><span>4</span></div>
+                  </div>
+                </div>
+                <div class="pan"><h5>Mais rápidos</h5><div class="plist"><div class="prow">⚡ Marina · 1,9 s</div><div class="prow">⚡ Iara · 2,3 s</div><div class="prow">⚡ Ana · 2,8 s</div></div><div class="small" style="margin-top:auto">Próximo passo pela regra do quiz: Ranking (Top 5)</div></div>
+              </div>
+              <div class="nbf"><span class="b2">⏭ Pular ranking</span><span class="grow"></span><span class="b1">🏆 Mostrar ranking<span class="kbd">Espaço</span></span></div>
+            </div></div>
+          </div>
+          <div><p class="cap">Controle · celular</p>
+            <div class="phc"><div class="in"><span style="position:absolute;top:2.4cqw;left:50%;transform:translateX(-50%);width:28cqw;height:4.6cqw;background:#0D0C16;border-radius:999px"></span>
+              <div class="hd"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span class="grow"></span><span>Resultado 3/10</span></div>
+              <div class="bd">
+                <div class="box"><div class="lbl">Acertos</div><div class="num">58%</div><div style="font-size:3.6cqw;color:var(--ink2)">21 de 36 · 2 sem resposta</div></div>
+                <div class="box"><span class="gab">✓ C · 8</span></div>
+                <div class="row"><span class="sb">⏭ Pular ranking</span></div>
+              </div>
+              <div class="ft"><div class="pb">🏆 Mostrar ranking</div></div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pcol">
+        <p class="cap">Celular do participante</p>
+        <div class="ph"><span class="notch"></span><div class="in">
+          <div class="phtop"><span class="me">3/10</span><span class="grow"></span><span class="me">Ana</span></div>
+          <div class="center" style="justify-content:flex-start;margin-top:4cqw">
+            <div class="res ok"><div class="emo">🎉</div><div class="big">Resposta correta!</div><div class="pts">+870 pontos</div></div>
+            <div class="streak">🔥 3 acertos seguidos</div>
+            <div class="phopts" style="width:100%">
+              <div class="popt o3" style="color:var(--ink);outline:1.2cqw solid #fff;outline-offset:.8cqw"><span class="l">C</span>8<span class="mk" style="background:var(--ink);color:#fff">✓</span></div>
+            </div>
+          </div>
+          <div class="sub" style="text-align:center">Olhe para o telão…</div>
+        </div></div>
+        <p class="legend">Mostra só a alternativa correta (e a sua, se errou), para não repetir o telão inteiro.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Estado 4 -->
+  <div class="state">
+    <h3><span class="num">4</span>Ranking parcial</h3>
+    <div class="sgrid">
+      <div>
+        <p class="cap">Telão <small>· ranking completo só aqui</small></p>
+        <div class="tv"><div class="in">
+          <div class="board">
+            <h4>Classificação</h4><div class="sub">depois da pergunta 3 de 10</div>
+            <div class="lbr top1"><span class="pos">1º</span><span class="av">M</span><span class="nm">Marina</span><span class="mv up">▲1</span><span class="sc">3.420</span></div>
+            <div class="lbr"><span class="pos">2º</span><span class="av">B</span><span class="nm">Bruno</span><span class="mv dn">▼1</span><span class="sc">3.310</span></div>
+            <div class="lbr"><span class="pos">3º</span><span class="av">I</span><span class="nm">Iara</span><span class="mv up">▲3</span><span class="sc">3.050</span></div>
+            <div class="lbr"><span class="pos">4º</span><span class="av">A</span><span class="nm">Ana</span><span class="mv up">▲2</span><span class="sc">2.940</span></div>
+            <div class="lbr"><span class="pos">5º</span><span class="av">D</span><span class="nm">Diego</span><span class="mv dn">▼1</span><span class="sc">2.880</span></div>
+          </div>
+        </div></div>
+        <div class="ctl">
+          <div><p class="cap">Controle · notebook</p>
+            <div class="nb"><div class="in">
+              <div class="nbh"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span>Ranking · após 3 de 10</span><span class="grow"></span><span class="stat"><i></i>Telão conectado</span></div>
+              <div class="nbb">
+                <div class="pan"><h5>Top 10 (o telão mostra Top 5)</h5>
+                  <div class="plist"><div class="prow"><b>1º</b>&nbsp;Marina<span class="grow"></span>3.420</div><div class="prow"><b>2º</b>&nbsp;Bruno<span class="grow"></span>3.310</div><div class="prow"><b>3º</b>&nbsp;Iara<span class="grow"></span>3.050</div><div class="prow"><b>4º</b>&nbsp;Ana<span class="grow"></span>2.940</div><div class="prow"><b>5º</b>&nbsp;Diego<span class="grow"></span>2.880</div><div class="prow" style="color:var(--ink2)">6º–10º …</div></div>
+                </div>
+                <div class="pan"><h5>Próxima</h5><div class="mq">4 · Quem é o patrocinador do programa de mentoria?</div><div class="small">20 s · escolha única</div><span class="gab">✓ D · Carla Souza</span></div>
+              </div>
+              <div class="nbf"><span class="b2">⏹ Encerrar quiz agora</span><span class="grow"></span><span class="b1">Próxima pergunta (4/10) →<span class="kbd">Espaço</span></span></div>
+            </div></div>
+          </div>
+          <div><p class="cap">Controle · celular</p>
+            <div class="phc"><div class="in"><span style="position:absolute;top:2.4cqw;left:50%;transform:translateX(-50%);width:28cqw;height:4.6cqw;background:#0D0C16;border-radius:999px"></span>
+              <div class="hd"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span class="grow"></span><span>Ranking</span></div>
+              <div class="bd">
+                <div class="box" style="font-size:3.8cqw;line-height:1.7"><b>1º</b> Marina · 3.420<br><b>2º</b> Bruno · 3.310<br><b>3º</b> Iara · 3.050<br><b>4º</b> Ana · 2.940<br><b>5º</b> Diego · 2.880</div>
+                <div class="box" style="font-size:3.6cqw"><div class="lbl">Próxima</div>4 · Patrocinador da mentoria</div>
+              </div>
+              <div class="ft"><div class="pb">Próxima pergunta →</div></div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pcol">
+        <p class="cap">Celular do participante <small>· só a posição pessoal</small></p>
+        <div class="ph"><span class="notch"></span><div class="in">
+          <div class="phtop"><span class="clogo"><i></i>ATLAS</span><span class="grow"></span><span class="me">Ana</span></div>
+          <div class="center">
+            <div class="sub">Sua posição</div>
+            <div class="rankbig">4º</div>
+            <div class="sub">de 38 participantes</div>
+            <div class="mvph">▲ subiu 2 posições</div>
+            <div class="big" style="font-size:7cqw">2.940 pontos</div>
+            <div class="gap">Faltam <b>110 pts</b> para o 3º lugar. Bora!</div>
+          </div>
+        </div></div>
+        <p class="legend">Sem a lista completa: cada pessoa vê o próprio desempenho e a disputa continua no telão.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Estado 5 -->
+  <div class="state">
+    <h3><span class="num">5</span>Pódio</h3>
+    <div class="sgrid">
+      <div>
+        <p class="cap">Telão <small>· revelação 3º → 2º → 1º</small></p>
+        <div class="tv"><div class="in">
+          <div class="confetti" aria-hidden="true"></div>
+          <div class="tvtop"><span class="clogo"><i></i>ATLAS</span><span class="grow"></span><span class="spill">Integração 2027 · resultado final</span></div>
+          <div class="podium">
+            <div class="pod r2"><div class="av" style="margin:0 auto .6cqw;width:5cqw;height:5cqw;font-size:2.4cqw">I</div><div class="nm">Iara</div><div class="sc">8.610 pts</div><div class="blk">2</div></div>
+            <div class="pod r1"><div class="crown" aria-hidden="true">👑</div><div class="av" style="margin:0 auto .6cqw;width:6cqw;height:6cqw;font-size:3cqw">M</div><div class="nm">Marina</div><div class="sc">8.940 pts</div><div class="blk">1</div></div>
+            <div class="pod r3"><div class="av" style="margin:0 auto .6cqw;width:5cqw;height:5cqw;font-size:2.4cqw">B</div><div class="nm">Bruno</div><div class="sc">8.200 pts</div><div class="blk">3</div></div>
+          </div>
+        </div></div>
+        <div class="ctl">
+          <div><p class="cap">Controle · notebook</p>
+            <div class="nb"><div class="in">
+              <div class="nbh"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span>Pódio · fim do quiz</span><span class="grow"></span><span class="stat"><i></i>Telão conectado</span></div>
+              <div class="nbb">
+                <div class="pan"><h5>Revelação</h5>
+                  <div class="plist"><div class="prow">✓ 3º · Bruno · 8.200</div><div class="prow">✓ 2º · Iara · 8.610</div><div class="prow">✓ 1º · Marina · 8.940</div></div>
+                  <div class="small">38 participantes · 10 perguntas · 64% de acertos no geral</div>
+                </div>
+                <div class="pan"><h5>Resultado</h5><span class="gab">✓ Salvo em Resultados</span><div style="display:flex;gap:1cqw;flex-wrap:wrap"><span class="b2">⬇ Excel</span><span class="b2">⬇ CSV</span></div><div class="small" style="margin-top:auto">Pódio no telão até você encerrar.</div></div>
+              </div>
+              <div class="nbf"><span class="b2">↻ Reiniciar sessão</span><span class="grow"></span><span class="b1">Mostrar encerramento →</span></div>
+            </div></div>
+          </div>
+          <div><p class="cap">Controle · celular</p>
+            <div class="phc"><div class="in"><span style="position:absolute;top:2.4cqw;left:50%;transform:translateX(-50%);width:28cqw;height:4.6cqw;background:#0D0C16;border-radius:999px"></span>
+              <div class="hd"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span class="grow"></span><span>Pódio</span></div>
+              <div class="bd">
+                <div class="box" style="font-size:3.8cqw;line-height:1.7">🥉 Bruno ✓<br>🥈 Iara ✓<br>🥇 Marina ✓</div>
+                <div class="box"><span class="gab">✓ Resultado salvo</span></div>
+                <div class="row"><span class="sb">⬇ Excel</span><span class="sb">⬇ CSV</span></div>
+              </div>
+              <div class="ft"><div class="pb">Encerrar →</div></div>
+            </div></div>
+          </div>
+        </div>
+      </div>
+      <div class="pcol">
+        <p class="cap">Celular do participante</p>
+        <div class="ph"><span class="notch"></span><div class="in">
+          <div class="phtop"><span class="clogo"><i></i>ATLAS</span><span class="grow"></span><span class="me">Ana</span></div>
+          <div class="center">
+            <div class="medal">4º</div>
+            <div class="big">Você ficou em 4º!</div>
+            <div class="sub">de 38 · 8.050 pontos</div>
+            <div class="gap" style="text-align:left">✓ 8 de 10 acertos<br>⚡ resposta mais rápida: 2,8 s<br>🔥 melhor sequência: 5</div>
+            <div class="sub">O pódio está no telão 👀</div>
+          </div>
+        </div></div>
+        <p class="legend">Durante a revelação, o celular mostra só "Olhe para o telão!" (para não estragar a surpresa). Depois, aparece o resumo pessoal.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== G ===================== -->
+<section class="sec" id="g">
+  <h2><span class="tag">G</span>Como abrir as telas e o modo simples</h2>
+  <p class="lead">Ao clicar em <b>Abrir sala</b> na lista, o apresentador cai numa tela de lançamento, com o vermelho da área administrativa. O navegador lembra a última escolha. Na próxima vez, o botão já diz "Abrir como da última vez".</p>
+
+  <div class="frame">
+    <div class="bar"><i></i><i></i><i></i><span class="url">…/admin/sala/KQ7TX</span></div>
+    <div class="app">
+      <div class="ah"><span class="lg"><span class="qh neg" role="img" aria-label="QuizHiro"><svg class="q" aria-hidden="true"><use href="#qmark"/></svg><span class="uiz" aria-hidden="true">uiz</span><span class="hiro" aria-hidden="true">Hiro</span></span></span><span style="font-weight:700">Sala aberta · Integração 2027</span><span class="grow"></span><span class="usr">A</span></div>
+      <div class="ab" style="padding:22px">
+        <div style="display:flex;align-items:baseline;gap:12px;margin-bottom:4px"><h4 style="font-size:20px">Como você vai apresentar?</h4><span class="pill p-ok">Sala KQ7 4TX pronta · 10 perguntas</span></div>
+        <p style="color:var(--ink2);margin:0 0 14px">Com um projetor ou TV ligado ao notebook, use duas telas: o público vê só o telão, e os botões ficam com você.</p>
+        <div style="display:grid;grid-template-columns:1.25fr 1fr;gap:14px">
+          <div class="pcard" style="border:2px solid var(--red);padding:16px">
+            <div style="display:flex;gap:8px;align-items:center"><b style="font-size:15px">Duas telas</b><span class="pill p-red">Recomendado</span></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:12px">
+              <div style="background:#F6F5F8;border-radius:10px;padding:10px"><b>① Telão</b><p class="hint" style="margin:4px 0 8px">Abre numa janela nova. Arraste para o projetor e clique nela para tela cheia.</p><span class="btn pri" style="width:100%;justify-content:center">Abrir telão ↗</span><div class="hint" style="margin-top:6px;color:var(--ok);font-weight:700">● conectado</div></div>
+              <div style="background:#F6F5F8;border-radius:10px;padding:10px"><b>② Controle aqui</b><p class="hint" style="margin:4px 0 8px">Nesta janela, no notebook. Atalhos: Espaço avança, P pausa.</p><span class="btn" style="width:100%;justify-content:center">Abrir controle</span></div>
+              <div style="background:#F6F5F8;border-radius:10px;padding:10px;text-align:center"><b>ou Controle no celular</b><div style="width:70px;margin:6px auto;background:#fff;padding:5px;border-radius:8px;border:1px solid var(--line)"><svg viewBox="0 0 25 25" aria-hidden="true" style="width:100%;display:block"><use href="#qr"/></svg></div><div class="hint">QR exclusivo do apresentador · vale 10 min · pede sua senha</div></div>
+            </div>
+          </div>
+          <div class="pcard" style="padding:16px">
+            <b style="font-size:15px">Uma tela só (modo simples)</b>
+            <p class="hint" style="margin:4px 0 10px">Para quem só tem o notebook ou espelha a tela. O telão ganha uma barra de controle discreta, que some sozinha depois de 3 s sem mexer o mouse.</p>
+            <div class="tv" style="box-shadow:0 0 0 4px #0D0C16"><div class="in">
+              <div class="tvtop"><span class="spill">Pergunta 3 de 10</span><span class="grow"></span><span class="spill">KQ7 4TX</span></div>
+              <div class="qrow"><div class="qtxt" style="font-size:3cqw">Em quantos países a Atlas tem escritório?</div><div class="timer" style="width:8cqw;height:8cqw"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="4"/><circle cx="22" cy="22" r="19" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="119.4" stroke-dashoffset="48"/></svg><b style="font-size:3.4cqw">12</b></div></div>
+              <div class="opts" style="margin-bottom:6.5cqw"><div class="opt o1" style="min-height:5cqw;font-size:1.8cqw"><span class="l">A</span>3</div><div class="opt o2" style="min-height:5cqw;font-size:1.8cqw"><span class="l">B</span>5</div><div class="opt o3" style="min-height:5cqw;font-size:1.8cqw"><span class="l">C</span>8</div><div class="opt o4" style="min-height:5cqw;font-size:1.8cqw"><span class="l">D</span>12</div></div>
+              <div style="position:absolute;left:0;right:0;bottom:0;background:rgba(13,12,22,.92);display:flex;align-items:center;gap:1cqw;padding:1cqw 2cqw;font-size:1.5cqw;font-weight:700">
+                <span style="color:#fff">27/38 responderam</span><span class="grow"></span>
+                <span style="border:1px solid rgba(255,255,255,.4);border-radius:.6cqw;padding:.4cqw 1cqw">⏸ Pausar</span><span style="border:1px solid rgba(255,255,255,.4);border-radius:.6cqw;padding:.4cqw 1cqw">👥</span><span style="background:var(--red);border-radius:.6cqw;padding:.4cqw 1.4cqw;font-weight:900">■ Encerrar tempo</span>
+              </div>
+            </div></div>
+            <span class="btn" style="margin-top:12px">Abrir em uma tela</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2" style="margin-top:18px">
+    <div class="card">
+      <p class="cap">Regras de funcionamento</p>
+      <ul class="clean">
+        <li><b>Telão sem botões.</b> A única interação é um aviso "Clique para tela cheia" (o navegador exige um clique). Ele some no primeiro clique e nunca aparece de novo para o público.</li>
+        <li><b>Atalhos de reserva no telão</b> (Espaço, P, F). São invisíveis e servem para o caso de o controle cair. Se o controle desconectar, o telão continua no estado atual. Nada muda sozinho.</li>
+        <li><b>Situação sempre no controle:</b> "Telão conectado" ou "Telão desconectado · reabrir". O público não vê isso.</li>
+        <li><b>Mais de um controle</b> (notebook + celular) pode ficar aberto ao mesmo tempo. Vale o primeiro comando, e o outro atualiza na hora (sem avançar duas vezes).</li>
+        <li><b>Segurança:</b> o QR do controle leva um token de uso único que expira em 10 min e exige o login do admin. Quem fotografar o QR depois não consegue entrar.</li>
+        <li><b>Abrir direto no projetor:</b> no Chrome/Edge, quando houver permissão de "gerenciar janelas", o botão "Abrir telão" já abre na segunda tela. Nos outros, o apresentador arrasta a janela.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <p class="cap">Microcopy proposta</p>
+      <table class="t">
+        <tbody>
+          <tr><td>Botão na lista</td><td>"▶ Abrir sala"</td></tr>
+          <tr><td>Telão antes do clique</td><td>"Clique em qualquer lugar para tela cheia · ou aperte F"</td></tr>
+          <tr><td>Controle, telão caiu</td><td>"⚠ O telão desconectou. Os participantes continuam na sala. [Reabrir telão]"</td></tr>
+          <tr><td>QR do controle expirado</td><td>"Este QR do controle expirou. Gere outro no notebook, em Sala aberta."</td></tr>
+          <tr><td>Celular, pausa</td><td>"⏸ Quiz pausado · aguarde o apresentador"</td></tr>
+          <tr><td>Celular, pódio</td><td>"Olhe para o telão! 👀"</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== H ===================== -->
+<section class="sec" id="h">
+  <h2><span class="tag">H</span>Acessibilidade e decisões em aberto</h2>
+  <div class="grid2" style="align-items:start">
+    <div class="card">
+      <p class="cap">Acessibilidade (WCAG 2.1 AA)</p>
+      <ul class="clean">
+        <li><b>Cor nunca sozinha:</b> alternativas com letra A–D; correta com ✓ + contorno; perigo com ícone + verbo; pendência com ⚠ + texto.</li>
+        <li><b>Contrastes principais:</b> branco/#C8102E 5,9:1 · #14142B/#FDECEE 15,8:1 · #A8202A/branco 7,2:1 · #FFD9DE/#C8102E 4,6:1 · texto branco/tema Noite 17,4:1 · secundário #C9C3F0/Noite 10,4:1 · branco sobre alternativas A 5,3:1, B 4,6:1, D 5,1:1 · tinta sobre C (amarelo) 8,2:1 · blocos das alternativas contra o fundo Noite ≥ 3,2:1 (gráfico, mínimo 3:1).</li>
+        <li><b>Tema personalizado:</b> o editor bloqueia o "Abrir sala" se o texto do tema ficar abaixo de 4,5:1 e sugere a cor automática (o selo da prévia avisa antes).</li>
+        <li><b>Foco visível</b> em tudo: anel de 2 px branco + 2 px vermelho. Abas com <code>role="tablist"</code> e navegação por setas. Barra de ações fixa alcançável por Tab e com o atalho Ctrl+S.</li>
+        <li><b>Leitor de tela no celular:</b> pergunta anunciada ao chegar (<code>aria-live="polite"</code>), alternativas como botões "Alternativa C, 8", timer anunciado só nos 10 s e nos 5 s finais (não a cada segundo), resultado em <code>role="status"</code>.</li>
+        <li><b>Alvos de toque</b> de pelo menos 44 px no celular do participante e de 56 px no botão principal do controle no celular (uso com o polegar, em pé, segurando o microfone).</li>
+        <li><b>Movimento:</b> confete, entrada dos nomes e subidas no ranking respeitam <code>prefers-reduced-motion</code>.</li>
+        <li><b>Pergunta no celular ligada por padrão</b> é também uma melhoria de acessibilidade: quem está longe do telão ou tem baixa visão lê de perto.</li>
+        <li><b>Rede instável:</b> o celular mantém a última tela e mostra "Reconectando…" sem perder a resposta já confirmada. O controle avisa quando o telão cai.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <p class="cap">Já decidido</p>
+      <table class="t" style="margin-bottom:16px">
+        <tbody>
+          <tr><td style="width:30%"><b>Nome</b></td><td><b>QuizHiro</b> (decidido pelo investidor). KaHiro só como apelido interno. Busca no INPI antes de uso externo</td></tr>
+          <tr><td><b>Ordem de entrega</b> (PM)</td><td>① Nome + vermelho → ② Telão/Controle separados → ③ Celular com tema e pergunta → ④ Editor em abas</td></tr>
+        </tbody>
+      </table>
+      <p class="cap">Decisões em aberto para o investidor</p>
+      <table class="t">
+        <thead><tr><th>#</th><th>Decisão</th><th>Recomendação do CX</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Tom do vermelho da marca</td><td><b>#C8102E</b> (5,9:1 com branco). Alternativa mais escura: #A30D25 (8,0:1), mais sóbria e menos "alerta"</td></tr>
+          <tr><td>2</td><td>Tema do quiz vale no jogo todo (revê a decisão 3.1 de "pergunta em branco e preto")?</td><td><b>Sim</b>, com bloqueio de contraste. É o que torna telão e celular iguais</td></tr>
+          <tr><td>3</td><td>Temas prontos: quantos e quais</td><td>4 (Claro, Noite, Oceano, QuizHiro) + "Minha cor"</td></tr>
+          <tr><td>4</td><td>Telão tem atalhos de teclado de reserva?</td><td><b>Sim</b>, invisíveis (Espaço, P, F)</td></tr>
+          <tr><td>5</td><td>Controle no celular: só com login do admin ou também por PIN de 6 dígitos?</td><td><b>Login + QR de uso único</b> (mais seguro; o PIN fica para depois)</td></tr>
+          <tr><td>6</td><td>Distribuição dos votos durante a pergunta no controle</td><td><b>Mostrar só no controle</b> (nunca no telão, para evitar efeito manada)</td></tr>
+          <tr><td>7</td><td>Celular mostra a resposta correta no resultado</td><td>Seguir a regra "Mostrar a resposta correta" já existente</td></tr>
+          <tr><td>8</td><td>Logo do produto no celular do participante</td><td>Só na tela de código (sem marca do cliente). Nunca dentro do quiz (regra da 3.2)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:18px">
+    <p class="cap">Itens para o PO virar histórias</p>
+    <ol style="margin:0;padding-left:20px">
+      <li>Tela "Como você vai apresentar?" (lançamento) com Telão, Controle aqui, QR do controle e Modo simples, lembrando a última escolha.</li>
+      <li>Telão só exibição, com sincronização entre telão e controle, aviso de tela cheia e atalhos de reserva.</li>
+      <li>Controle no notebook e no celular (estados 1 a 5, gabarito e distribuição só no controle, moderação).</li>
+      <li>QR do controle com token de uso único, validade de 10 min e login do admin.</li>
+      <li>Opção por quiz "Mostrar pergunta e alternativas no celular" (padrão: ligada).</li>
+      <li>Tema do quiz aplicado em todos os estados do telão e do celular, com bloqueio de contraste.</li>
+      <li>Celular: posição pessoal no ranking (posição, variação, distância para o próximo) e resumo final.</li>
+      <li>Editor em 4 abas com status, barra de ações fixa e salvamento automático.</li>
+      <li>Aba Perguntas em duas colunas (lista + edição).</li>
+      <li>Aba Aparência com temas prontos, opções avançadas recolhidas e prévia ao vivo fixa (estados Sala, Pergunta, Resultado).</li>
+      <li>Identidade QuizHiro (logo, nome, tokens vermelhos), pendência em âmbar e regras de perigo (contorno + ícone + verbo). Primeira entrega, pela ordem decidida pelo PM.</li>
+      <li>Lista de quizzes: ações secundárias no menu "⋯", busca e faixa "Ao vivo agora".</li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<footer class="doc"><div class="wrap">Proposta de CX/UX. Os mockups são ilustrativos (HTML/CSS, escala reduzida); os dados e a empresa "Atlas" são fictícios. Melhor visualizado no Chrome ou no Edge atualizados. Os contrastes foram calculados pela fórmula de luminância relativa da WCAG 2.1, e o Dev deve conferir na implementação com <code>contrast.js</code>.</div></footer>
+</body>
+</html>

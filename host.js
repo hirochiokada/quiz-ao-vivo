@@ -348,7 +348,7 @@ document.addEventListener('click', async e => {
   if (a) {
     const action = a.dataset.a;
     if (action === 'next') { a.disabled = true; await advance(); a.disabled = false; return; }
-    if (action === 'end' && !await confirmDialog('Encerrar o quiz agora? Os participantes verão o resultado final.', 'Encerrar', true)) return;
+    if (action === 'end' && !await confirmDialog('Encerrar o quiz agora? Os participantes verão o resultado final.', 'Encerrar quiz', true, { icon: '■' })) return;
     if (action === 'restart' && !await confirmRestart()) return;
     a.disabled = true;
     await act(action, action === 'lock' ? { locked: !S.locked } : undefined);
@@ -362,7 +362,7 @@ document.addEventListener('click', async e => {
   const k = e.target.closest('[data-kick]');
   if (k) {
     const p = S.participants.find(x => x.id === k.dataset.kick);
-    if (p && await confirmDialog(`Remover "${p.name}" da sessão?`, 'Remover', true)) act('kick', { pid: p.id });
+    if (p && await confirmDialog(`Remover "${p.name}" da sessão?`, 'Remover participante', true, { icon: '✕' })) act('kick', { pid: p.id });
   }
 });
 
@@ -445,7 +445,7 @@ async function confirmRestart() {
     const c = await choiceDialog(`<p style="margin-top:0"><b>O resultado desta sessão ainda não foi salvo neste navegador.</b></p>
       <p>Ao reiniciar, pontuações e respostas são zeradas e o resultado atual será perdido.</p>`, [
       { value: 'cancel', label: 'Cancelar' },
-      { value: 'nosave', label: 'Reiniciar sem salvar', danger: true },
+      { value: 'nosave', label: 'Reiniciar sem salvar', danger: true, icon: '↻' },
       { value: 'save', label: 'Salvar e reiniciar', primary: true },
     ]);
     if (c === 'nosave') return true;
@@ -454,5 +454,5 @@ async function confirmRestart() {
     await saveResult();
     return ResultStore.has(S.sessionId); // só reinicia se o resultado ficou salvo
   }
-  return confirmDialog('Reiniciar a sessão? Pontuações e respostas serão zeradas; os participantes conectados voltam para a sala de espera. As perguntas são mantidas.', 'Reiniciar', true);
+  return confirmDialog('Reiniciar a sessão? Pontuações e respostas serão zeradas; os participantes conectados voltam para a sala de espera. As perguntas são mantidas.', 'Reiniciar sessão', true, { icon: '↻' });
 }

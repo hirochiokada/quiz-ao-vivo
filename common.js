@@ -40,18 +40,54 @@ function toast(msg, bad) {
   toastTimer = setTimeout(() => { el.className = ''; }, 2800);
 }
 
-function confirmDialog(message, okLabel = 'Confirmar', danger = false) {
+// ---------- diálogos (4.0, K05): Esc e clique fora fecham sem efeito e o foco volta para quem abriu o diálogo.
+// Diálogo de perigo: role="alertdialog", foco começa em "Cancelar" (Enter não apaga) e o botão de confirmar tem ícone + verbo.
+let modalSeq = 0;
+const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+function openModal(html, { alert = false, labelledby, describedby, onDismiss }) {
+  const opener = document.activeElement;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = `<div class="modal" role="${alert ? 'alertdialog' : 'dialog'}" aria-modal="true"${labelledby ? ` aria-labelledby="${labelledby}"` : ''}${describedby ? ` aria-describedby="${describedby}"` : ''}>${html}</div>`;
+  const onKey = e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onDismiss(); return; }
+    if (e.key !== 'Tab') return;
+    // aria-modal: o Tab e o Shift+Tab circulam só dentro do diálogo (QA 4.0, D2)
+    const f = $$(FOCUSABLE, bg).filter(el => !el.disabled && el.offsetParent !== null);
+    if (!f.length) { e.preventDefault(); return; }
+    const first = f[0], last = f[f.length - 1], inside = bg.contains(document.activeElement);
+    if (e.shiftKey && (document.activeElement === first || !inside)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !inside)) { e.preventDefault(); first.focus(); }
+  };
+  const close = () => {
+    document.removeEventListener('keydown', onKey, true);
+    bg.remove();
+    if (opener && opener !== document.body && typeof opener.focus === 'function' && opener.isConnected) opener.focus();
+  };
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(bg);
+  return { bg, close };
+}
+
+// confirmDialog(mensagem, verbo do botão, perigo?, { title, icon }). Com perigo, o verbo é "verbo + objeto"
+// (ex.: "Excluir quiz"), nunca "OK" nem "Confirmar"; o ícone (padrão 🗑) vem antes do verbo, com aria-hidden.
+function confirmDialog(message, okLabel = 'Confirmar', danger = false, opts = {}) {
   return new Promise(resolve => {
-    const bg = document.createElement('div');
-    bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal"><p style="margin-top:0">${esc(message)}</p>
-      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="${danger ? 'primary" style="background:var(--danger);border-color:var(--danger)' : 'primary'}">${esc(okLabel)}</button></div></div>`;
-    bg.addEventListener('click', e => {
-      const r = e.target.dataset && e.target.dataset.r;
-      if (e.target === bg || r != null) { bg.remove(); resolve(r === '1'); }
+    const id = 'dlg' + (++modalSeq);
+    const title = opts.title ? `<h2 id="${id}-t" style="margin-top:0">${esc(opts.title)}</h2>` : '';
+    const ok = danger
+      ? `<button data-r="1" class="danger-solid"><span aria-hidden="true">${esc(opts.icon || '🗑')}</span> ${esc(okLabel)}</button>`
+      : `<button data-r="1" class="primary">${esc(okLabel)}</button>`;
+    let m = null;
+    const done = v => { if (!m) return; const x = m; m = null; x.close(); resolve(v); };
+    m = openModal(`${title}<p id="${id}-d" style="margin-top:0">${esc(message)}</p>
+      <div class="row end"><button data-r="0">Cancelar</button>${ok}</div>`,
+      { alert: danger, labelledby: opts.title ? `${id}-t` : `${id}-d`, describedby: opts.title ? `${id}-d` : null, onDismiss: () => done(false) });
+    m.bg.addEventListener('click', e => {
+      const b = e.target.closest('[data-r]');
+      if (e.target === m.bg || b) done(!!b && b.dataset.r === '1');
     });
-    document.body.appendChild(bg);
-    bg.querySelector('[data-r="1"]').focus();
+    m.bg.querySelector(danger ? '[data-r="0"]' : '[data-r="1"]').focus();
   });
 }
 
@@ -157,6 +193,7 @@ async function uploadBgImage(file) {
 
 // ---------- quizzes e resultados ficam salvos NESTE navegador (localStorage)
 const uid = () => Math.random().toString(36).slice(2, 12);
+const SPACE_FULL_MSG = 'Espaço do navegador cheio. Use imagens menores ou exclua quizzes antigos (faça backup antes).';
 // capa personalizada: o mesmo normalizador do servidor roda ao abrir, importar e duplicar (quizzes da 1.0.0 e da 3.0.0
 // são migrados; valores inválidos voltam ao padrão)
 const withBranding = q => {
@@ -173,10 +210,11 @@ const QuizStore = {
     return out.filter(Boolean).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
   },
   get(id) { try { return withBranding(JSON.parse(localStorage.getItem('quiz_q_' + id))); } catch { return null; } },
-  save(q) {
+  // quiet: quem chamou mostra o erro do seu jeito (o editor usa a faixa de erro, K08)
+  save(q, quiet = false) {
     q.updatedAt = new Date().toISOString();
     try { localStorage.setItem('quiz_q_' + q.id, JSON.stringify(q)); return true; }
-    catch (e) { toast('Espaço do navegador cheio. Use imagens menores ou exclua quizzes antigos (faça backup antes).', true); return false; }
+    catch (e) { if (!quiet) toast(SPACE_FULL_MSG, true); return false; }
   },
   remove(id) { localStorage.removeItem('quiz_q_' + id); },
   create(data = {}) {
@@ -300,18 +338,22 @@ const SESSION_GONE_MSG = 'A sessão não está mais no servidor (reinício ou li
 const downloadSessionExport = (code, fmt) => downloadFile(`/api/export/${encodeURIComponent(code)}.${fmt}`, {}, `resultado-${code}.${fmt}`, SESSION_GONE_MSG);
 
 // Diálogo com várias escolhas. "html" já deve vir escapado. Resolve com o "value" escolhido (ou null ao fechar).
+// Se alguma escolha é de perigo (danger: true), o diálogo é de perigo e o foco começa em "Cancelar" (K05).
 function choiceDialog(html, choices) {
   return new Promise(resolve => {
-    const bg = document.createElement('div');
-    bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal"><div style="margin-top:0">${html}</div>
-      <div class="row end" style="flex-wrap:wrap">${choices.map((c, i) => `<button data-i="${i}" class="${c.primary ? 'primary' : ''}" ${c.danger ? 'style="color:var(--danger-ink)"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>`;
-    bg.addEventListener('click', e => {
+    const id = 'dlg' + (++modalSeq);
+    const danger = choices.some(c => c.danger);
+    let m = null;
+    const done = v => { if (!m) return; const x = m; m = null; x.close(); resolve(v); };
+    m = openModal(`<div id="${id}-d" style="margin-top:0">${html}</div>
+      <div class="row end" style="flex-wrap:wrap">${choices.map((c, i) => `<button data-i="${i}" class="${c.primary ? 'primary' : ''}" ${c.danger ? 'style="color:var(--danger-ink)"' : ''}>${c.icon ? `<span aria-hidden="true">${esc(c.icon)}</span> ` : ''}${esc(c.label)}</button>`).join('')}</div>`,
+      { alert: danger, labelledby: `${id}-d`, onDismiss: () => done(null) });
+    m.bg.addEventListener('click', e => {
       const b = e.target.closest('[data-i]');
-      if (e.target === bg || b) { const v = b ? choices[+b.dataset.i].value : null; bg.remove(); resolve(v); }
+      if (e.target === m.bg || b) done(b ? choices[+b.dataset.i].value : null);
     });
-    document.body.appendChild(bg);
-    const p = bg.querySelector('.primary') || bg.querySelector('button');
+    const ci = choices.findIndex(c => c.cancel || c.label === 'Cancelar');
+    const p = (danger && ci >= 0 && m.bg.querySelector(`[data-i="${ci}"]`)) || m.bg.querySelector('.primary') || m.bg.querySelector('button');
     if (p) p.focus();
   });
 }
@@ -324,20 +366,21 @@ function pickResultsDialog(preselected) {
   const all = ResultStore.list();
   const pre = new Set(preselected);
   return new Promise(resolve => {
-    const bg = document.createElement('div');
-    bg.className = 'modal-bg';
-    bg.innerHTML = `<div class="modal"><p style="margin-top:0"><b>Escolha os resultados que serão excluídos deste navegador.</b><br>
-      <span class="small muted">A exclusão não pode ser desfeita. Exporte antes o que quiser guardar.</span></p>
+    const id = 'dlg' + (++modalSeq);
+    let m = null;
+    const done = v => { if (!m) return; const x = m; m = null; x.close(); resolve(v); };
+    m = openModal(`<p style="margin-top:0"><b id="${id}-t">Escolha os resultados que serão excluídos deste navegador.</b><br>
+      <span class="small muted" id="${id}-d">Isso não pode ser desfeito. Exporte antes o que quiser guardar.</span></p>
       <div style="max-height:45vh;overflow:auto">${all.map(r => `<label class="row" style="gap:.5rem;font-weight:400;margin:.3rem 0">
         <input type="checkbox" value="${esc(r.sessionId)}" ${pre.has(r.sessionId) ? 'checked' : ''} style="width:auto">${resultLabel(r)}</label>`).join('')}</div>
-      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="primary" style="background:var(--danger);border-color:var(--danger)">Excluir selecionados</button></div></div>`;
-    bg.addEventListener('click', e => {
-      const r = e.target.dataset && e.target.dataset.r;
-      if (e.target !== bg && r == null) return;
-      const ids = r === '1' ? $$('input[type=checkbox]:checked', bg).map(i => i.value) : null;
-      bg.remove(); resolve(ids);
+      <div class="row end"><button data-r="0">Cancelar</button><button data-r="1" class="danger-solid"><span aria-hidden="true">🗑</span> Excluir selecionados</button></div>`,
+      { alert: true, labelledby: `${id}-t`, describedby: `${id}-d`, onDismiss: () => done(null) });
+    m.bg.addEventListener('click', e => {
+      const b = e.target.closest('[data-r]');
+      if (e.target !== m.bg && !b) return;
+      done(b && b.dataset.r === '1' ? $$('input[type=checkbox]:checked', m.bg).map(i => i.value) : null);
     });
-    document.body.appendChild(bg);
+    m.bg.querySelector('[data-r="0"]').focus();
   });
 }
 

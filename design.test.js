@@ -240,30 +240,36 @@ test('L01: favicon.svg é o ícone do Conceito B, com troca de cor em aba escura
   assert.doesNotMatch(svg, /#0b7f3e|--opt-4/); // sem verde
 });
 
-test('L02: header das 4 telas com símbolo (28 px) e wordmark em texto; bolinha antiga removida', () => {
+test('L02/K02: header das 4 telas com o "Q" (símbolo de 28 px) seguido de "uiz" e "Hiro" em texto; bolinha antiga removida', () => {
   for (const f of HEADER_PAGES) {
     assert.doesNotMatch(read(f), /class="dot"/, f);
     const inner = logoLink(f);
     const svg = (/<svg[\s\S]*?<\/svg>/.exec(inner) || [''])[0];
     assertMark(svg, 28, f);
-    assert.ok(inner.indexOf('<svg') < inner.indexOf('Quiz'), `${f}: símbolo antes do wordmark`);
-    assert.match(inner, /<span class="wm">Quiz <span class="wm-ao">ao<\/span> Vivo<\/span>/, f);
-    assert.doesNotMatch(inner, /<img|®|™/, f);
+    assert.ok(inner.indexOf('<svg') < inner.indexOf('wm-uiz'), `${f}: símbolo antes do wordmark`);
+    // "uiz" e "Hiro" sem espaço entre eles (lidos como "QuizHiro"); o wordmark visível é aria-hidden (nome vem do sr-only)
+    assert.match(inner, /<span class="wm" aria-hidden="true"><span class="wm-uiz">uiz<\/span><span class="wm-hiro">Hiro<\/span><\/span>/, f);
+    assert.doesNotMatch(inner, /<img|®|™|wm-ao/, f);
   }
+  assert.doesNotMatch(appCss, /\.wm-ao/, 'a classe .wm-ao deixou de existir');
   assert.doesNotMatch(appCss, /\.logo \.dot/);
   // tokens próprios do logo, em hexadecimal fixo (não seguem --opt-* nem a marca do cliente)
   for (const [k, v] of Object.entries(LOGO_COLORS)) assert.strictEqual(tokens[k], v, k);
   for (let i = 0; i <= 4; i++) assert.ok(appCss.includes(`.logo-mark .m${i} { stroke: var(${i ? '--logo-' + i : '--logo-ink'}); }`), `regra .logo-mark .m${i}`);
-  // wordmark: estilo só em app.css, Montserrat 800 / "ao" 500 em --ink-2, 1,15 rem, sem caixa alta
-  assert.match(appCss, /\.logo \.wm \{[^}]*font-family: "Montserrat", var\(--font-sans\);[^}]*font-weight: 800;[^}]*\}/);
-  assert.match(appCss, /\.logo \.wm-ao \{[^}]*font-weight: 500;[^}]*color: var\(--ink-2\);[^}]*\}/);
-  assert.match(appCss, /\.logo \{[^}]*font-size: 1\.15rem;[^}]*\}/);
-  assert.doesNotMatch(/\.logo[^{]*\{[^}]*\}/g.exec(appCss)[0], /text-transform/);
+  // wordmark (4.0, K02): estilo só em app.css, Montserrat; "uiz" 700 e "Hiro" 900; 1,5 rem; sem caixa alta
+  assert.match(appCss, /\.logo \.wm \{[^}]*font-family: "Montserrat", var\(--font-sans\);[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-uiz \{[^}]*font-weight: 700;[^}]*color: var\(--ink\);[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-hiro \{[^}]*font-weight: 900;[^}]*color: var\(--qh-red\);[^}]*\}/);
+  assert.match(appCss, /\.logo \{[^}]*font-size: 1\.5rem;[^}]*\}/);
+  for (const m of appCss.matchAll(/\.logo[^{]*\{[^}]*\}/g)) assert.doesNotMatch(m[0], /text-transform/);
 });
 
-test('L03: link do logo com nome "Quiz ao Vivo", sem aria-label, símbolo aria-hidden e 44 px de toque', () => {
+// nome acessível: texto do link sem o que está em aria-hidden (símbolo e wordmark visível)
+const accName = html => textOf(html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<span class="wm" aria-hidden="true">[\s\S]*<\/span>/, ''));
+test('L03/K02: link do logo com nome acessível "QuizHiro", sem aria-label, símbolo aria-hidden e 44 px de toque', () => {
   for (const f of HEADER_PAGES) {
-    assert.strictEqual(textOf(logoLink(f)), 'Quiz ao Vivo', f);
+    assert.strictEqual(accName(logoLink(f)), 'QuizHiro', f);
+    assert.match(logoLink(f), /<span class="sr-only">QuizHiro<\/span>/, f);
     assert.doesNotMatch(read(f), /<a class="logo"[^>]*aria-label/, f);
     assert.match(logoLink(f), /<svg[^>]*aria-hidden="true"/, f);
   }
@@ -287,4 +293,225 @@ test('L05: símbolo de 32 px, aria-hidden, acima de "Entrar no quiz" só na tela
   // só na tela de código: nenhuma outra tela do celular nem do telão leva o símbolo do produto
   assert.strictEqual((play.match(/<svg class="logo-mark/g) || []).length, 1, 'play.html');
   for (const f of ['play-ui.js', 'host.html', 'host.js', 'branding.js']) assert.doesNotMatch(read(f), /logo-mark|class="wm/, f);
+});
+
+// ---------------- 4.0.0 "QuizHiro + vermelho" (docs/backlog-v4.md, K01 a K10)
+const QH = { '--qh-red': '#c8102e', '--qh-red-hover': '#a30d25', '--qh-red-soft': '#fdecee', '--qh-on-red': '#ffffff', '--qh-on-red-2': '#ffd9de' };
+const QH_TOKEN_RE = /--qh-/;
+
+test('K01: títulos das abas e favicon com o nome QuizHiro; celular continua "Participar do quiz"', () => {
+  const titles = {
+    'admin.html': 'QuizHiro · Administração', 'editor.html': 'Editar quiz · QuizHiro', 'host.html': 'Apresentação · QuizHiro',
+    'preview.html': 'Pré-visualização · QuizHiro', 'stress.html': 'Teste de carga · QuizHiro', 'play.html': 'Participar do quiz',
+  };
+  for (const [f, t] of Object.entries(titles)) assert.strictEqual((/<title>([^<]*)<\/title>/.exec(read(f)) || [])[1], t, f);
+  assert.match(read('favicon.svg'), /<title id="t">QuizHiro<\/title>/);
+  assert.match(read('admin.html'), /textContent = `QuizHiro \$\{v\.version\}`/, 'rodapé do /admin');
+  assert.match(read('server.js'), /`QuizHiro \$\{APP_VERSION\} rodando em/, 'log de inicialização');
+  assert.match(read('server.js'), /res\.attachment\('modelo-quizhiro\.xlsx'\)/);
+  for (const f of ['export.js', 'sheet.js']) assert.match(read(f), /wb\.creator = 'QuizHiro';/, f);
+  assert.match(read('sheet.js'), /crie o quiz no QuizHiro/);
+  const pkg = require('./package.json');
+  assert.strictEqual(pkg.name, 'quiz-ao-vivo', 'nome técnico do pacote não muda (PK-04)');
+  assert.match(pkg.description, /^QuizHiro/);
+  assert.match(read('README.md'), /^# QuizHiro\n/);
+  assert.match(read('README.md'), /modelo-quizhiro\.xlsx/);
+  // backup continua compatível (PK-04)
+  assert.match(read('admin.html'), /app: 'quiz-ao-vivo'/);
+});
+
+test('K01: nenhum "Quiz ao Vivo" nos arquivos do produto (fora as exceções da PK-04/PK-07) e nenhum "KaHiro"', () => {
+  const files = fs.readdirSync(__dirname).filter(f => /\.(html|js|css|json|md|svg)$|^Dockerfile$/.test(f) && !/\.test\.js$|^package-lock\.json$/.test(f));
+  files.push(...fs.readdirSync(path.join(__dirname, 'tools')).map(f => 'tools/' + f).filter(f => /\.js$/.test(f)));
+  const bad = [];
+  for (const f of files) {
+    read(f).split('\n').forEach((line, i) => {
+      if (/kahiro/i.test(line)) bad.push(`${f}:${i + 1}: KaHiro`);
+      if (!/quiz ao vivo/i.test(line)) return;
+      if (f === 'admin.html' && /quando um quiz ao vivo é encerrado/.test(line)) return; // frase descritiva (PK-07)
+      if (f === 'README.md' && /se chamava "Quiz ao Vivo"/.test(line)) return;       // menção histórica
+      bad.push(`${f}:${i + 1}: ${line.trim().slice(0, 80)}`);
+    });
+  }
+  assert.deepStrictEqual(bad, []);
+});
+
+test('K03: tokens da marca no :root com os valores da CX §D; palco e --color-primary global intocados', () => {
+  for (const [k, v] of Object.entries(QH)) assert.strictEqual(tokens[k], v, k);
+  assert.strictEqual(tokens['--danger-ink'], '#a8202a', 'perigo reaproveita --danger-ink');
+  // valores globais da 3.3.1 continuam (o palco usa)
+  assert.strictEqual(tokens['--color-primary'], '#3b3fd8');
+  assert.strictEqual(tokens['--focus-ring'], 'var(--color-primary)');
+  assert.strictEqual(tokens['--opt-1'], '#c8303a');
+  assert.strictEqual(tokens['--logo-2'], '#c8303a');
+  // o vermelho da marca não é alternativa nem logo
+  for (const [k, v] of Object.entries(tokens)) if (/^--(opt|logo|stage|rank)-/.test(k)) assert.notStrictEqual(v.toLowerCase(), '#c8102e', k);
+});
+
+test('K03: escopo da área do apresentador só em admin.html e editor.html; palco não cita os tokens novos', () => {
+  for (const f of ['admin.html', 'editor.html']) assert.match(read(f), /<body class="presenter-area">/, f);
+  for (const f of ['host.html', 'play.html', 'preview.html', 'stress.html']) assert.doesNotMatch(read(f), /presenter-area/, f);
+  for (const f of STAGE_FILES) assert.doesNotMatch(read(f), QH_TOKEN_RE, `${f} não pode citar os tokens --qh-*`);
+  const scope = /body\.presenter-area \{([^}]*)\}/.exec(appCss);
+  assert.ok(scope, 'bloco de escopo body.presenter-area');
+  for (const [k, v] of [['--color-primary', '--qh-red'], ['--color-primary-hover', '--qh-red-hover'], ['--color-primary-soft', '--qh-red-soft'], ['--focus-ring', '--qh-red'], ['--brand', '--qh-red']]) {
+    assert.match(scope[1], new RegExp(`${k}: var\\(${k === '--brand' ? '--qh-red' : v}\\);`), k);
+  }
+  // fora do escopo, os tokens novos só aparecem no logo positivo e em regras .presenter-area (nunca em regra global do palco)
+  const outside = stripComments(appCss.slice(0, rootStart) + appCss.slice(rootEnd));
+  for (const rule of outside.match(/[^{}]+\{[^}]*--qh-[^}]*\}/g) || []) {
+    const sel = rule.split('{')[0].trim();
+    assert.ok(/presenter-area/.test(sel) || sel === '.logo .wm-hiro', `regra com --qh-* fora do escopo: ${sel}`);
+  }
+});
+
+test('K03 (PK-03): miniatura do celular no editor usa o botão do palco, não o vermelho', () => {
+  assert.match(appCss, /\.mini-btn \{[^}]*background: var\(--stage-cta-bg\);[^}]*color: var\(--stage-cta-ink\);/);
+});
+
+test('K04: cabeçalho vermelho, logo negativo com placa branca, anel de foco duplo, selos neutros e capa padrão clara', () => {
+  assert.match(appCss, /\.presenter-area \.topbar \{[^}]*background: var\(--qh-red\);/);
+  assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-uiz \{ color: var\(--qh-on-red-2\); \}/);
+  assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-hiro \{ color: var\(--qh-on-red\); \}/);
+  assert.match(appCss, /\.presenter-area \.topbar \.logo-mark \{[^}]*background: var\(--surface\);[^}]*border-radius: 30%;/);
+  assert.match(appCss, /body\.presenter-area :focus-visible \{ outline: 2px solid var\(--focus-ring\); outline-offset: 2px; box-shadow: 0 0 0 2px var\(--surface\); \}/);
+  assert.match(appCss, /\.presenter-area \.badge:not\(\.ok\):not\(\.warn\):not\(\.bad\) \{ background: var\(--surface-2\); color: var\(--ink-2\); \}/);
+  assert.match(appCss, /\.quiz-card \.cover \{[^}]*background: linear-gradient\(135deg, var\(--surface-2\), var\(--surface\)\);/);
+  assert.doesNotMatch(appCss, /var\(--color-primary\), var\(--opt-2\)/, 'sem o degradê azul da 3.3');
+});
+
+test('K05: diálogos de perigo abrem com foco em "Cancelar", alertdialog, Esc fecha e o botão tem ícone + verbo', () => {
+  const common = read('common.js');
+  assert.match(common, /role="\$\{alert \? 'alertdialog' : 'dialog'\}" aria-modal="true"/);
+  assert.match(common, /e\.key === 'Escape'/);
+  assert.match(common, /opener\.focus\(\)/, 'o foco volta para quem abriu');
+  assert.match(common, /m\.bg\.querySelector\(danger \? '\[data-r="0"\]' : '\[data-r="1"\]'\)\.focus\(\)/, 'confirmDialog: Cancelar com perigo');
+  assert.match(common, /class="danger-solid"><span aria-hidden="true">\$\{esc\(opts\.icon \|\| '🗑'\)\}<\/span>/);
+  assert.match(common, /danger-solid"><span aria-hidden="true">🗑<\/span> Excluir selecionados/);
+  assert.doesNotMatch(common, /style="background:var\(--danger\)/, 'o sólido de perigo vem da classe .danger-solid');
+  // todas as chamadas de perigo usam "verbo + objeto" (nunca "OK", "Confirmar" ou só o verbo)
+  const calls = ['admin.html', 'editor.js', 'host.js'].flatMap(f => [...read(f).matchAll(/confirmDialog\((?:(?!confirmDialog\()[\s\S]){0,400}?'([^']+)', true[,)]/g)].map(m => [f, m[1]]));
+  assert.ok(calls.length >= 7, `chamadas de perigo encontradas: ${calls.length}`);
+  for (const [f, label] of calls) {
+    assert.ok(label && /^\S+ \S+/.test(label) && !/^(OK|Confirmar)$/.test(label), `${f}: botão "${label}"`);
+  }
+  for (const v of ['Excluir quiz', 'Excluir resultado', 'Descartar cópia']) assert.ok(read('admin.html').includes(`'${v}', true`), v);
+  assert.ok(read('editor.js').includes("'Excluir pergunta', true"));
+  for (const v of ['Encerrar quiz', 'Remover participante', 'Reiniciar sessão']) assert.ok(read('host.js').includes(`'${v}', true`), v);
+  // texto da CX para "Excluir quiz"
+  assert.match(read('admin.html'), /`As \$\{n\} perguntas e a aparência serão apagadas`/);
+  assert.match(read('admin.html'), /\$\{what\} deste navegador\. Não dá para desfazer\. Os resultados já salvos continuam em Resultados\./);
+  assert.match(read('admin.html'), /title: `Excluir "\$\{q\.title \|\| 'Sem título'\}"\?`/);
+  // sólido de perigo: --danger-solid (na área do apresentador = #a8202a; no telão continua --danger, DK-02)
+  assert.match(appCss, /\.danger-solid \{ background: var\(--danger-solid\);/);
+  assert.strictEqual(tokens['--danger-solid'], 'var(--danger)');
+  assert.match(/body\.presenter-area \{([^}]*)\}/.exec(appCss)[1], /--danger-solid: var\(--danger-ink\);/);
+});
+
+test('K06: cartão do quiz com "▶ Abrir sala", "Editar" e menu "⋯" (Pré-visualizar, Duplicar, separador, Excluir quiz…)', () => {
+  const admin = read('admin.html');
+  assert.match(admin, />▶ Abrir sala<\/button>/);
+  assert.match(admin, /data-menu aria-haspopup="menu" aria-expanded="false" aria-controls="qm-\$\{esc\(q\.id\)\}" aria-label="Mais ações de \$\{esc\(q\.title \|\| 'Sem título'\)\}">⋯<\/button>/);
+  const menu = /<div class="qmenu hidden" role="menu"[\s\S]*?<\/div>/.exec(admin)[0];
+  const order = ['👁</span> Pré-visualizar', '⧉</span> Duplicar', '<hr>', 'class="menu-danger" data-act="del"><span aria-hidden="true">🗑</span> Excluir quiz…'];
+  let at = -1;
+  for (const o of order) { const i = menu.indexOf(o); assert.ok(i > at, `ordem do menu: ${o}`); at = i; }
+  assert.strictEqual((menu.match(/role="menuitem"/g) || []).length, 3);
+  // teclado: setas, Home/End, Esc devolve o foco ao "⋯", Tab e clique fora fecham
+  for (const k of ['ArrowDown', 'ArrowUp', 'Home', 'End', 'Escape', 'Tab']) assert.ok(admin.includes(`e.key === '${k}'`), k);
+  assert.match(appCss, /\.qmenu \[role="menuitem"\] \{[^}]*min-height: var\(--tap-min\);/);
+  // aparência do perigo fora do diálogo: texto/contorno --danger-ink, nunca fundo sólido nem o vermelho da marca
+  assert.match(appCss, /\.qmenu \.menu-danger \{ color: var\(--danger-ink\); \}/);
+  assert.match(appCss, /\.danger-outline \{ background: var\(--surface\); border-color: var\(--danger-ink\); color: var\(--danger-ink\); \}/);
+  for (const rule of appCss.match(/[^{}]*(danger-outline|menu-danger)[^{]*\{[^}]*\}/g)) assert.doesNotMatch(rule, /--qh-red|--color-primary|--danger-solid/, rule);
+  // demais ações destrutivas: contorno + 🗑 + verbo; remover imagem/alternativa é neutro
+  assert.match(admin, /class="small danger-outline" data-del-result=[^>]*><span aria-hidden="true">🗑<\/span> Excluir<\/button>/);
+  assert.match(admin, /class="small danger-outline" data-discard=[^>]*><span aria-hidden="true">🗑<\/span> Descartar<\/button>/);
+  const ed = read('editor.js');
+  assert.match(ed, /class="small danger-outline" data-a="del" aria-label="Excluir pergunta \$\{i \+ 1\}"><span aria-hidden="true">🗑<\/span> Excluir<\/button>/);
+  assert.match(ed, /class="icon ghost small opt-rm" data-rmopt="\$\{j\}" title="Remover alternativa \$\{LETTERS\[j\]\}" aria-label="Remover alternativa \$\{LETTERS\[j\]\}"/);
+  for (const [f, t] of [['admin.html', admin], ['editor.js', ed]]) assert.doesNotMatch(t, /ghost danger/, `${f}: sem "ghost danger"`);
+  assert.match(appCss, /\.opt-rm \{ color: var\(--ink-2\); \}/);
+});
+
+test('K07: pendência em âmbar com ⚠ (cartão, editor, sala sem perguntas e aviso de contraste)', () => {
+  const admin = read('admin.html'), ed = read('editor.js');
+  assert.match(admin, /<span class="badge warn"[^>]*>⚠ Incompleto: \$\{errors\.length\} pendência/);
+  assert.match(admin, /<span class="badge warn">⚠ Sem perguntas<\/span>/);
+  assert.match(ed, /<summary class="badge warn"[^>]*>⚠ \$\{errors\.length\} pendência/);
+  assert.match(ed, /<span class="badge ok">✓ Pronto para iniciar<\/span>/);
+  assert.match(ed, /const icon = c\.level === 'ok' \? '' : '<span aria-hidden="true">⚠<\/span> '/);
+  assert.match(appCss, /\.errors \{ background: var\(--warning-soft\); border: 1px solid var\(--warning\); color: var\(--warning-soft-ink\);/);
+});
+
+test('K08: erro de sistema com faixa (ícone, título e saída), toast de erro e login com ⛔', () => {
+  const ed = read('editor.js'), admin = read('admin.html');
+  assert.match(read('editor.html'), /<div id="saveError" role="alert"><\/div>/);
+  assert.match(ed, /<p class="sys-error-title"><span aria-hidden="true">⛔<\/span> Não foi possível salvar<\/p>/);
+  assert.match(ed, /data-retry-save>Tentar de novo<\/button>/);
+  assert.doesNotMatch(ed, /setStatus\('Erro ao salvar'\)/);
+  assert.match(appCss, /\.sys-error \{[^}]*border-left: 6px solid var\(--danger-ink\);/);
+  assert.match(appCss, /\.presenter-area #toast\.bad \{ background: var\(--danger-ink\); \}/);
+  assert.match(appCss, /\.presenter-area #toast\.bad::before \{ content: "⛔ "; \}/);
+  assert.match(appCss, /^#toast\.bad \{ background: var\(--danger\); \}/m, 'toast do telão continua como na 3.3.1');
+  assert.match(admin, /\$\('#loginErr'\)\.textContent = '⛔ ' \+ err\.message;/);
+  assert.match(admin, /id="loginErr" class="small" role="alert" style="color:var\(--danger-ink\)/);
+  assert.match(appCss, /\.import-panel\.is-error \{[^}]*border-left: 6px solid var\(--danger-ink\);/);
+  assert.strictEqual((admin.match(/<span aria-hidden="true">⛔<\/span>/g) || []).length, 3, 'painel de importação com ⛔ (DK-04)');
+  assert.match(admin, /data-import-again="\$\{esc\(st\.code\)\}">Importar de novo<\/button>/);
+});
+
+test('K09: contrastes da tabela da CX §D (WCAG 2.1 AA), com contrast.js', () => {
+  const rows = [
+    // [texto, fundo, mínimo (valor da tabela, arredondado para baixo), uso]
+    [QH['--qh-on-red'], QH['--qh-red'], 5.88, 'botão principal, cabeçalho, "Hiro"'],
+    [QH['--qh-on-red'], QH['--qh-red-hover'], 7.9, 'hover/pressionado (tabela: 8,0)'],
+    [QH['--qh-red'], hex('--surface'), 5.88, '"Hiro" no branco, links'],
+    [QH['--qh-red'], hex('--surface-2'), 4.5, 'número da pergunta, barra inferior'],
+    [QH['--qh-red'], QH['--qh-red-soft'], 5.15, 'seleção'],
+    [hex('--ink'), QH['--qh-red-soft'], 15.8, 'texto sobre a marca suave'],
+    [QH['--qh-on-red-2'], QH['--qh-red'], 4.5, '"uiz" e links do cabeçalho'],
+    [hex('--danger-ink'), hex('--surface'), 7.22, 'perigo fora do diálogo, erro'],
+    [hex('--on-primary'), hex('--danger-ink'), 7.22, 'botão do diálogo de perigo, toast de erro'],
+    [hex('--danger-ink'), hex('--danger-soft'), 4.5, 'aviso de contraste muito baixo'],
+    [hex('--warning-soft-ink'), hex('--warning-soft'), 4.5, 'pendência'],
+    [hex('--ink-2'), hex('--surface-2'), 4.5, 'selos neutros'],
+  ];
+  for (const [fg, bg, min, uso] of rows) {
+    const r = contrastRatio(fg, bg);
+    assert.ok(r >= min && r >= 4.5, `${uso}: ${fg} sobre ${bg} = ${r.toFixed(2)}:1 (mínimo ${min})`);
+  }
+  // anel de foco duplo: vermelho contra o branco e branco contra o vermelho (componente gráfico ≥ 3:1)
+  assert.ok(contrastRatio(QH['--qh-red'], hex('--surface')) >= 3);
+  assert.ok(contrastRatio(hex('--surface'), QH['--qh-red']) >= 3);
+});
+
+// ---------------- ressalvas da QA da 4.0 (docs/qa-v4.0.md)
+test('QA 4.0 D1: tabelas do /admin rolam dentro do cartão (a página não rola para o lado em 360 px)', () => {
+  const admin = read('admin.html');
+  assert.strictEqual((admin.match(/<div class="card table-wrap"><table class="list">/g) || []).length, 2);
+  assert.doesNotMatch(admin, /<div class="card"><table class="list">/);
+  assert.match(appCss, /\.table-wrap \{ overflow-x: auto;/);
+});
+
+test('QA 4.0 D2: diálogos modais prendem o foco (Tab e Shift+Tab circulam dentro do diálogo)', () => {
+  const common = read('common.js');
+  assert.match(common, /if \(e\.key !== 'Tab'\) return;/);
+  assert.match(common, /if \(e\.shiftKey && \(document\.activeElement === first \|\| !inside\)\) \{ e\.preventDefault\(\); last\.focus\(\); \}/);
+  assert.match(common, /else if \(!e\.shiftKey && \(document\.activeElement === last \|\| !inside\)\) \{ e\.preventDefault\(\); first\.focus\(\); \}/);
+});
+
+test('QA 4.0 D4/D5: faixa de erro sempre visível na barra inferior, foco volta após "Tentar de novo" e sem rejeição solta', () => {
+  const html = read('editor.html'), ed = read('editor.js');
+  assert.match(html, /<div class="savebar">[\s\S]*<div id="saveError" role="alert"><\/div>[\s\S]*<div class="inner">/);
+  assert.match(html, /<span id="saveStatus" class="muted small" tabindex="-1"><\/span>/);
+  assert.match(ed, /focusBeforeError && focusBeforeError\.isConnected \? focusBeforeError : \$\('#saveStatus'\)/);
+  assert.doesNotMatch(ed, /setTimeout\(save,/);
+  // toda chamada de save() trata a falha (await dentro de try, .catch, ou .then(...).catch)
+  for (const m of ed.matchAll(/(?<!function |await )save\(\)(.{0,60})/g)) assert.match(m[1], /\.catch\(|\.then\(.*/, `save() sem tratamento: ${m[0]}`);
+});
+
+test('QA 4.0 D6: "Reiniciar sem salvar" (telão) com ícone, como os demais botões de perigo', () => {
+  assert.match(read('host.js'), /\{ value: 'nosave', label: 'Reiniciar sem salvar', danger: true, icon: '↻' \}/);
+  assert.match(read('common.js'), /\$\{c\.icon \? `<span aria-hidden="true">\$\{esc\(c\.icon\)\}<\/span> ` : ''\}/);
 });

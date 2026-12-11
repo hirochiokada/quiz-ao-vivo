@@ -48,6 +48,16 @@
      cliente; se as alternativas mudarem de cor, o logo não muda junto. Sem verde. Sem troca em tema escuro (fundo sempre branco). */
   --logo-1: #3b3fd8; --logo-2: #c8303a; --logo-3: #e9a100; --logo-4: #8e4ec6; --logo-ink: #14142b;
 
+  /* 4.0.0 QuizHiro (proposta da CX, seção D): cores da marca. Só são ligadas na área do apresentador
+     (body.presenter-area: admin.html e editor.html); telão, celular, prévia e teste de carga não citam estes tokens
+     (teste K03). O perigo reaproveita --danger-ink (#a8202a); o vermelho da marca nunca é perigo nem alternativa. */
+  --qh-red: #c8102e;        /* marca: cabeçalho, botão principal, links, seleção, "Hiro" no branco (5,9:1 com o branco) */
+  --qh-red-hover: #a30d25;  /* hover/pressionado (branco sobre ele: 8,0:1) */
+  --qh-red-soft: #fdecee;   /* marca suave: seleção, fundo */
+  --qh-on-red: #ffffff;     /* texto sobre a marca */
+  --qh-on-red-2: #ffd9de;   /* texto secundário no cabeçalho e "uiz" no vermelho (4,6:1) */
+  --danger-solid: var(--danger);  /* botão de confirmar perigo nos diálogos; na área do apresentador vira --danger-ink */
+
   /* estados (não mudam com a marca do cliente) */
   --success: #0b7f3e; --success-ink: #0a6b34; --success-soft: #dcf7e7;
   --danger:  #c8303a; --danger-ink:  #a8202a; --danger-soft:  #fde3e4;
@@ -170,10 +180,13 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 /* em telas estreitas (360 px) os itens podem ir para uma segunda linha, sempre dentro da barra (PR-04) */
 .topbar .inner { max-width: 1100px; margin: 0 auto; padding: .8rem 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
 /* logo 3.2.0: símbolo de 28 px + wordmark em texto. A Montserrat só é baixada nas telas com este header. */
-.logo { font-size: 1.15rem; line-height: 1.2; display: inline-flex; align-items: center; gap: .5rem; min-height: var(--tap-min); white-space: nowrap; flex-shrink: 0; color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
+.logo { font-size: 1.5rem; line-height: 1.2; display: inline-flex; align-items: center; gap: .1rem; min-height: var(--tap-min); white-space: nowrap; flex-shrink: 0; color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
 .logo .logo-mark { flex-shrink: 0; }
-.logo .wm { font-family: "Montserrat", var(--font-sans); font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
-.logo .wm-ao { font-weight: 500; color: var(--ink-2); }
+.logo .wm { font-family: "Montserrat", var(--font-sans); letter-spacing: -0.02em; color: var(--ink); }
+/* 4.0.0: o símbolo é o "Q"; depois vem "uiz" (700) e "Hiro" (900), sem espaço. Versão sobre o branco (prévia e teste de
+   carga): "uiz" em --ink e "Hiro" no vermelho da marca. A versão sobre o vermelho fica no bloco da área do apresentador. */
+.logo .wm-uiz { font-weight: 700; color: var(--ink); }
+.logo .wm-hiro { font-weight: 900; color: var(--qh-red); }
 /* símbolo do produto (header e tela de código do celular): cores pelos tokens --logo-* */
 .logo-mark .m1 { stroke: var(--logo-1); }
 .logo-mark .m2 { stroke: var(--logo-2); }
@@ -185,13 +198,16 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .section-title:first-child { margin-top: 0; }
 
 .quiz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
-.quiz-card { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.quiz-card .cover { height: 120px; background: linear-gradient(135deg, var(--color-primary), var(--opt-2)); background-size: cover; background-position: center; }
+.quiz-card { display: flex; flex-direction: column; padding: 0; }
+/* 4.0.0: capa padrão neutra e clara (nem o degradê azul da 3.3 nem um bloco vermelho) */
+.quiz-card .cover { height: 120px; background: linear-gradient(135deg, var(--surface-2), var(--surface)); background-size: cover; background-position: center; border-bottom: 1px solid var(--border); border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
 .quiz-card .body { padding: 1rem; flex: 1; }
-.quiz-card .actions { padding: .75rem 1rem; border-top: 1px solid var(--border); display: flex; gap: .4rem; flex-wrap: wrap; }
+.quiz-card .actions { padding: .75rem 1rem; border-top: 1px solid var(--border); display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; position: relative; }
 .quiz-card h3 { font-size: 1.05rem; margin-bottom: .25rem; }
 
 table.list { width: 100%; border-collapse: collapse; }
+/* tabela larga rola dentro do próprio cartão; a página não rola para o lado em 360 px (QA 4.0, D1) */
+.table-wrap { overflow-x: auto; max-width: 100%; }
 table.list th, table.list td { text-align: left; padding: .6rem .5rem; border-bottom: 1px solid var(--border); font-size: .92rem; }
 table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .8125rem; text-transform: uppercase; letter-spacing: .03em; }
 
@@ -213,9 +229,11 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .opt-chip { width: 34px; height: 34px; border-radius: 9px; font-weight: var(--fw-black); display: grid; place-items: center; flex-shrink: 0; }
 .opt-correct { display: flex; align-items: center; gap: .3rem; font-size: .85rem; white-space: nowrap; cursor: pointer; }
 .opt-correct input { accent-color: var(--success); width: 1.1rem; height: 1.1rem; }
+.opt-rm { color: var(--ink-2); } /* remover alternativa: ação reversível, ícone neutro (K06) */
 .img-drop { border: 2px dashed var(--border-input); border-radius: var(--radius-md); padding: .75rem; text-align: center; color: var(--ink-2); font-size: .9rem; position: relative; }
 .img-drop img { max-height: 160px; border-radius: var(--radius-sm); display: block; margin: 0 auto .5rem; }
-.errors { background: var(--danger-soft); border: 1px solid var(--danger); color: var(--danger-ink); border-radius: var(--radius-md); padding: .75rem 1rem; font-size: .9rem; }
+/* 4.0.0 (K07): pendência é âmbar, não vermelho */
+.errors { background: var(--warning-soft); border: 1px solid var(--warning); color: var(--warning-soft-ink); border-radius: var(--radius-md); padding: .75rem 1rem; font-size: .9rem; }
 .errors ul { margin: .3rem 0 0; padding-left: 1.2rem; }
 .img-drop .help-2 { margin: .2rem 0 0; font-size: var(--fs-xs); } /* segunda linha da ajuda: --ink-2 sobre o cartão (6,48:1) */
 
@@ -276,7 +294,7 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .mini-card { background: var(--surface); color: var(--ink); border-radius: 8px; padding: 6px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 4px; }
 .mini-ptitle { font-weight: var(--fw-black); font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-input { border: 1px solid var(--border-input); border-radius: 4px; padding: 2px; color: var(--ink-2); }
-.mini-btn { background: var(--color-primary); color: var(--on-primary); border-radius: 4px; padding: 3px; font-weight: var(--fw-bold); }
+.mini-btn { background: var(--stage-cta-bg); color: var(--stage-cta-ink); border-radius: 4px; padding: 3px; font-weight: var(--fw-bold); }
 .savebar { position: sticky; bottom: 0; background: var(--surface-2); border-top: 1px solid var(--border); padding: .8rem 1.25rem; z-index: 5; }
 .savebar .inner { max-width: 1100px; margin: 0 auto; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 
@@ -347,6 +365,57 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .import-panel .import-title { margin-top: 0; padding-right: 3rem; }
 .import-panel .import-title:focus { outline: none; }
 .import-panel .import-close { position: absolute; top: .5rem; right: .5rem; min-height: var(--tap-min); }
-.import-panel.is-error { border: 2px solid var(--danger-ink); }
+.import-panel.is-error { border: 1px solid var(--border); border-left: 6px solid var(--danger-ink); } /* 4.0.0 (K08): padrão da faixa de erro */
 .import-panel.is-error .import-title { color: var(--danger-ink); font-weight: var(--fw-bold); }
 .list button[data-import] { min-height: var(--tap-min); }
+
+/* ===== 4.0.0 QuizHiro: ações de perigo, menu "⋯", faixa de erro (valem em qualquer página que as use) ===== */
+/* botão de confirmar perigo: só dentro dos diálogos de confirmação (common.js) */
+.danger-solid { background: var(--danger-solid); border-color: var(--danger-solid); color: var(--on-primary); }
+.danger-solid:hover { background: var(--danger-solid); border-color: var(--danger-solid); }
+/* perigo fora do diálogo: contorno, ícone e verbo, nunca fundo sólido */
+.danger-outline { background: var(--surface); border-color: var(--danger-ink); color: var(--danger-ink); }
+.danger-outline:hover { background: var(--danger-soft); border-color: var(--danger-ink); }
+.modal h2 { font-size: var(--fs-lg); margin-bottom: .4rem; }
+/* menu "Mais ações" do cartão do quiz (K06) */
+.qmenu { position: absolute; right: .75rem; bottom: calc(100% - .25rem); z-index: 20; min-width: 220px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-2); padding: .3rem; }
+.qmenu [role="menuitem"] { display: flex; width: 100%; min-height: var(--tap-min); align-items: center; gap: .5rem; border: 1px solid transparent; background: transparent; border-radius: var(--radius-sm); padding: .5rem .7rem; color: var(--ink); text-decoration: none; font-weight: var(--fw-medium); }
+.qmenu [role="menuitem"]:hover { background: var(--surface-2); }
+.qmenu hr { border: 0; border-top: 1px solid var(--border); margin: .3rem 0; }
+.qmenu .menu-danger { color: var(--danger-ink); }
+.qmenu .menu-danger:hover { background: var(--surface); border-color: var(--danger-ink); }
+/* erro de sistema (K08): faixa branca, borda esquerda no tom de perigo, ícone, título e o que fazer */
+.sys-error { background: var(--surface); border: 1px solid var(--border); border-left: 6px solid var(--danger-ink); border-radius: var(--radius-md); padding: .8rem 1rem; margin-bottom: 1rem; box-shadow: var(--shadow-1); }
+.sys-error .sys-error-title { color: var(--danger-ink); font-weight: var(--fw-bold); margin: 0 0 .25rem; }
+.sys-error p { margin: 0 0 .6rem; }
+/* editor: a faixa fica na barra inferior fixa, sempre visível, mesmo editando a última pergunta (QA 4.0, D4) */
+.savebar .sys-error { max-width: 1100px; margin: 0 auto .6rem; }
+
+/* ===== 4.0.0 QuizHiro: área do apresentador em vermelho (só body.presenter-area = admin.html e editor.html) =====
+   O valor global de --color-primary (#3b3fd8) continua o do palco; aqui ele é trocado só dentro do escopo. */
+body.presenter-area {
+  --color-primary: var(--qh-red); --color-primary-hover: var(--qh-red-hover); --color-primary-soft: var(--qh-red-soft);
+  --on-primary: var(--qh-on-red); --focus-ring: var(--qh-red);
+  --brand: var(--qh-red); --brand-ink: var(--qh-on-red); --brand-soft: var(--qh-red-soft);
+  --danger-solid: var(--danger-ink);
+}
+/* cabeçalho sólido vermelho com o logo negativo */
+.presenter-area .topbar { background: var(--qh-red); border-bottom-color: var(--qh-red); color: var(--qh-on-red); }
+.presenter-area .topbar .logo .wm-uiz { color: var(--qh-on-red-2); }
+.presenter-area .topbar .logo .wm-hiro { color: var(--qh-on-red); }
+.presenter-area .topbar .logo-mark { background: var(--surface); border-radius: 30%; padding: 2px; width: 32px; height: 32px; margin-right: .15rem; } /* placa branca: a fatia vermelha não some */
+.presenter-area .topbar .btn, .presenter-area .topbar button { color: var(--qh-on-red); background: transparent; border-color: transparent; }
+.presenter-area .topbar .btn:hover, .presenter-area .topbar button:hover, .presenter-area .topbar .btn:focus-visible, .presenter-area .topbar button:focus-visible, .presenter-area .topbar .logo:hover { background: var(--qh-red-hover); }
+.presenter-area .topbar .muted { color: var(--qh-on-red-2); }
+/* anel de foco duplo: 2 px branco + 2 px vermelho (visível no branco e no cabeçalho vermelho) */
+body.presenter-area :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: 0 0 0 2px var(--surface); }
+body.presenter-area .swatch:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--border-input); }
+body.presenter-area .swatch[aria-pressed="true"]:focus-visible { box-shadow: 0 0 0 3px var(--ink); }
+/* elementos de perigo: o anel usa o tom de perigo, nunca o vermelho da marca */
+body.presenter-area .danger-outline:focus-visible, body.presenter-area .menu-danger:focus-visible, body.presenter-area .danger-solid:focus-visible { outline-color: var(--danger-ink); }
+body.presenter-area .menu-danger:focus-visible { border-color: var(--danger-ink); }
+/* selos sem significado de estado ficam neutros (cinza), não vermelho suave */
+.presenter-area .badge:not(.ok):not(.warn):not(.bad) { background: var(--surface-2); color: var(--ink-2); }
+/* aviso rápido de erro: ícone e tom de perigo, nunca o vermelho da marca (no telão continua como na 3.3.1) */
+.presenter-area #toast.bad { background: var(--danger-ink); }
+.presenter-area #toast.bad::before { content: "⛔ "; }
