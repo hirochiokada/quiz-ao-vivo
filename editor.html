@@ -15,99 +15,156 @@
   <span id="saveStatus" class="muted small" tabindex="-1"></span>
 </div></header>
 
-<main class="container" id="app" style="padding-bottom:7rem">
-  <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start">
-    <section class="card">
-      <h2>Informações</h2>
-      <div class="field"><label for="title">Título do quiz</label><input id="title" type="text" maxlength="120" data-k="title"></div>
-      <div class="field"><label for="description">Descrição</label><textarea id="description" maxlength="1000" data-k="description"></textarea></div>
-      <div class="field"><label>Imagem de capa (opcional)</label><div id="cover"></div></div>
-      <div class="field"><label for="openingMessage">Mensagem de abertura</label><textarea id="openingMessage" maxlength="500" data-k="openingMessage" placeholder="Exibida na sala de espera. Ex.: Bem-vindos! Prepare o celular…"></textarea></div>
-      <div class="field"><label for="closingMessage">Mensagem de encerramento</label><textarea id="closingMessage" maxlength="500" data-k="closingMessage" placeholder="Exibida no final. Ex.: Obrigado por participar!"></textarea></div>
-    </section>
+<div id="edTabs" class="ed-tabs"><div class="inner" role="tablist" aria-label="Partes do quiz">
+  <button type="button" role="tab" id="tab-info" aria-controls="panel-info" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">1</span> <span class="tab-name">Informações</span> <span class="tab-st" id="st-info"></span></button>
+  <button type="button" role="tab" id="tab-questions" aria-controls="panel-questions" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">2</span> <span class="tab-name">Perguntas</span> <span class="tab-st" id="st-questions"></span></button>
+  <button type="button" role="tab" id="tab-look" aria-controls="panel-look" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">3</span> <span class="tab-name">Aparência</span> <span class="tab-st" id="st-look"></span></button>
+  <button type="button" role="tab" id="tab-rules" aria-controls="panel-rules" aria-selected="false" tabindex="-1"><span class="tab-n" aria-hidden="true">4</span> <span class="tab-name">Regras</span> <span class="tab-st" id="st-rules"></span></button>
+</div></div>
 
-    <section class="card">
-      <h2>Configurações</h2>
-      <div class="field"><label class="check"><input type="checkbox" data-s="speedScoring"><span><b>Pontuação por tempo</b><br><span class="muted small">Quem acerta mais rápido ganha mais pontos (de 100% até 50% da pontuação no fim do tempo). Desmarcado: pontuação fixa.</span></span></label></div>
-      <div class="field"><label class="check"><input type="checkbox" data-s="showCorrectAnswer"><span><b>Mostrar a resposta correta</b> após cada pergunta</span></label></div>
-      <div class="field"><label class="check"><input type="checkbox" data-s="showPersonalScore"><span><b>Mostrar pontuação individual</b> no celular de cada participante</span></label></div>
-      <div class="field"><label class="check"><input type="checkbox" data-s="showQuestionOnPhone" aria-describedby="phoneQHint"><span><b>Mostrar pergunta e alternativas no celular</b><br><span class="muted small" id="phoneQHint">Recomendado. Ajuda quem está longe do telão ou tem baixa visão.</span></span></label></div>
-      <div class="grid2 field">
-        <div><label for="rankingMode">Exibir classificação</label>
-          <select id="rankingMode" data-s="rankingMode">
-            <option value="during">Durante o quiz (você escolhe em quais perguntas)</option>
-            <option value="end">Somente no final</option>
-            <option value="never">Nunca</option>
-          </select></div>
-        <div><label for="rankingSize">Pessoas no ranking</label>
-          <select id="rankingSize" data-s="rankingSize">
-            <option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option>
-            <option value="20">Top 20</option><option value="0">Todos os participantes</option>
-          </select></div>
-      </div>
-      <div class="field"><label class="check"><input type="checkbox" data-s="shuffleQuestions"><span>Embaralhar a ordem das perguntas</span></label></div>
-      <div class="field"><label class="check"><input type="checkbox" data-s="shuffleOptions"><span>Embaralhar a ordem das alternativas</span></label></div>
-    </section>
+<main class="container ed-main" id="app" style="padding-bottom:7rem">
+  <section id="panel-info" role="tabpanel" aria-labelledby="tab-info" tabindex="0" hidden>
+    <div class="card ed-narrow">
+      <h2 class="sr-only">Informações</h2>
+        <div class="field"><label for="title">Título do quiz</label><input id="title" type="text" maxlength="120" data-k="title"></div>
+        <div class="field"><label for="description">Descrição</label><textarea id="description" maxlength="1000" data-k="description"></textarea></div>
+        <div class="field"><label>Imagem de capa (opcional)</label><div id="cover"></div></div>
+        <div class="field"><label for="openingMessage">Mensagem de abertura</label><textarea id="openingMessage" maxlength="500" data-k="openingMessage" placeholder="Exibida na sala de espera. Ex.: Bem-vindos! Prepare o celular…"></textarea></div>
+        <div class="field"><label for="closingMessage">Mensagem de encerramento</label><textarea id="closingMessage" maxlength="500" data-k="closingMessage" placeholder="Exibida no final. Ex.: Obrigado por participar!"></textarea></div>
+    </div>
+  </section>
 
-    <section class="card" aria-labelledby="brandTitle">
-      <h2 id="brandTitle" style="margin-bottom:.2rem">Aparência</h2>
-      <div class="field">
-        <p class="label-like" id="bThemeLabel" style="margin:0 0 .4rem">Tema <span class="muted small" style="font-weight:400">· vale para o telão e o celular, do começo ao fim</span></p>
-        <div id="bThemes" class="themes" role="radiogroup" aria-labelledby="bThemeLabel"></div>
-        <div id="bContrast" aria-live="polite"></div>
+  <section id="panel-questions" role="tabpanel" aria-labelledby="tab-questions" tabindex="0" hidden>
+    <div class="q-layout">
+      <div class="card q-side">
+        <h2 class="q-side-title">Perguntas <span id="qCount" class="muted" style="font-weight:500"></span></h2>
+        <ol id="qList" class="q-list" aria-label="Lista de perguntas"></ol>
+        <button id="addQ" type="button" style="width:100%;justify-content:center;border-style:dashed">+ Adicionar pergunta</button>
+        <p class="muted small" id="qListHelp" style="margin:.6rem 0 0">Arraste pelo ⠿ ou use Alt+↑ e Alt+↓ para reordenar.</p>
       </div>
-      <fieldset id="bFields" class="brand-fields">
-        <legend class="sr-only">Opções do tema</legend>
-        <p class="muted small" style="margin:0 0 .6rem">Mudou a cor de fundo, a cor do texto ou a imagem? O tema passa para <b>Minha cor</b>.</p>
+      <div id="questions" class="q-main"></div>
+    </div>
+  </section>
+
+  <section id="panel-look" role="tabpanel" aria-labelledby="tab-look" tabindex="0" hidden>
+    <div class="look-layout">
+      <section class="card look-opts" aria-labelledby="brandTitle">
+        <h2 id="brandTitle" class="sr-only">Aparência</h2>
         <div class="field">
-          <div class="row" style="align-items:flex-end">
-            <div><label for="bColor">Cor de fundo</label><input type="color" id="bColor" class="brand-color"></div>
-            <div class="grow"><label for="bHex">Código da cor</label><input type="text" id="bHex" maxlength="7" placeholder="#FFFFFF" autocomplete="off" spellcheck="false" aria-describedby="bHexErr bContrast"></div>
+          <p class="label-like" id="bThemeLabel" style="margin:0 0 .4rem">Tema <span class="muted small" style="font-weight:400">· vale para o telão e o celular, do começo ao fim</span></p>
+          <div id="bThemes" class="themes" role="radiogroup" aria-labelledby="bThemeLabel"></div>
+          <div id="bContrast" aria-live="polite"></div>
+        </div>
+        <fieldset id="bFields" class="brand-fields">
+          <legend class="sr-only">Opções do tema</legend>
+          <p class="muted small" style="margin:0 0 .6rem">Mudou a cor de fundo, a cor do texto ou a imagem? O tema passa para <b>Minha cor</b>.</p>
+          <div id="bSubtabs" class="subtabs" role="tablist" aria-label="Opções do tema">
+            <button type="button" role="tab" id="stab-bg" aria-controls="spanel-bg" aria-selected="true">Fundo</button>
+            <button type="button" role="tab" id="stab-logo" aria-controls="spanel-logo" aria-selected="false" tabindex="-1">Logo</button>
+            <button type="button" role="tab" id="stab-text" aria-controls="spanel-text" aria-selected="false" tabindex="-1">Texto <span class="tab-st" id="st-text"></span></button>
           </div>
-          <p id="bHexErr" class="small brand-err"></p>
-          <div id="bSwatches" class="swatches" role="group" aria-label="Sugestões de cor"></div>
-          <p class="muted small" style="margin:0">No celular o tema usa sempre esta cor, mesmo com imagem de fundo.</p>
-        </div>
-        <div class="field"><span class="label-like" id="bImgLabel">Imagem de fundo (só no telão)</span><div id="bImg" class="img-drop brand-bgimg" role="group" aria-labelledby="bImgLabel"></div>
-          <p id="bImgErr" class="small brand-err" role="alert"></p>
-          <label for="bOverlay" style="margin-top:.6rem">Escurecer / clarear o fundo</label>
-          <div class="brand-range"><span class="small muted" aria-hidden="true">Clarear</span><input type="range" id="bOverlay" min="-60" max="60" step="10" aria-describedby="bOverlayOut"><span class="small muted" aria-hidden="true">Escurecer</span><output id="bOverlayOut" for="bOverlay"></output></div></div>
-        <div class="field"><span class="label-like" id="bLogoLabel">Logo</span><div id="bLogo" class="img-drop" role="group" aria-labelledby="bLogoLabel"></div>
-          <p id="bLogoErr" class="small brand-err" role="alert"></p>
-          <p id="bLogoMsg" class="small muted" aria-live="polite"></p></div>
-        <fieldset class="field brand-plate"><legend class="label-like">Fundo do logo</legend>
-          <label class="check"><input type="radio" name="bPlate" value="auto"><span>Automático<br><span class="muted small">Usamos uma placa branca se o logo ficar pouco visível</span></span></label>
-          <label class="check"><input type="radio" name="bPlate" value="none"><span>Sem fundo</span></label>
-          <label class="check"><input type="radio" name="bPlate" value="white"><span>Placa branca</span></label>
-        </fieldset>
-        <div class="field">
-          <div class="row" style="align-items:flex-end">
-            <div><label for="bInk">Cor do texto</label><input type="color" id="bInk" class="brand-color"></div>
-            <div class="grow"><label for="bInkHex">Código da cor do texto</label><input type="text" id="bInkHex" maxlength="7" placeholder="#14142B" autocomplete="off" spellcheck="false" aria-describedby="bInkErr bInkHint bContrast"></div>
+          <div role="tabpanel" id="spanel-bg" aria-labelledby="stab-bg" class="subpanel">
+          <div class="field">
+            <div class="row" style="align-items:flex-end">
+              <div><label for="bColor">Cor de fundo</label><input type="color" id="bColor" class="brand-color"></div>
+              <div class="grow"><label for="bHex">Código da cor</label><input type="text" id="bHex" maxlength="7" placeholder="#FFFFFF" autocomplete="off" spellcheck="false" aria-describedby="bHexErr bContrast"></div>
+            </div>
+            <p id="bHexErr" class="small brand-err"></p>
+            <div id="bSwatches" class="swatches" role="group" aria-label="Sugestões de cor"></div>
+            <p class="muted small" style="margin:0">No celular o tema usa sempre esta cor, mesmo com imagem de fundo.</p>
           </div>
-          <p id="bInkErr" class="small brand-err"></p>
-          <p id="bInkHint" class="muted small" style="margin:.2rem 0 0">Sugerimos branco ou preto conforme o fundo, até você escolher uma cor.</p>
-        </div>
-        <fieldset class="field brand-plate"><legend class="label-like">Fonte (telão e celular, do começo ao fim)</legend>
-          <div class="font-opts" id="bFonts"></div>
+          <div class="field"><span class="label-like" id="bImgLabel">Imagem de fundo (só no telão)</span><div id="bImg" class="img-drop brand-bgimg" role="group" aria-labelledby="bImgLabel"></div>
+            <p id="bImgErr" class="small brand-err" role="alert"></p></div>
+            <details class="brand-more"><summary>Mais opções</summary>
+              <div class="field">
+              <label for="bOverlay">Escurecer / clarear o fundo</label>
+              <div class="brand-range"><span class="small muted" aria-hidden="true">Clarear</span><input type="range" id="bOverlay" min="-60" max="60" step="10" aria-describedby="bOverlayOut"><span class="small muted" aria-hidden="true">Escurecer</span><output id="bOverlayOut" for="bOverlay"></output></div>
+              </div>
+            </details>
+          </div>
+          <div role="tabpanel" id="spanel-logo" aria-labelledby="stab-logo" class="subpanel" hidden>
+          <div class="field"><span class="label-like" id="bLogoLabel">Logo</span><div id="bLogo" class="img-drop" role="group" aria-labelledby="bLogoLabel"></div>
+            <p id="bLogoErr" class="small brand-err" role="alert"></p>
+            <p id="bLogoMsg" class="small muted" aria-live="polite"></p></div>
+          <fieldset class="field brand-plate"><legend class="label-like">Fundo do logo</legend>
+            <label class="check"><input type="radio" name="bPlate" value="auto"><span>Automático<br><span class="muted small">Usamos uma placa branca se o logo ficar pouco visível</span></span></label>
+            <label class="check"><input type="radio" name="bPlate" value="none"><span>Sem fundo</span></label>
+            <label class="check"><input type="radio" name="bPlate" value="white"><span>Placa branca</span></label>
+          </fieldset>
+          </div>
+          <div role="tabpanel" id="spanel-text" aria-labelledby="stab-text" class="subpanel" hidden>
+          <div class="field">
+            <div class="row" style="align-items:flex-end">
+              <div><label for="bInk">Cor do texto</label><input type="color" id="bInk" class="brand-color"></div>
+              <div class="grow"><label for="bInkHex">Código da cor do texto</label><input type="text" id="bInkHex" maxlength="7" placeholder="#14142B" autocomplete="off" spellcheck="false" aria-describedby="bInkErr bInkHint bContrast"></div>
+            </div>
+            <p id="bInkErr" class="small brand-err"></p>
+            <p id="bInkHint" class="muted small" style="margin:.2rem 0 0">Sugerimos branco ou preto conforme o fundo, até você escolher uma cor.</p>
+          </div>
+          <fieldset class="field brand-plate"><legend class="label-like">Fonte (telão e celular, do começo ao fim)</legend>
+            <div class="font-opts" id="bFonts"></div>
+          </fieldset>
+            <details class="brand-more"><summary>Mais opções</summary>
+            <div class="field"><label for="bScale">Tamanho do texto da sala de espera</label>
+              <div class="brand-range"><input type="range" id="bScale" min="80" max="200" step="10" aria-describedby="bScaleOut"><output id="bScaleOut" for="bScale"></output></div>
+              <p class="muted small" style="margin:.2rem 0 0">Vale só na sala de espera do telão. No celular os tamanhos não mudam.</p></div>
+            </details>
+          </div>
+          <div class="field"><button type="button" id="bReset" class="small">Voltar ao padrão</button></div>
         </fieldset>
-        <div class="field"><label for="bScale">Tamanho do texto da sala de espera</label>
-          <div class="brand-range"><input type="range" id="bScale" min="80" max="200" step="10" aria-describedby="bScaleOut"><output id="bScaleOut" for="bScale"></output></div>
-          <p class="muted small" style="margin:.2rem 0 0">Vale só na sala de espera do telão. No celular os tamanhos não mudam.</p></div>
-        <div class="field brand-previews">
-          <figure><figcaption class="small">Prévia: telão</figcaption><div id="miniTv" class="mini-tv stage" aria-hidden="true"></div></figure>
-          <figure><figcaption class="small">Prévia: celular</figcaption><div id="miniPhone" class="mini-phone stage" aria-hidden="true"></div></figure>
-          <figure><figcaption class="small">Pergunta</figcaption><div id="miniPhoneQ" class="mini-phone mini-phone-q stage" aria-hidden="true"></div></figure>
+      </section>
+      <aside class="look-preview" aria-label="Prévia ao vivo">
+        <details id="bPreview" class="card preview-box" open>
+          <summary>Ver prévia</summary>
+          <p class="label-like pv-title">Prévia ao vivo</p>
+          <fieldset class="pv-states"><legend class="sr-only">Mostrar na prévia</legend>
+            <label><input type="radio" name="pvState" value="lobby" checked><span>Sala de espera</span></label>
+            <label><input type="radio" name="pvState" value="question"><span>Pergunta</span></label>
+            <label><input type="radio" name="pvState" value="result"><span>Resultado</span></label>
+          </fieldset>
+          <div class="brand-previews">
+            <figure><figcaption class="small">Telão</figcaption><div id="miniTv" class="mini-tv stage" aria-hidden="true"></div></figure>
+            <figure id="pvPhone"><figcaption class="small">Celular</figcaption><div id="miniPhone" class="mini-phone stage" aria-hidden="true"></div></figure>
+            <figure id="pvPhoneQ" hidden><figcaption class="small">Celular</figcaption><div id="miniPhoneQ" class="mini-phone mini-phone-q stage" aria-hidden="true"></div></figure>
+          </div>
+          <p class="muted small pv-note">As prévias usam a pergunta 1 do quiz. Para ver tudo, use Pré-visualizar.</p>
+        </details>
+      </aside>
+    </div>
+  </section>
+
+  <section id="panel-rules" role="tabpanel" aria-labelledby="tab-rules" tabindex="0" hidden>
+    <section class="card ed-narrow">
+      <h2 class="sr-only">Regras</h2>
+      <fieldset class="rule-group"><legend><span aria-hidden="true">📱</span> Celular dos participantes</legend>
+        <div class="field"><label class="check"><input type="checkbox" data-s="showCorrectAnswer"><span><b>Mostrar a resposta correta</b> após cada pergunta</span></label></div>
+        <div class="field"><label class="check"><input type="checkbox" data-s="showPersonalScore"><span><b>Mostrar pontuação individual</b> no celular de cada participante</span></label></div>
+        <div class="field"><label class="check"><input type="checkbox" data-s="showQuestionOnPhone" aria-describedby="phoneQHint"><span><b>Mostrar pergunta e alternativas no celular</b><br><span class="muted small" id="phoneQHint">Recomendado. Ajuda quem está longe do telão ou tem baixa visão.</span></span></label></div>
+      </fieldset>
+      <fieldset class="rule-group"><legend><span aria-hidden="true">🏆</span> Classificação</legend>
+        <div class="grid2 field">
+          <div><label for="rankingMode">Exibir classificação</label>
+            <select id="rankingMode" data-s="rankingMode">
+              <option value="during">Durante o quiz (você escolhe em quais perguntas)</option>
+              <option value="end">Somente no final</option>
+              <option value="never">Nunca</option>
+            </select></div>
+          <div><label for="rankingSize">Pessoas no ranking</label>
+            <select id="rankingSize" data-s="rankingSize">
+              <option value="3">Top 3</option><option value="5">Top 5</option><option value="10">Top 10</option>
+              <option value="20">Top 20</option><option value="0">Todos os participantes</option>
+            </select></div>
         </div>
-        <div class="field"><button type="button" id="bReset" class="small">Voltar ao padrão</button></div>
+      </fieldset>
+      <fieldset class="rule-group"><legend><span aria-hidden="true">⏱</span> Pontuação</legend>
+        <div class="field"><label class="check"><input type="checkbox" data-s="speedScoring"><span><b>Pontuação por tempo</b><br><span class="muted small">Quem acerta mais rápido ganha mais pontos (de 100% até 50% da pontuação no fim do tempo). Desmarcado: pontuação fixa.</span></span></label></div>
+      </fieldset>
+      <fieldset class="rule-group"><legend><span aria-hidden="true">🔀</span> Ordem</legend>
+        <div class="field"><label class="check"><input type="checkbox" data-s="shuffleQuestions"><span>Embaralhar a ordem das perguntas</span></label></div>
+        <div class="field"><label class="check"><input type="checkbox" data-s="shuffleOptions"><span>Embaralhar a ordem das alternativas</span></label></div>
       </fieldset>
     </section>
-  </div>
-
-  <div class="section-title"><h2>Perguntas <span id="qCount" class="muted" style="font-weight:500"></span></h2>
-    <span class="muted small">Arraste pelo ⠿ para reordenar</span></div>
-  <div id="questions"></div>
-  <button id="addQ" class="big" style="width:100%;justify-content:center;border-style:dashed">+ Adicionar pergunta</button>
+  </section>
 </main>
 
 <div class="savebar">

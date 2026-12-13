@@ -114,6 +114,10 @@ Rotas (todas exigem o token do apresentador no cabeçalho):
 - **Desempate no ranking**: menor tempo somado nas respostas corretas. Pontuações iguais dividem a posição.
 - O tempo é medido no servidor, com tolerância de 0,6 s para a latência da rede. Quando todos os conectados respondem, a pergunta fecha sozinha.
 
+## Editor de quiz (4.3.0)
+
+O editor tem **4 abas**: **1 Informações** (título, descrição, capa e mensagens), **2 Perguntas** (lista à esquerda e a pergunta selecionada à direita; reordene arrastando pelo ⠿, com Alt+↑/Alt+↓ na lista ou com ↑/↓ da pergunta; ponto âmbar = pergunta incompleta), **3 Aparência** (temas no topo; abas internas **Fundo**, **Logo** e **Texto**; ajustes finos em "Mais opções", recolhido; prévia ao vivo do telão e do celular fixa à direita, com Sala de espera, Pergunta ou Resultado) e **4 Regras** (as configurações abaixo, agrupadas em Celular, Classificação, Pontuação e Ordem). Cada aba mostra **✓** sem pendências ou **⚠ N** em âmbar com as pendências dela (título, perguntas incompletas, contraste do texto). Quiz novo abre em Informações; quiz existente, em Perguntas; o endereço guarda a aba (`#perguntas`, `#aparencia`…). Abas com setas, Home e End. Cabeçalho, abas e a barra com Pré-visualizar · Salvar · Iniciar sessão ficam fixos (em 360 px, só as abas e a barra; a prévia fica abaixo, em "Ver prévia"). O salvamento automático mostra "Salvo automaticamente às hh:mm"; o botão Salvar e o Ctrl+S continuam. Nada mudou no formato dos quizzes nem no servidor.
+
 ## Configurações por quiz
 
 Pontuação por tempo · mostrar a resposta correta · mostrar a pontuação individual no celular · **mostrar a pergunta no celular** (4.2; desligada, o celular mostra só as letras A–F e "Leia a pergunta no telão 👀", e o servidor nem envia os textos e imagens ao celular) · classificação (durante, só no final ou nunca) · tamanho do ranking (Top 3/5/10/20/todos) · embaralhar perguntas · embaralhar alternativas.

@@ -302,9 +302,10 @@ const withoutBlankQuestions = quiz => ({ ...quiz, questions: (quiz.questions || 
 // mesma validação do servidor, para mostrar pendências no editor.
 // No cartão do /admin, NO_QUESTIONS_MSG não bloqueia "Abrir sala" (3.3: perguntas podem vir da planilha).
 const NO_QUESTIONS_MSG = 'Cadastre pelo menos uma pergunta.';
+const NO_TITLE_MSG = 'O quiz precisa de um título.';
 function validateQuiz(quiz) {
   const errors = [];
-  if (!(quiz.title || '').trim()) errors.push('O quiz precisa de um título.');
+  if (!(quiz.title || '').trim()) errors.push(NO_TITLE_MSG);
   if (!quiz.questions.length) errors.push(NO_QUESTIONS_MSG);
   quiz.questions.forEach((q, i) => {
     const n = `Pergunta ${i + 1}`;
@@ -319,6 +320,20 @@ function validateQuiz(quiz) {
   const ce = typeof Branding !== 'undefined' ? Branding.contrastError(Branding.normalize(quiz.branding)) : null;
   if (ce) errors.push(ce);
   return errors;
+}
+
+// 4.3 (E01): cada pendência de validateQuiz pertence a uma aba do editor (o status ⚠ da aba mostra quantas são).
+// Título → Informações; sem perguntas ou "Pergunta N: …" → Perguntas; contraste (4.2) → Aparência; Regras não tem pendência.
+// questions: índices (a partir de 0) das perguntas incompletas, para o ponto âmbar da lista.
+function errorsByTab(errors) {
+  const out = { info: 0, questions: 0, look: 0, rules: 0, incomplete: new Set() };
+  for (const e of errors) {
+    const m = /^Pergunta (\d+):/.exec(e);
+    if (e === NO_TITLE_MSG) out.info++;
+    else if (m || e === NO_QUESTIONS_MSG) { out.questions++; if (m) out.incomplete.add(Number(m[1]) - 1); }
+    else out.look++;
+  }
+  return out;
 }
 
 // Baixa um arquivo gerado pelo servidor, com o token no cabeçalho (nunca na URL). Retorna true se baixou.

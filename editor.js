@@ -1,7 +1,8 @@
-// Editor de quiz: autosave, imagens, alternativas 2–6, arrastar e soltar.
+// Editor de quiz: 4 abas com status (4.3), autosave, imagens, alternativas 2–6, arrastar e soltar.
 const quizId = location.pathname.split('/').pop();
 let quiz = null;
 let saveTimer = null, saving = false, dirty = false;
+let selectedId = null; // 4.3 (E03): pergunta aberta à direita da lista
 // QA 4.2 M1 (PD-13): marca guardada de um quiz com a capa desligada. O editor mostra o tema Claro, mas salva o que estava
 // guardado (logo, cores, fonte, escala, imagem) até o apresentador escolher algo na Aparência ou "Voltar ao padrão".
 let keptBranding = null;
@@ -14,7 +15,53 @@ function markDirty() {
   dirty = true;
   setStatus('Alterações não salvas…');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => save().catch(() => {}), 1200); // sem espaço: a faixa de erro já avisa (QA 4.0, D5)
+  saveTimer = setTimeout(() => save({ auto: true }).catch(() => {}), 1200); // sem espaço: a faixa de erro já avisa (QA 4.0, D5)
+  updateTabStatus(validateQuiz(quiz)); // status das abas na hora, sem esperar o salvamento
+}
+
+// ---------- 4.3 (E01): abas no padrão ARIA (setas, Home e End; ativação automática). Os painéis só ficam ocultos:
+// nada do que foi digitado se perde ao trocar de aba.
+function setupTabs(list, onChange) {
+  const tabs = $$('[role="tab"]', list);
+  const select = (tab, focus) => {
+    tabs.forEach(t => {
+      const on = t === tab;
+      t.setAttribute('aria-selected', String(on));
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    });
+    if (focus) tab.focus();
+    if (onChange) onChange(tab);
+  };
+  list.addEventListener('click', e => { const t = e.target.closest('[role="tab"]'); if (t) select(t); });
+  list.addEventListener('keydown', e => {
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    const n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+    if (n == null) return;
+    e.preventDefault();
+    select(tabs[(n + tabs.length) % tabs.length], true);
+  });
+  return select;
+}
+
+// status de cada aba: ✓ sem pendências; ⚠ em âmbar com o número de pendências daquela aba (padrão K07)
+function tabStatus(el, n) {
+  if (!el) return;
+  el.className = 'tab-st ' + (n ? 'warn' : 'ok');
+  el.innerHTML = n ? `<span aria-hidden="true">⚠ ${n}</span><span class="sr-only">, ${n} pendência${n > 1 ? 's' : ''}</span>`
+    : '<span aria-hidden="true">✓</span><span class="sr-only">, sem pendências</span>';
+}
+function updateTabStatus(errors) {
+  const by = errorsByTab(errors);
+  for (const k of ['info', 'questions', 'look', 'rules']) tabStatus($(`#st-${k}`), by[k]);
+  tabStatus($('#st-text'), by.look); // a pendência da Aparência é o contraste do texto (4.2): aparece em "Texto"
+  // lista de perguntas: ponto âmbar e texto acessível "incompleta"
+  $$('#qList .q-item').forEach((li, i) => {
+    const bad = by.incomplete.has(i);
+    li.classList.toggle('incomplete', bad);
+    $('.q-inc', li).textContent = bad ? ' (incompleta)' : '';
+  });
 }
 
 // 4.0 (K08): erro ao salvar aparece numa faixa com ícone, título, o que fazer e "Tentar de novo"
@@ -39,7 +86,7 @@ document.addEventListener('click', e => {
   }).catch(() => {});
 });
 
-async function save() {
+async function save({ auto = false } = {}) {
   clearTimeout(saveTimer);
   const data = quizToStore();
   const ok = QuizStore.save(data, true);
@@ -47,7 +94,8 @@ async function save() {
   if (!ok) { setStatus('Não salvo: veja o aviso'); showSaveError(true); throw new Error('Sem espaço no navegador'); }
   if ($('#saveError').innerHTML) showSaveError(false);
   dirty = false;
-  setStatus('Salvo neste navegador ✓');
+  const hhmm = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  setStatus(auto ? `✓ Salvo automaticamente às ${hhmm}` : `✓ Salvo às ${hhmm}`); // 4.3 (E02)
   showErrors(validateQuiz(quiz));
   return quiz;
 }
@@ -55,6 +103,7 @@ async function save() {
 function showErrors(errors) {
   const box = $('#errorsBox');
   $('#startBtn').disabled = !!errors.length;
+  updateTabStatus(errors);
   if (!errors.length) { box.innerHTML = '<span class="badge ok">✓ Pronto para iniciar</span>'; return; }
   box.innerHTML = `<details><summary class="badge warn" style="cursor:pointer">⚠ ${errors.length} pendência${errors.length > 1 ? 's' : ''} antes de iniciar</summary>
     <div class="errors" style="margin-top:.5rem;position:absolute;bottom:4.2rem;max-width:520px"><ul>${errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div></details>`;
@@ -100,12 +149,39 @@ function newQuestion() {
   };
 }
 
+// 4.3 (E03): lista à esquerda (ponto âmbar quando incompleta) e a pergunta selecionada aberta à direita
+function renderQList() {
+  $('#qList').innerHTML = quiz.questions.map((q, i) => `<li class="q-item${q.id === selectedId ? ' active' : ''}" data-id="${q.id}">
+    <span class="handle" title="Arraste para reordenar" aria-hidden="true">⠿</span>
+    <button type="button" class="q-pick" data-pick="${q.id}"${q.id === selectedId ? ' aria-current="true"' : ''} aria-describedby="qListHelp">
+      <span class="q-num">${i + 1}</span><span class="q-ptext">${esc(q.text) || 'Nova pergunta'}</span><span class="q-dot" aria-hidden="true"></span><span class="sr-only q-inc"></span></button></li>`).join('');
+  $$('#qList .q-item').forEach(li => enableDrag(li, $('.handle', li)));
+}
+
 function renderQuestions() {
-  const list = $('#questions');
-  list.innerHTML = '';
+  if (!quiz.questions.some(q => q.id === selectedId)) selectedId = quiz.questions.length ? quiz.questions[0].id : null;
   $('#qCount').textContent = `(${quiz.questions.length})`;
-  quiz.questions.forEach((q, i) => list.appendChild(questionCard(q, i)));
-  if (!quiz.questions.length) list.innerHTML = '<div class="card empty" style="margin-bottom:1rem">Nenhuma pergunta ainda.</div>';
+  renderQList();
+  const box = $('#questions');
+  box.innerHTML = '';
+  const i = quiz.questions.findIndex(q => q.id === selectedId);
+  if (i >= 0) box.appendChild(questionCard(quiz.questions[i], i));
+  else box.innerHTML = `<div class="card empty">Nenhuma pergunta ainda.<br><button type="button" class="primary" data-a="addEmpty" style="margin-top:1rem">+ Adicionar pergunta</button></div>`;
+  updateTabStatus(validateQuiz(quiz));
+}
+
+function selectQuestion(id, focus) {
+  selectedId = id;
+  renderQuestions();
+  if (focus === 'list') $(`#qList [data-pick="${id}"]`).focus();
+  if (focus === 'text') $('#questions textarea').focus();
+}
+
+function addQuestion() {
+  const q = newQuestion();
+  quiz.questions.push(q);
+  markDirty();
+  selectQuestion(q.id, 'text');
 }
 
 function questionCard(q, i) {
@@ -114,7 +190,6 @@ function questionCard(q, i) {
   el.dataset.id = q.id;
   el.innerHTML = `
     <div class="q-head">
-      <span class="handle" title="Arraste para reordenar" aria-label="Arrastar">⠿</span>
       <span class="q-num">${i + 1}</span>
       <span class="grow muted small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(q.text) || 'Nova pergunta'}</span>
       <button class="icon ghost small" data-a="up" title="Mover para cima" ${i === 0 ? 'disabled' : ''}>↑</button>
@@ -156,7 +231,12 @@ function questionCard(q, i) {
 
   el.addEventListener('input', e => {
     const t = e.target;
-    if (t.dataset.f === 'text') { q.text = t.value; $('.q-head .grow', el).textContent = t.value || 'Nova pergunta'; }
+    if (t.dataset.f === 'text') {
+      q.text = t.value;
+      $('.q-head .grow', el).textContent = t.value || 'Nova pergunta';
+      const item = $(`#qList [data-pick="${q.id}"] .q-ptext`);
+      if (item) item.textContent = t.value || 'Nova pergunta';
+    }
     if (t.dataset.f === 'timeLimit') {
       const v = Math.max(5, Math.min(120, parseInt(t.value, 10) || 5));
       q.timeLimit = v;
@@ -190,22 +270,31 @@ function questionCard(q, i) {
     if (b.dataset.rmopt != null) { q.options.splice(+b.dataset.rmopt, 1); rerender(q); markDirty(); return; }
     switch (b.dataset.a) {
       case 'addOpt': if (q.options.length < 6) { q.options.push({ id: uid(), text: '', correct: false }); rerender(q); markDirty(); setTimeout(() => { const ins = $$(`[data-id="${q.id}"] [data-o]`); ins[ins.length - 1].focus(); }); } break;
-      case 'up': move(idx, idx - 1); break;
-      case 'down': move(idx, idx + 1); break;
+      case 'up': case 'down': {
+        move(idx, idx + (b.dataset.a === 'up' ? -1 : 1));
+        // o foco fica no mesmo botão (ou no outro, se este ficou desabilitado no topo/fim)
+        const same = $(`#questions [data-a="${b.dataset.a}"]`), other = $(`#questions [data-a="${b.dataset.a === 'up' ? 'down' : 'up'}"]`);
+        (same && !same.disabled ? same : other).focus();
+        break;
+      }
       case 'dup': {
         const c = JSON.parse(JSON.stringify(q));
         c.id = uid(); c.options.forEach(o => { o.id = uid(); });
-        quiz.questions.splice(idx + 1, 0, c); renderQuestions(); markDirty(); break;
+        quiz.questions.splice(idx + 1, 0, c); markDirty(); selectQuestion(c.id, 'text'); break;
       }
       case 'del':
         if (q.text || q.options.some(o => o.text)) {
           if (!await confirmDialog('O texto, a imagem e as alternativas desta pergunta serão apagados. Isso não pode ser desfeito.', 'Excluir pergunta', true,
             { title: `Excluir a pergunta ${idx + 1}?` })) return;
         }
-        quiz.questions.splice(idx, 1); renderQuestions(); markDirty(); break;
+        quiz.questions.splice(idx, 1);
+        // a seleção vai para a pergunta que ficou no lugar (ou a anterior); com zero perguntas, estado vazio
+        selectedId = (quiz.questions[idx] || quiz.questions[idx - 1] || {}).id || null;
+        markDirty(); renderQuestions();
+        (selectedId ? $(`#qList [data-pick="${selectedId}"]`) : $('#questions [data-a="addEmpty"]')).focus();
+        break;
     }
   });
-  enableDrag(el, $('.handle', el));
   return el;
 }
 
@@ -220,45 +309,38 @@ function move(from, to) {
   quiz.questions.splice(to, 0, q);
   renderQuestions();
   markDirty();
-  const el = $(`.q-card[data-id="${q.id}"]`);
-  el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
-// arrastar e soltar com Pointer Events (funciona com mouse e toque)
-function enableDrag(card, handle) {
+// arrastar e soltar na lista com Pointer Events (funciona com mouse e toque); pelo teclado: Alt+↑/↓ ou ↑ e ↓ da pergunta
+function enableDrag(item, handle) {
   handle.addEventListener('pointerdown', e => {
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
-    // recolhe todos os cartões para o arrasto ficar curto, mantendo o cartão sob o ponteiro
-    const before = card.getBoundingClientRect().top;
-    $('#questions').classList.add('sorting');
-    window.scrollBy(0, card.getBoundingClientRect().top - before);
-    card.classList.add('dragging');
+    item.classList.add('dragging');
     let target = null, after = false;
-    const clear = () => $$('.q-card').forEach(c => c.classList.remove('drop-before', 'drop-after'));
+    const clear = () => $$('#qList .q-item').forEach(c => c.classList.remove('drop-before', 'drop-after'));
     const onMove = ev => {
       clear();
       const under = document.elementFromPoint(ev.clientX, ev.clientY);
-      const c = under && under.closest('.q-card');
+      const c = under && under.closest('.q-item');
       target = null;
-      if (c && c !== card) {
+      if (c && c !== item) {
         const r = c.getBoundingClientRect();
         after = ev.clientY > r.top + r.height / 2;
         c.classList.add(after ? 'drop-after' : 'drop-before');
         target = c;
       }
-      if (ev.clientY < 60) window.scrollBy(0, -12);
-      if (ev.clientY > innerHeight - 90) window.scrollBy(0, 12);
+      if (ev.clientY < 140) window.scrollBy(0, -12);
+      if (ev.clientY > innerHeight - 110) window.scrollBy(0, 12);
     };
     const onUp = () => {
       handle.removeEventListener('pointermove', onMove);
       handle.removeEventListener('pointerup', onUp);
       handle.removeEventListener('pointercancel', onUp);
-      card.classList.remove('dragging');
-      $('#questions').classList.remove('sorting');
+      item.classList.remove('dragging');
       clear();
-      if (!target) { card.scrollIntoView({ block: 'center' }); return; }
-      const from = quiz.questions.findIndex(q => q.id === card.dataset.id);
+      if (!target) return;
+      const from = quiz.questions.findIndex(q => q.id === item.dataset.id);
       let to = quiz.questions.findIndex(q => q.id === target.dataset.id) + (after ? 1 : 0);
       if (from < to) to--;
       move(from, to);
@@ -408,21 +490,42 @@ function brandingCard() {
     $('#bLogoMsg').textContent = msg;
   }
 
+  // 4.3 (E04): prévia fixa com três estados. Reaproveita as miniaturas da 4.2 (miniTv, miniPhone e miniPhoneQ), com as
+  // mesmas visões que o servidor manda ao telão e ao celular; Pergunta e Resultado usam a pergunta 1 do quiz.
   function drawPreviews() {
-    // as miniaturas usam as mesmas visões que o servidor manda ao telão e ao celular (marca desligada: capa padrão)
     const tvB = Branding.publicView(b, 'host'), phB = Branding.publicView(b, 'player');
     const title = esc(quiz.title || 'Seu quiz');
-    const tv = $('#miniTv'), ph = $('#miniPhone');
-    tv.innerHTML = `<div class="mini-join">Entre em ${esc(location.host)}/join · <b class="nowrap">código ABC 123</b></div>
-      <div class="mini-body"><div class="mini-qr"></div><div class="mini-info">${Branding.logoHtml(tvB)}<div class="mini-title">${title}</div>
-      <div class="mini-chips"><span>Ana</span><span>Bruno</span><span>Carla</span><span>Davi</span></div></div></div>`;
-    ph.innerHTML = `${Branding.logoHtml(phB)}<div class="mini-card"><div>Sala ABC123</div><div class="mini-ptitle">${title}</div><div class="mini-input">Seu nome</div><div class="mini-btn">Entrar</div></div><div class="mini-ptext">Você está dentro!</div>`;
+    const state = ($('input[name="pvState"]:checked') || {}).value || 'lobby';
+    const q1 = quiz.questions[0] || { text: '', options: [] };
+    const qText = esc(q1.text || 'Sua pergunta aparece aqui');
+    const n = Math.max(1, quiz.questions.length);
+    const opts = (q1.options.length ? q1.options : [{}, {}, {}, {}]).slice(0, 4);
+    const right = Math.max(0, opts.findIndex(o => o.correct));
+    const tv = $('#miniTv'), ph = $('#miniPhone'), pq = $('#miniPhoneQ');
+    if (state === 'lobby') {
+      tv.innerHTML = `<div class="mini-join">Entre em ${esc(location.host)}/join · <b class="nowrap">código ABC 123</b></div>
+        <div class="mini-body"><div class="mini-qr"></div><div class="mini-info">${Branding.logoHtml(tvB)}<div class="mini-title">${title}</div>
+        <div class="mini-chips"><span>Ana</span><span>Bruno</span><span>Carla</span><span>Davi</span></div></div></div>`;
+    } else {
+      const res = state === 'result';
+      tv.innerHTML = `<div class="mini-qtop"><span>Pergunta 1 de ${n}</span>${res ? '<span>8 de 12 acertaram</span>' : '<span class="mini-timer">12</span>'}</div>
+        <div class="mini-title mini-tvq">${qText}</div>
+        <div class="mini-tvopts">${opts.map((o, k) => `<div class="mini-opt o${k + 1}${res && k === right ? ' mini-right' : ''}">${LETTERS[k]}${o.text ? ` · ${esc(o.text)}` : ''}${res && k === right ? ' ✓' : ''}</div>`).join('')}</div>`;
+    }
+    ph.innerHTML = state === 'result'
+      ? `${Branding.logoHtml(phB)}<div class="mini-card"><div class="mini-ptitle">✓ Você acertou!</div><div>+850 pontos</div><div>2º lugar</div></div><div class="mini-ptext">Aguarde a próxima</div>`
+      : `${Branding.logoHtml(phB)}<div class="mini-card"><div>Sala ABC123</div><div class="mini-ptitle">${title}</div><div class="mini-input">Seu nome</div><div class="mini-btn">Entrar</div></div><div class="mini-ptext">Você está dentro!</div>`;
     // [Should] pergunta no celular, no tema: timer e duas alternativas (com o contorno quando falta contraste, DC-03)
-    const pq = $('#miniPhoneQ');
-    pq.innerHTML = `<div class="mini-qtop"><span>Pergunta 1 de 5</span><span class="mini-timer">12</span></div><div class="mini-q">${title}</div>
+    pq.innerHTML = `<div class="mini-qtop"><span>Pergunta 1 de ${n}</span><span class="mini-timer">12</span></div><div class="mini-q">${qText}</div>
       <div class="mini-opt o1">A</div><div class="mini-opt o2">B</div><div class="mini-btn mini-confirm">Confirmar</div>`;
+    $('#pvPhone').hidden = state === 'question';
+    $('#pvPhoneQ').hidden = state !== 'question';
     Branding.apply(tv, tvB); Branding.apply(ph, phB, { image: false }); Branding.apply(pq, phB, { image: false });
   }
+  brandingCard.preview = drawPreviews;
+  $$('input[name="pvState"]').forEach(r => r.addEventListener('change', drawPreviews));
+  // abas internas Fundo · Logo · Texto (mesmo padrão das abas do editor); "Texto" mostra ⚠ com o contraste bloqueado
+  const selectSub = setupTabs($('#bSubtabs'));
 
   function refresh() {
     drawThemes();
@@ -455,7 +558,7 @@ function brandingCard() {
   $('#bContrast').addEventListener('click', e => {
     if (!e.target.closest('#bFixInk')) return;
     const fix = Branding.fixText(b);
-    if (fix) { setInk(fix); $('#bInkHex').focus(); }
+    if (fix) { setInk(fix); selectSub($('#stab-text')); $('#bInkHex').focus(); }
   });
   $$('input[name="bPlate"]').forEach(r => r.addEventListener('change', () => { if (r.checked) { touch(); b.logoPlate = r.value; refresh(); markDirty(); } }));
   $('#bFonts').addEventListener('change', e => { if (e.target.name === 'bFont' && e.target.checked) { touch(); b.font = e.target.value; refresh(); markDirty(); } });
@@ -505,7 +608,7 @@ function brandingCard() {
 async function init() {
   if (!Auth.token) { location.href = '/admin?next=' + encodeURIComponent(location.pathname); return; }
   quiz = QuizStore.get(quizId);
-  if (!quiz) { document.getElementById('app').innerHTML = '<div class="card empty">Quiz não encontrado neste navegador. <a href="/admin">Voltar</a></div>'; return; }
+  if (!quiz) { $('#edTabs').hidden = true; document.getElementById('app').innerHTML = '<div class="card empty">Quiz não encontrado neste navegador. <a href="/admin">Voltar</a></div>'; return; }
   quiz.errors = validateQuiz(quiz);
   document.title = `${quiz.title || 'Quiz'} · Editar quiz · QuizHiro`;
   $$('[data-k]').forEach(inp => {
@@ -535,17 +638,47 @@ async function init() {
   delete quiz.errors;
   if (!quiz.questions.length) quiz.questions.push(newQuestion());
   renderQuestions();
+  setupEditorTabs();
 }
 
-$('#addQ').onclick = () => {
-  quiz.questions.push(newQuestion());
-  renderQuestions();
-  markDirty();
-  const cards = $$('.q-card');
-  const last = cards[cards.length - 1];
-  last.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  setTimeout(() => $('textarea', last).focus(), 300);
-};
+$('#addQ').onclick = addQuestion;
+$('#questions').addEventListener('click', e => { if (e.target.closest('[data-a="addEmpty"]')) addQuestion(); });
+$('#qList').addEventListener('click', e => { const b = e.target.closest('[data-pick]'); if (b) selectQuestion(b.dataset.pick, 'list'); });
+$('#qList').addEventListener('keydown', e => {
+  const b = e.target.closest('[data-pick]');
+  if (!b || !e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault();
+  const i = quiz.questions.findIndex(q => q.id === b.dataset.pick);
+  move(i, i + (e.key === 'ArrowUp' ? -1 : 1));
+  $(`#qList [data-pick="${b.dataset.pick}"]`).focus();
+});
+
+// 4.3 (E01/E02): abas do editor. Quiz novo abre em Informações; quiz existente, em Perguntas. O endereço guarda a aba
+// (#informacoes, #perguntas, #aparencia, #regras) para voltar a ela ao recarregar.
+const TAB_HASH = { info: 'informacoes', questions: 'perguntas', look: 'aparencia', rules: 'regras' };
+function setupEditorTabs() {
+  const select = setupTabs($('#edTabs [role="tablist"]'), tab => {
+    const k = tab.id.slice(4);
+    history.replaceState(null, '', '#' + TAB_HASH[k]);
+    if (k === 'look' && brandingCard.preview) brandingCard.preview(); // pergunta 1 e título atualizados na prévia
+  });
+  const fromHash = Object.keys(TAB_HASH).find(k => '#' + TAB_HASH[k] === location.hash);
+  const isNew = !quiz.questions.some(q => (q.text || '').trim() || q.image || q.options.some(o => (o.text || '').trim()));
+  select($(`#tab-${fromHash || (isNew ? 'info' : 'questions')}`));
+  window.addEventListener('hashchange', () => {
+    const k = Object.keys(TAB_HASH).find(x => '#' + TAB_HASH[x] === location.hash);
+    if (k) select($(`#tab-${k}`));
+  });
+  // cabeçalho e abas ficam fixos no alto: as abas ficam logo abaixo do cabeçalho, qualquer que seja a altura dele
+  const top = () => document.documentElement.style.setProperty('--ed-top', $('.topbar').offsetHeight + 'px');
+  top();
+  new ResizeObserver(top).observe($('.topbar'));
+  // prévia da Aparência: fixa à direita na tela larga; em tela estreita fica abaixo, no bloco recolhível "Ver prévia"
+  const wide = matchMedia('(min-width: 761px)');
+  const pv = () => { $('#bPreview').open = wide.matches; };
+  pv();
+  wide.addEventListener('change', pv);
+}
 $('#saveBtn').onclick = () => save().then(() => toast('Quiz salvo.')).catch(() => {});
 $('#startBtn').onclick = async () => {
   try { await save(); } catch { return; }

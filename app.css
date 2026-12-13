@@ -526,3 +526,90 @@ body.presenter-area .menu-danger:focus-visible { border-color: var(--danger-ink)
 .launch-state { display: flex; align-items: center; gap: .4rem; color: var(--ink-2); font-weight: var(--fw-bold); }
 .launch-state.is-on { color: var(--success-ink); }
 @media (max-width: 760px) { .launch-grid { grid-template-columns: 1fr; } }
+
+/* ===== 4.3.0: editor em 4 abas (Informações · Perguntas · Aparência · Regras) ===== */
+/* cabeçalho, abas e barra inferior fixos; o foco nunca fica escondido atrás deles (E02/E06) */
+html:has(#edTabs) { scroll-padding-top: calc(var(--ed-top, 64px) + 4.5rem); scroll-padding-bottom: 8rem; }
+.ed-tabs { position: sticky; top: var(--ed-top, 0px); z-index: 9; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-1); }
+.ed-tabs .inner { max-width: 1240px; margin: 0 auto; padding: 0 1.25rem; display: flex; gap: .25rem; overflow-x: auto; }
+.ed-tabs [role="tab"], .subtabs [role="tab"] { display: inline-flex; align-items: center; gap: .4rem; min-height: var(--tap-min); border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; color: var(--ink-2); font-weight: var(--fw-bold); padding: .6rem .8rem; white-space: nowrap; }
+.ed-tabs [role="tab"]:hover, .subtabs [role="tab"]:hover { background: var(--surface-2); color: var(--ink); }
+.ed-tabs [role="tab"][aria-selected="true"], .subtabs [role="tab"][aria-selected="true"] { color: var(--color-primary); border-bottom-color: var(--color-primary); }
+body.presenter-area .ed-tabs [role="tab"]:focus-visible, body.presenter-area .subtabs [role="tab"]:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: -3px; }
+.tab-n { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; border: 2px solid currentColor; font-size: .8rem; }
+.tab-st { font-size: .75rem; border-radius: var(--radius-pill); padding: .05rem .45rem; }
+.tab-st.ok { background: var(--success-soft); color: var(--success-ink); }
+.tab-st.warn { background: var(--warning-soft); color: var(--warning-soft-ink); border: 1px solid var(--warning); }
+.tab-st:empty { display: none; }
+.ed-main { max-width: 1240px; }
+.ed-main [role="tabpanel"]:focus-visible { outline-offset: 4px; }
+.ed-narrow { max-width: 760px; }
+.rule-group { border: 0; padding: 0; margin: 0 0 1.5rem; min-width: 0; }
+.rule-group:last-child { margin-bottom: 0; }
+.rule-group legend { font-weight: var(--fw-bold); font-size: 1.05rem; margin-bottom: .6rem; padding: 0; }
+/* Perguntas (E03): lista à esquerda, pergunta aberta à direita */
+.q-layout { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.q-side { position: sticky; top: calc(var(--ed-top, 64px) + 4rem); padding: 1rem; }
+.q-side-title { font-size: 1.1rem; margin-bottom: .6rem; }
+.q-list { list-style: none; margin: 0 0 .8rem; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.q-item { display: flex; align-items: center; gap: .2rem; border-radius: var(--radius-md); border: 1px solid transparent; }
+.q-item.active { background: var(--color-primary-soft); border-color: var(--color-primary); }
+.q-item.dragging .q-pick { color: var(--ink-2); border-style: dashed; }
+.q-item.drop-before { box-shadow: 0 -3px 0 var(--color-primary); }
+.q-item.drop-after { box-shadow: 0 3px 0 var(--color-primary); }
+.q-pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5rem; text-align: left; border-color: transparent; background: transparent; padding: .45rem .5rem; min-height: var(--tap-min); font-weight: var(--fw-medium); }
+.q-pick:hover { background: var(--surface-2); }
+.q-pick .q-ptext { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-dot { width: .7rem; height: .7rem; border-radius: 50%; flex-shrink: 0; display: none; background: var(--warning); border: 1px solid var(--warning-soft-ink); }
+.q-item.incomplete .q-dot { display: inline-block; }
+.q-main .q-card { margin-bottom: 0; }
+/* Aparência (E04): opções à esquerda, prévia ao vivo fixa à direita */
+.look-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 1rem; align-items: start; }
+.look-preview { position: sticky; top: calc(var(--ed-top, 64px) + 4rem); }
+.preview-box { padding: 1rem; }
+.preview-box > summary { display: none; }
+.preview-box .brand-previews { justify-content: center; margin-top: .8rem; }
+.preview-box .mini-tv { border: 1px solid var(--border); }
+.pv-title { margin-top: 0; }
+.pv-states { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: .3rem; }
+.pv-states label { display: inline-flex; align-items: center; gap: .3rem; margin: 0; min-height: var(--tap-min); padding: 0 .6rem; border: 1px solid var(--border-input); border-radius: var(--radius-pill); font-size: .85rem; cursor: pointer; }
+.pv-states label:has(input:checked) { border-color: var(--color-primary); background: var(--color-primary-soft); color: var(--color-primary); font-weight: var(--fw-bold); }
+.pv-states input { accent-color: var(--color-primary); margin: 0; }
+.pv-note { margin: .6rem 0 0; }
+.subtabs { display: flex; gap: .25rem; border-bottom: 1px solid var(--border); margin: 0 0 1rem; overflow-x: auto; }
+.subpanel { margin-bottom: 1rem; }
+.brand-more { margin-top: 1rem; border-top: 1px solid var(--border); padding-top: .4rem; }
+.brand-more > summary::before { content: "▸"; margin-right: .4rem; }
+.brand-more[open] > summary::before { content: "▾"; }
+.brand-more > summary { cursor: pointer; font-weight: var(--fw-bold); min-height: var(--tap-min); display: flex; align-items: center; border-radius: var(--radius-sm); }
+.brand-more[open] > summary { margin-bottom: .6rem; }
+/* prévia nos estados Pergunta e Resultado (telão) */
+.mini-tvq { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: calc(13px * var(--s)); }
+.mini-tvopts { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: auto; }
+.mini-tvopts .mini-opt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-opt.mini-right { box-shadow: 0 0 0 2px var(--stage-ink); }
+@media (max-width: 1000px) { .look-layout { grid-template-columns: minmax(0, 1fr) 320px; } }
+@media (max-width: 760px) {
+  .q-layout, .look-layout { grid-template-columns: minmax(0, 1fr); }
+  .q-side, .look-preview { position: static; }
+  .preview-box > summary { display: flex; cursor: pointer; font-weight: var(--fw-bold); min-height: var(--tap-min); align-items: center; }
+  .preview-box > summary::before { content: "▸"; margin-right: .4rem; }
+  .preview-box[open] > summary::before { content: "▾"; }
+  .ed-tabs .inner { padding: 0 .4rem; }
+  .ed-tabs [role="tab"] { padding: .5rem .55rem; }
+}
+@media (max-width: 640px) {
+  /* 360 px: o cabeçalho rola junto (era alto demais para ficar fixo); as abas viram uma grade 2 × 2 fixa no alto, com nome
+     e status sempre visíveis; a barra inferior fica numa linha só de botões */
+  html:has(#edTabs) { scroll-padding-top: 6.5rem; scroll-padding-bottom: 9rem; }
+  html:has(#edTabs) .topbar { position: static; }
+  .ed-tabs { top: 0; }
+  .ed-tabs .inner { display: grid; grid-template-columns: 1fr 1fr; gap: 0; padding: 0; overflow: visible; }
+  .ed-tabs [role="tab"] { font-size: .85rem; padding: .35rem .4rem; min-height: 40px; justify-content: flex-start; }
+  .tab-n { width: 1.3rem; height: 1.3rem; font-size: .7rem; }
+  .q-body .grid2 { grid-template-columns: 1fr !important; } /* texto da pergunta e imagem empilhados (a grade 2fr 1fr vem inline) */
+  .savebar { padding: .5rem .6rem; }
+  .savebar .inner { gap: .4rem; }
+  .savebar #errorsBox { flex-basis: 100%; }
+  .savebar .inner > .btn, .savebar .inner > button { flex: 1 1 auto; justify-content: center; padding: .5rem .5rem; font-size: .9rem; }
+}

@@ -1961,3 +1961,70 @@ Em 10 min, com o notebook na TV e 2 celulares (um Android e um iPhone):
 
 **Ordem de entrega mantida:** 4.1 → 4.2 → 4.3.
 **Dúvidas para o detalhamento:** (CX) em qual grupo interno da Aparência fica cada campo atual (ex.: "Escurecer/clarear" em Fundo; "Fundo do logo" em Logo; cor do texto, fonte e tamanho em Texto) e onde ficam as "opções avançadas"; (CX) texto e regra do status de cada aba; (Dev) salvamento automático sem botão "Salvar" (manter o botão como reserva?); (PM) E07 entra na 4.3 ou vira 4.3.x.
+
+## 4.3 · Detalhamento (PO, 13/12/2026)
+
+**Premissas**
+- Só interface: sem mudança de dados, rotas ou servidor; quizzes e backups da 3.x/4.x abrem e salvam iguais. Versão 4.3.0.
+- Abas, não wizard: o usuário vai a qualquer aba a qualquer momento. Cabeçalho, abas e barra de ações (Pré-visualizar · Salvar · Abrir sala) ficam fixos. O salvamento automático já existe e é mantido.
+- Aparência: temas prontos no topo (C02); abas internas "Fundo · Logo · Texto"; "Mais opções" recolhido; prévia ao vivo fixa à direita com seletor Sala de espera / Pergunta / Resultado. Sem carrossel.
+- Pendências em âmbar (4.0) aparecem no status da aba; o bloqueio de contraste (4.2) continua valendo.
+- Acessibilidade AA: padrão ARIA de abas (setas, Home/End), foco visível, uso em 360 px.
+
+**DoD:** testes citam o ID (`test('E03: ...')`); suíte anterior verde; teste manual por teclado e em 360 px; sem regressão de salvar, pré-visualizar e abrir sala; versão 4.3.0 no `package.json` e na interface.
+
+**Ordem:** E01 → E02 → E05 → E03 → E04 → E06 → E08 (E07 só se o PM decidir).
+
+**Mapa dos campos atuais da Aparência (proposta, confirmar com CX)**
+- Fundo: cor/amostras, imagem de fundo, escurecer/clarear. Logo: imagem, fundo do logo, tamanho. Texto: cor, fonte, tamanho. "Mais opções": ajustes finos de intensidade e tamanho.
+
+**Histórias (Gherkin enxuto)**
+- **E01 · 4 abas com status** (M, Must). Arquivos: `editor.html`, `editor.js`, `app.css`.
+  - Dado um quiz novo, quando abro o editor, então a aba Informações está ativa.
+  - Dado um quiz existente, quando abro o editor, então a aba Perguntas está ativa.
+  - Dado o foco numa aba, quando uso setas, Home ou End, então o foco e a seleção se movem (`role=tablist`, `aria-selected`, painel com `aria-labelledby`).
+  - Dado que há pendência em uma aba, então ela mostra ⚠ em âmbar; sem pendência e preenchida, mostra ✓.
+  - Quando troco de aba, então nada do que foi digitado se perde.
+- **E02 · Barra fixa e salvamento automático** (M, Must). Arquivos: `editor.html`, `editor.js`, `app.css`.
+  - Dado que rolo uma aba longa, então cabeçalho, abas e barra continuam visíveis.
+  - Quando o salvamento automático conclui, então aparece "Salvo automaticamente às hh:mm"; se falhar, o erro aparece na barra e o botão Salvar permanece.
+  - Quando pressiono Ctrl+S, então salva sem recarregar.
+  - Dado que há pendências, então a barra mostra a contagem e "Abrir sala" segue a regra atual (bloqueio de contraste 4.2 mantido).
+- **E05 · Aba Regras** (P, Must). Arquivos: `editor.html`, `editor.js`.
+  - Dado a aba Regras, então estão pontuação, resposta correta, pontuação individual, ranking, embaralhar e "Mostrar pergunta e alternativas no celular".
+  - Dado um quiz antigo, então os valores carregados são os mesmos de antes e salvam iguais.
+- **E03 · Perguntas em duas colunas** (G, Must). Arquivos: `editor.html`, `editor.js`, `app.css`.
+  - Dado a lista à esquerda, quando seleciono uma pergunta, então ela abre à direita.
+  - Dado uma pergunta incompleta, então a lista mostra ponto âmbar e texto acessível "incompleta".
+  - Quando arrasto (ou uso botões subir/descer por teclado), então a ordem muda e é salva.
+  - Quando adiciono ou removo uma pergunta, então a seleção vai para uma pergunta válida; com zero perguntas, aparece estado vazio com "Adicionar pergunta".
+  - Em tela estreita, lista e pergunta ficam empilhadas.
+- **E04 · Aparência em abas internas com prévia fixa** (G, Must). Arquivos: `editor.html`, `editor.js`, `branding.js`, `app.css`.
+  - Dado a aba Aparência, então os temas aparecem no topo e "Minha cor" preserva a capa personalizada da 3.1.
+  - Quando escolho Fundo, Logo ou Texto, então só esse grupo aparece, com setas, Home e End; trocar de grupo não perde valores.
+  - Dado contraste baixo no texto, então "Texto" mostra ⚠ e o salvar/abrir sala segue bloqueado como na 4.2.
+  - Quando altero qualquer opção, então telão e celular atualizam ao vivo e a prévia continua visível ao trocar de grupo.
+  - Quando escolho Sala de espera, Pergunta ou Resultado, então ambas as prévias mostram aquele estado.
+  - "Mais opções" começa recolhido e abre por teclado.
+- **E06 · Responsivo** (M, Should). Arquivos: `app.css`.
+  - Em 1280 px e tablet, as duas colunas cabem sem rolagem horizontal; em 360 px viram uma coluna, com a prévia da Aparência acima ou em painel acessível.
+  - A barra fixa não cobre campos nem o foco.
+- **E08 · Versão e regressão** (P, Must). Arquivos: `package.json`, testes.
+  - Dado quizzes e backups da 3.x e 4.x, então abrem, salvam e restauram idênticos (JSON igual).
+
+**Estimativa:** E01 M, E02 M, E03 G, E04 G, E05 P, E06 M, E08 P, cerca de 8 a 10 dias (E07 +2).
+
+**Fora de escopo:** wizard linear, carrossel, novos campos de dados, mudança de servidor, novos temas, E07 (a menos que o PM inclua), edição colaborativa.
+
+**Critérios de homologação (PM)**
+1. Abrir quiz novo (Informações) e antigo (Perguntas); navegar só por teclado nas 4 abas e nas 3 internas.
+2. Quebrar o contraste e ver ⚠ em Texto e na aba, com bloqueio.
+3. Reordenar perguntas, recarregar e conferir a ordem.
+4. Alterar tema e ver telão e celular nos 3 estados.
+5. Largura de 360 px sem rolagem horizontal; barra fixa legível.
+6. Abrir um backup antigo e restaurar sem diferença.
+
+**Dúvidas em aberto**
+- PM: E07 entra na 4.3 ou vira 4.3.x? (recomendo 4.3.x)
+- CX: confirmar o mapa dos campos da Aparência e o que é "Mais opções"; texto e regra do status de cada aba (✓ exige o quê?); prévia no celular em 360 px: acima, abaixo ou em painel?
+- Dev: manter botão Salvar como reserva (recomendo sim, pois a barra pede "Salvar")? Viabilidade da prévia com os 3 estados reutilizando `miniTv`, `miniPhone` e `miniPhoneQ` existentes.
