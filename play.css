@@ -26,22 +26,35 @@ body.play { min-height: 100vh; min-height: 100dvh; }
 .pv-q { font-size: 1.25rem; font-weight: var(--fw-black); line-height: 1.25; margin: .4rem 0 .8rem; word-wrap: break-word; }
 .pv-qimg { width: 100%; max-height: 32vh; object-fit: contain; border-radius: var(--radius-md); background: var(--shade-1); margin-bottom: .8rem; }
 .pv-opts { display: grid; gap: .6rem; }
-.pv-opt { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .9rem; border-radius: var(--radius-lg); border: 2px solid var(--opt-border); font-size: var(--fs-lg); font-weight: var(--fw-bold); text-align: left; white-space: normal; min-height: 64px; box-shadow: 0 3px 0 var(--shade-2); }
+.pv-opt { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .9rem; border-radius: var(--radius-lg); border: 2px solid var(--opt-border); font-size: var(--fs-lg); font-weight: var(--fw-bold); text-align: left; white-space: normal; overflow-wrap: break-word; flex-wrap: wrap; min-height: 64px; box-shadow: 0 3px 0 var(--shade-2); }
+/* C03 desligada: botões grandes só com a letra, em 2 colunas (≥ 64 px de altura; 88 px para o polegar) */
+.pv-opts.letters { grid-template-columns: 1fr 1fr; }
+.pv-opts.letters .pv-opt { justify-content: center; align-content: center; min-height: 88px; font-size: var(--fs-2xl); }
+.pv-opts.letters .pv-opt .tags { flex-basis: 100%; justify-content: center; margin-left: 0; }
+.pv-opts.letters .pv-opt .l { width: 48px; height: 48px; }
+/* B2 (QA 4.2): o texto ocupa a linha (≥ 10rem antes de quebrar) e as marcas ("✓ Correta", "Sua escolha", "Sua resposta")
+   descem para a linha de baixo quando não cabem; palavras só se partem se forem maiores que a linha toda */
+.pv-opt .t { flex: 1 1 10rem; min-width: 0; }
+.pv-opt .tags { margin-left: auto; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.pv-opt .tag, .pv-opt .mark { font-size: var(--fs-sm); font-weight: var(--fw-black); background: var(--shade-2); border-radius: var(--radius-pill); padding: .1rem .6rem; white-space: nowrap; }
+.pv-opt.o3 .tag, .pv-opt.o3 .mark { background: var(--tint-1); }
 .pv-opt:hover { filter: brightness(1.06); }
 .pv-opt .l { width: 36px; height: 36px; flex-shrink: 0; border-radius: 9px; background: var(--tint-1); display: grid; place-items: center; font-weight: var(--fw-black); }
 .pv-opt.o3 .l { background: var(--shade-1); }
-/* selecionada: contorno preto (--stage-ink) + ✓ no selo (não depende só de cor) */
-.pv-opt.sel { border-color: var(--stage-ink); outline: 3px solid var(--stage-ink); outline-offset: 1px; transform: scale(1.01); }
-.pv-opt.sel .l::after { content: '✓'; }
-.pv-opt.sel .l span { display: none; }
+/* selecionada: contorno na cor do texto do tema (--stage-ink, ≥ 4,5:1 contra o fundo) + "Sua escolha" escrito (não depende
+   só de cor); a letra continua visível (B1 do QA 4.2: sem ✓, que lembra "correta").
+   O afastamento de 2 px deixa o fundo entre o bloco e o contorno: o contorno é lido contra o fundo, não contra o bloco. */
+.pv-opt.sel { border-color: var(--stage-ink); outline: 3px solid var(--stage-ink); outline-offset: 2px; transform: scale(1.01); }
+.pv-opt:focus-visible { outline: 3px solid var(--focus-ring-stage); outline-offset: 2px; }
 /* PD-18: única exceção à regra "sem opacity" — alternativas inativas (esmaecidas). A correta nunca usa opacidade. */
 .pv-opt.dim { opacity: .35; }
 .pv-opt.right { border-color: var(--stage-ink); outline: 3px solid var(--stage-ink); outline-offset: 2px; }
-.pv-opt .mark { margin-left: auto; font-size: 1.2rem; }
 .pv-opts[aria-disabled="true"] .pv-opt { cursor: default; }
 /* Confirmar fixo no rodapé (zona do polegar), acima da área segura; fundo acompanha o palco */
 .pv-confirm { position: sticky; bottom: 0; margin: .3rem -14px 0; padding: .9rem 14px max(.6rem, env(safe-area-inset-bottom)); background: linear-gradient(to bottom, transparent, var(--stage-bg-2) 30%); z-index: 5; }
 .pv-confirm button.primary { background: var(--stage-cta-bg); color: var(--stage-cta-ink); border-color: var(--stage-cta-bg); }
+/* com tema (4.2): o botão usa o texto e o fundo do tema invertidos (o mesmo contraste ≥ 4,5:1 do texto) */
+[data-brand-ink] .pv-confirm button.primary { background: var(--stage-ink); color: var(--stage-bg); border-color: var(--stage-ink); }
 .pv-confirm button.primary:disabled { opacity: .5; } /* desabilitado: isento */
 
 .timer { position: relative; width: 48px; height: 48px; flex-shrink: 0; }
@@ -52,12 +65,21 @@ body.play { min-height: 100vh; min-height: 100dvh; }
 /* últimos 5 s: anel e número em --danger-ink (7,2:1 sobre o palco branco) */
 .timer.low .arc { stroke: var(--stage-alert); }
 .timer.low .t { color: var(--stage-alert); }
-/* PD-20: só na capa personalizada (o timer não aparece nela) */
+/* PD-20: com tema, os últimos 5 s usam a cor do texto (o vermelho pode não ter contraste no fundo do tema) */
 [data-brand-ink] .timer.low .arc { stroke: var(--stage-ink); }
 [data-brand-ink] .timer.low .t { color: var(--stage-ink); }
-/* logo do cliente no celular: só nas telas de nome e de aguardo (capa), altura máx. 56 px e largura máx. 60% */
+/* logo do cliente no celular (PC-06/DC-10): grande nas telas de nome, de aguardo e no encerramento (altura máx. 56 px,
+   largura máx. 60%); pequeno no topo durante o jogo, no lugar do título (altura máx. 28 px: não aumenta a barra de 34 px) */
 .pv-logo { display: flex; justify-content: center; margin: 0 auto 1rem; max-width: 60%; }
 .pv-logo img { max-height: 56px; }
+.pv-logo-sm { max-width: 45%; height: 28px; }
+.pv-logo-sm img { max-height: 28px; }
+.pv-logo-sm.plate { padding: .15em .4em; }
+/* posição pessoal (C05) e resumo final (C06) */
+.pv-rank { font-size: 3.2rem; font-weight: var(--fw-black); line-height: 1.05; font-variant-numeric: tabular-nums; }
+.pv-move { display: inline-block; margin-top: .4rem; background: var(--stage-surface); border-radius: var(--radius-pill); padding: .2rem .8rem; font-weight: var(--fw-bold); }
+.pv-gap { margin-top: .8rem; font-weight: var(--fw-bold); }
+.pv-look { font-size: var(--fs-xl); font-weight: var(--fw-black); margin-bottom: 1rem; }
 
 .pv-result { text-align: center; padding: 2rem 1.2rem; border-radius: var(--radius-xl); }
 .pv-result.ok { background: var(--success); color: var(--on-primary); }
@@ -65,21 +87,20 @@ body.play { min-height: 100vh; min-height: 100dvh; }
 .pv-result.ok .pv-sub, .pv-result.bad .pv-sub { color: inherit; } /* --stage-ink-2 não tem contraste sobre verde/vermelho */
 .pv-result.neutral { background: var(--stage-surface); }
 .pv-result .emoji { font-size: 3.2rem; line-height: 1; }
+/* M2 (QA 4.2): sobre a caixa neutra, o chip usa o fundo do tema (texto ≥ 4,5:1), não um escurecimento por cima */
+.pv-result.neutral .pv-points { background: var(--stage-bg); }
 .pv-points { display: inline-block; background: var(--shade-2); border-radius: var(--radius-pill); padding: .35rem 1rem; font-weight: var(--fw-black); margin-top: .6rem; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 
-.lb { list-style: none; padding: 0; margin: 0; }
-.lb li { display: flex; align-items: center; gap: .7rem; padding: .6rem .8rem; border-radius: var(--radius-md); background: var(--stage-surface); margin-bottom: .4rem; font-weight: var(--fw-bold); }
-.lb li.me { background: var(--stage-cta-bg); color: var(--stage-cta-ink); }
-.lb .pos { width: 2rem; text-align: center; font-weight: var(--fw-black); font-variant-numeric: tabular-nums; }
-.lb .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lb .sc { font-variant-numeric: tabular-nums; }
 
 /* "pulsar" muda o tamanho, não a opacidade do texto; desligado com movimento reduzido */
 .pulse { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { transform: scale(.97); } }
 .spinner { width: 42px; height: 42px; border: 4px solid var(--stage-track); border-top-color: var(--stage-ink); border-radius: 50%; animation: spin .9s linear infinite; margin: 0 auto 1rem; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .pulse, .spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pulse, .spinner { animation: none; } .pv-opt.sel { transform: none; } }
 .overlay { position: fixed; inset: 0; background: var(--stage-overlay); color: var(--stage-ink); display: grid; place-items: center; z-index: 40; text-align: center; padding: 2rem; font-size: 1.3rem; font-weight: var(--fw-black); }
 .overlay .sub { font-weight: var(--fw-regular); font-size: 1rem; }
+/* B3 (QA 4.2): símbolo e as duas linhas agrupados no centro */
+.overlay-box { display: grid; gap: .4rem; justify-items: center; }
+.overlay-icon { font-size: 2.4rem; line-height: 1; }
 .conn { position: fixed; top: 0; left: 0; right: 0; background: var(--warning); color: var(--warning-ink); text-align: center; font-weight: var(--fw-bold); font-size: .85rem; padding: .35rem; z-index: 60; }

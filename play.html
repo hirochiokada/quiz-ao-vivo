@@ -14,8 +14,10 @@
 // cor da barra do navegador = fundo do palco (token --stage-bg), sem cor escrita à mão
 document.getElementById('themeColor').content = getComputedStyle(document.documentElement).getPropertyValue('--stage-bg').trim();
 </script>
-<div id="conn" class="conn hidden">Reconectando…</div>
+<div id="conn" class="conn hidden" role="status">Reconectando…</div>
 <div class="pv" id="root"></div>
+<!-- C04: anúncios do leitor de tela (pergunta, 10 s e 5 s, pausa, resultado). Fora do #root, que é recriado a cada desenho -->
+<div id="pvAnnounce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/contrast.js"></script>
@@ -31,6 +33,14 @@ const saved = c => { try { return JSON.parse(localStorage.getItem(key(c)) || 'nu
 const remember = (c, d) => { try { d ? localStorage.setItem(key(c), JSON.stringify(d)) : localStorage.removeItem(key(c)); } catch {} };
 
 let socket = null, ui = null, joined = false;
+// tema atual do quiz (4.2): usado nas mensagens (removido, encerrado, reconectando) e guardado junto do token
+let brandNow = null;
+const brandOf = b => (b && Branding.activeFor(b, 'entry') ? b : null);
+const keepBrand = b => {
+  brandNow = brandOf(b);
+  const s = saved(code);
+  if (s && Branding.key(s.brand) !== Branding.key(brandNow)) remember(code, { ...s, brand: brandNow });
+};
 
 function screenCode(err) {
   Branding.apply(document.body, null); // tela de código: ainda não se sabe o quiz, sempre o tema padrão
@@ -55,9 +65,10 @@ async function screenName(err) {
     if (!r.ok) throw new Error((await r.json()).error);
     info = await r.json();
   } catch (e) { return screenCode(e.message || 'Sala não encontrada.'); }
-  // capa personalizada só na tela de nome (versão 3.1): cor, cor do texto, fonte e logo; nunca a imagem de fundo.
-  // Quiz encerrado: padrão branco, sem logo (o servidor nem envia a marca).
-  const brand = info.phase !== 'ended' && Branding.activeFor(info.branding, 'entry') ? info.branding : null;
+  // tema do quiz desde a tela de nome (4.2): cor, cor do texto, fonte e logo; nunca a imagem de fundo.
+  // Quiz encerrado: a mensagem também sai no tema do quiz, sem logo do produto (C06/C07).
+  const brand = brandOf(info.branding);
+  brandNow = brand;
   Branding.apply(document.body, brand, { image: false });
   if (info.phase === 'ended') return message('🏁', 'Este quiz já foi encerrado.', 'Obrigado pelo interesse!');
   root.innerHTML = `<div class="pv-main">${Branding.logoHtml(brand, 'pv-logo')}<div class="pv-card pv-center">
@@ -85,15 +96,16 @@ async function screenName(err) {
   };
 }
 
+// mensagens (encerrado, removido, reconectando): no tema do quiz quando ele é conhecido (4.2, C06), nunca com o logo do produto
 function message(emoji, title, sub) {
-  Branding.apply(document.body, null); // mensagens (encerrado, removido, reconectando) usam o palco padrão
-  root.innerHTML = `<div class="pv-main pv-center"><div style="font-size:3rem">${emoji}</div><div class="pv-big">${esc(title)}</div><div class="pv-sub">${esc(sub || '')}</div></div>`;
+  Branding.apply(document.body, brandNow, { image: false });
+  root.innerHTML = `<div class="pv-main pv-center" role="status"><div style="font-size:3rem" aria-hidden="true">${emoji}</div><div class="pv-big">${esc(title)}</div><div class="pv-sub">${esc(sub || '')}</div></div>`;
 }
 
 function connect(creds) {
   if (!socket) {
     socket = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 4000 });
-    socket.on('state', v => { if (!ui) ui = createPlayUI(root, { onAnswer }); ui.render(v); });
+    socket.on('state', v => { if (!ui) ui = createPlayUI(root, { onAnswer, onBrand: keepBrand }); ui.render(v); });
     socket.on('kicked', () => { remember(code, null); joined = false; socket.disconnect(); message('🚫', 'Você foi removido da sessão', 'Fale com o apresentador se achar que foi um engano.'); });
     socket.on('disconnect', () => { if (joined) $('#conn').classList.remove('hidden'); });
     socket.on('connect', () => {
@@ -115,7 +127,7 @@ function tryJoin(creds) {
     if (res.ok) {
       waitingSince = 0; joined = true;
       $('#conn').classList.add('hidden'); $('#conn').textContent = 'Reconectando…';
-      remember(code, { token: res.token, name: res.name, at: Date.now() });
+      remember(code, { token: res.token, name: res.name, at: Date.now(), brand: brandNow });
       return;
     }
     // só espera por salas usadas nas últimas 24 h (o servidor nunca mantém uma sessão por mais tempo)
@@ -146,7 +158,8 @@ function onAnswer(ids, trocas) {
 }
 
 if (!code) screenCode();
-else if (saved(code)) { message('⏳', 'Reconectando…', ''); connect({}); }
+// [Should] ao recarregar com a sala em andamento, "Reconectando…" já sai no tema guardado junto do token (sem piscar o padrão)
+else if (saved(code)) { brandNow = brandOf(saved(code).brand); message('⏳', 'Reconectando…', ''); connect({}); }
 else screenName();
 </script>
 </body>

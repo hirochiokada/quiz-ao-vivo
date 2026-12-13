@@ -446,7 +446,9 @@ test('K07: pendência em âmbar com ⚠ (cartão, editor, sala sem perguntas e a
   assert.match(admin, /<span class="badge warn">⚠ Sem perguntas<\/span>/);
   assert.match(ed, /<summary class="badge warn"[^>]*>⚠ \$\{errors\.length\} pendência/);
   assert.match(ed, /<span class="badge ok">✓ Pronto para iniciar<\/span>/);
-  assert.match(ed, /const icon = c\.level === 'ok' \? '' : '<span aria-hidden="true">⚠<\/span> '/);
+  // 4.2 (C01): o aviso de contraste virou pendência que bloqueia, em âmbar com ⚠ e "Usar cor sugerida"
+  assert.match(ed, /<div class="badge warn brand-note"><span aria-hidden="true">⚠<\/span> \$\{esc\(err\)\}/);
+  assert.match(ed, /Usar cor sugerida/);
   assert.match(appCss, /\.errors \{ background: var\(--warning-soft\); border: 1px solid var\(--warning\); color: var\(--warning-soft-ink\);/);
 });
 

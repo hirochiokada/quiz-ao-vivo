@@ -1262,22 +1262,685 @@ Em 15 min, com o notebook ligado a uma TV e 2 celulares:
 
 ---
 
-# ETAPA 3 · Versão 4.2.0 "Celular com o tema do telão e com a pergunta" (resumo)
+# ETAPA 3 · Versão 4.2.0 "Celular com o tema do telão e com a pergunta" (detalhada)
 
-**Objetivo:** o celular do participante usa o mesmo tema do telão em todos os estados e mostra a pergunta e as alternativas. Referência: CX §F e itens 5 a 7 da CX §H; decisões 2, 3, 6, 7 e 8.
+**Status:** detalhada em 13/12/2026, depois da publicação da 4.1.0 (commit 2d94026, `docs/qa-v4.1.md`). Base: produção 4.1.0.
+**Objetivo:** o celular do participante usa o mesmo tema do telão em todos os estados (fundo, logo do quiz, fonte, cores e letras A/B/C/D), mostra a pergunta e as alternativas (opção por quiz, ligada por padrão) e, no ranking, só a posição da própria pessoa. Referência: CX §C (matriz "O que cada tela mostra em cada estado"), §F (estados 1 a 5, coluna "Celular do participante"), §H (acessibilidade; decisões 2, 3, 7 e 8; itens 5 a 7).
 
-| ID | História (resumo) | Estim. | MoSCoW |
-|---|---|---|---|
-| C01 | **Tema vale no jogo inteiro** (revê a decisão 3.1 de "pergunta em branco e preto"): telão e celular com o tema do quiz em todos os estados; alternativas, pódio e estados mantêm as cores fixas. **Bloqueio:** "Abrir sala" bloqueado se o texto do tema ficar < 4,5:1, com sugestão automática de cor. | G | Must |
-| C02 | **Temas prontos** Claro, Noite, Oceano, QuizHiro + "Minha cor", todos com contraste AA verificado por teste; quizzes antigos sem tema continuam com o visual atual (Claro). | M | Must |
-| C03 | **Opção por quiz "Mostrar pergunta e alternativas no celular"**, ligada por padrão (inclusive em quizzes antigos e nos criados pela planilha); desligada, o celular mostra só os blocos A/B/C/D como hoje. | M | Must |
-| C04 | **Pergunta no celular com acessibilidade:** pergunta anunciada ao chegar (`aria-live="polite"`), alternativas como botões "Alternativa C, 8", timer anunciado só nos 10 s e 5 s finais, alvos ≥ 44 px, `prefers-reduced-motion`. | M | Must |
-| C05 | **Posição pessoal no celular:** "4º de 38", pontos, ▲2, "faltam 110 pts para o 3º"; ranking completo e pódio só no telão. Respeita "Mostrar pontuação individual". | M | Must |
-| C06 | **Estados do celular:** "⏸ Quiz pausado · aguarde o apresentador", "Olhe para o telão! 👀" no pódio, encerramento com resumo pessoal; resposta correta no resultado segue a regra "Mostrar a resposta correta" existente; "Reconectando…" sem perder a resposta confirmada. | M | Must |
-| C07 | **Logo do produto no celular só na tela de código** (regressão da L05; nunca dentro do quiz). | P | Must |
-| C08 | Versão 4.2.0; loadtest 250 com o texto das perguntas indo para os celulares (conferir tamanho das mensagens e tempo de resposta). | P | Must |
+**Decisões do investidor/PM já tomadas (não reabrir):**
+- o celular usa o mesmo tema do telão em **todos** os estados; alternativas com as letras A/B/C/D e as cores de sempre, **sem** formas (triângulo, losango etc.);
+- o tema vale no jogo inteiro (revoga a decisão da 3.1 de "pergunta em branco e preto"), com **bloqueio** de "Abrir sala" quando o texto do tema ficar abaixo de 4,5:1;
+- temas prontos: Claro, Noite, Oceano, QuizHiro + "Minha cor";
+- "Mostrar pergunta e alternativas no celular": opção por quiz, **ligada por padrão**;
+- ranking completo e pódio só no telão; no celular, a própria posição, quantas posições subiu, quanto falta para o próximo lugar e o resumo final;
+- a resposta correta no celular segue a regra existente "Mostrar a resposta correta";
+- o logo do produto (QuizHiro) aparece no celular só na tela de código, nunca dentro do quiz.
 
-**Dúvidas para o detalhamento:** (Dev) impacto de enviar texto/imagem da pergunta a 250 celulares (imagem no celular entra ou não?); (CX) valores exatos dos 4 temas prontos; (PM) a aba Configurações da planilha ganha a opção de C03?
+**Código lido para esta etapa:**
+- `play.html`: `screenCode` (tema padrão e símbolo de 32 px), `screenName` (marca só na tela de nome, via `/info`), `message` (encerrado, removido e reconectando sempre no padrão), `tryJoin`/`#conn`;
+- `play-ui.js`: `draw` (marca só na capa, linhas 74-79), pergunta (96-107), revelação (111-128), classificação e fim com lista (131-147), `lbList`/`myRankLine` (49-57), `optionButtons` (35-47), `updateTimer`;
+- `play.css`: `.pv-opt` e `.sel`/`.right`/`.dim` (29-41), `.timer` e `[data-brand-ink] .timer.low` (47-57), `.pv-logo` (59-60), `.lb` (70-75), `.overlay` (83-84), `.conn` (85);
+- `branding.js`: `DEFAULTS`, `SUGGESTIONS`, `contrastInfo` (pior caso telão × celular), `CAPA`/`activeFor` (157-161), `publicView` (166-172, sem imagem de fundo e sem escala para o celular), `apply` (`--client-*`, `data-brand-ink`, `theme-color`);
+- `session.js`: `brandHost`/`brandPlayer` (57-60), `brandFor` (503-507, marca só no lobby), `baseView`, `publicQuestion` (471-480), `revealInfo` (482-496), `canSeeRanking`, `viewFor` (528-551), `pushAll` (553-561), `extractImages` (743-764);
+- `server.js`: `/api/sessions/:code/info` (283-288, marca só no lobby), criação da sala com `validateForLive` (139-140);
+- `host.js`: marca só na capa (129-131), `lobby-logo` (143), classificação e pódio (170-181);
+- `editor.html`/`editor.js`: cartão "Configurações" (30-49), cartão "Aparência" (51-99, texto "Durante o quiz, telão e celular ficam em branco e preto", interruptor "Personalizar a capa deste quiz"), `CONTRAST_MSG`/`contrastNote` (265-323), `drawPreviews` (350-360), "Voltar ao padrão" (421-426), ligação dos `data-s` (447-456);
+- `app.css`: tokens do palco (69-97), `[data-brand-ink]` e `[data-brand-image]` (321-333), `.mini-*`;
+- `quiz.js` (`settings` 33-41, `validateForLive` 68-82), `common.js` (`QuizStore.create.defaults` 223/230, `validateQuiz` 303-317), `sheet.js` (aba "Configurações", 438-455), `preview.html` (simulação do celular: 76, 91, 106, 151), `loadtest.js`;
+- testes que travam o comportamento atual: `branding.test.js:120-130` (marca só em `lobby`/`entry`), `quiz.test.js:28` e `branding.test.js:20` ("branco e preto"), `design.test.js` (H02 palco 3.1, L05).
+
+**Achados no código que moldam a 4.2:**
+1. **O celular já mostra a pergunta.** Hoje o estado do participante leva o texto, a imagem e o texto das alternativas, e `play-ui.js:96-106` desenha tudo isso. O resumo anterior dizia que, com a opção desligada, o celular mostraria "só os blocos A/B/C/D como hoje"; isso está errado. Com a opção **ligada (padrão)**, o comportamento é o de hoje, agora com o tema. A novidade da C03 é poder **desligar**.
+2. **A marca só sai do servidor na sala de espera.** `brandFor` devolve `null` fora do lobby, `/info` só manda a marca no lobby e `play-ui`/`host.js` usam `activeFor` (só `lobby` e `entry`). A regra precisa mudar no servidor e nas duas telas, e o teste `branding.test.js:125-130` muda **de propósito**.
+3. **O celular recebe a lista de classificação.** `viewFor` põe `leaderboard` (Top N, ou **todos** com "Todos os participantes") em cada estado do participante. Com 250 pessoas e "Todos", são cerca de 250 linhas para cada um dos 250 celulares a cada envio. Tirar a lista do celular (decisão) também **reduz** o payload.
+4. **Com o ranking visível, a pontuação vai ao celular mesmo com "Mostrar pontuação individual" desligada** (`session.js:546`). Ver DC-06.
+5. **A imagem de fundo já é "só no telão"** (`publicView('player')` sem `bgImage`; o editor diz "Imagem de fundo (só no telão)" e "No celular a capa usa sempre esta cor"). O contraste já é calculado no pior caso entre o telão e o celular (`contrastInfo`). As imagens viajam por URL curta (`/img/…`), nunca em base64 no WebSocket.
+6. **Gabarito no celular:** `publicQuestion` não leva `correct`; na revelação, `correctIds` e `result.correct` seguem "Mostrar a resposta correta" (`null` com a regra desligada). A 4.2 não pode piorar isso.
+7. **Não existe fase "pódio" separada:** `ended` é pódio + encerramento no telão (a revelação 3º → 2º → 1º ficou fora da 4.1).
+8. **Não há histórico de posição:** para "subiu 2 posições", o servidor precisa guardar a posição anterior de cada participante (dado novo, pequeno).
+9. **O modelo de marca é de cor sólida:** `enabled`, `bg`, `textColor`, `font`, `logo`, `logoPlate`, `scale`, `bgImage`, `overlay`. Não há gradiente nem identificador de tema.
+10. **O contraste hoje só avisa** (decisão 6 da 3.1, `CONTRAST_MSG`). As pendências que bloqueiam "Abrir sala" vêm de `validateQuiz` (navegador) e `validateForLive` (servidor).
+11. **Nos temas escuros, algumas alternativas somem contra o fundo.** Cálculo do PO com a fórmula da WCAG: a alternativa A (#C8303A) tem 2,0:1 contra o vinho #7A0F24, e a A e a D ficam em cerca de 1,8:1 contra #0E4D64 (Oceano). No Noite (#1A1240) todas passam de 3:1, como a CX calculou. Ver DC-03.
+
+## Premissas do PO (4.2)
+
+- **PC-01. O tema é dado do quiz, não token.** As cores de cada tema ficam em `branding.js` como **dados** (do mesmo jeito que `SUGGESTIONS`) e chegam ao palco pelas `--client-*` (o mecanismo da 3.1). H07 continua valendo: nenhuma cor fixa nova fora do `:root` em CSS.
+- **PC-02. O que NÃO muda com o tema:**
+  - cores e letras das alternativas (`--opt-*`, A a F);
+  - cores do pódio (`--rank-*`);
+  - caixas de "Resposta correta"/"Resposta incorreta" (`--success`/`--danger`, texto branco);
+  - faixa "Reconectando…" (`--warning`);
+  - cartão branco das telas de código e de nome.
+- **PC-03. Imagem de fundo continua só no telão (recomendação do PO; ver DC-12).** Motivos:
+  - desempenho: uma imagem de até 300 KB × 250 celulares dá cerca de 75 MB saindo do Render no mesmo minuto, além do plano de dados de cada pessoa;
+  - legibilidade: numa tela pequena, a pergunta fica sobre a imagem.
+
+  O celular usa a **cor de fundo** do tema, como já faz hoje, e o editor já avisa isso. Logo (até 150 KB) e fonte são baixados uma vez e ficam no cache.
+- **PC-04. Quizzes antigos:**
+  - sem `branding` (1.0) ou com a capa desligada → tema **Claro**, visualmente **idêntico à 4.1** em todos os estados, **sem logo** (mesmo que haja um logo guardado; regra PD-13 da 3.1);
+  - capa personalizada ligada (3.1+) → **"Minha cor"**, com as mesmas cores, fonte e logo. A diferença, que foi decidida, é que agora o tema vale no jogo inteiro;
+  - quiz criado pela planilha → Claro.
+- **PC-05. Escala do texto** (`scale`, "Tamanho do texto da capa") continua valendo **só na sala de espera do telão**, para não quebrar o encaixe da pergunta (`fitStage`). A **fonte** passa a valer no jogo inteiro, no telão e no celular.
+- **PC-06. Logo do cliente (recomendação; CX confirma em DC-10):**
+  - no telão: sala de espera e encerramento (como o `lobby-logo` de hoje);
+  - no celular: telas de nome, de aguardo, de posição pessoal e final;
+  - nunca durante a pergunta e o resultado da pergunta, onde o espaço é da pergunta (CX §F, estado 2).
+- **PC-07. Logo do produto:** só na tela de código do celular (L05). O tema pronto "QuizHiro" é **só uma paleta**: não coloca o símbolo nem o wordmark no palco.
+- **PC-08. Onde fica a opção nova:** até a 4.3, no cartão **"Configurações"** do editor (que vira a aba "Regras" na E05), logo abaixo de "Mostrar pontuação individual".
+- **PC-09. Nada de dado de outros participantes no celular.** Os campos novos do celular (posição anterior, distância para o próximo lugar) são **do próprio participante**. Nenhuma lista de nomes ou pontuações de outras pessoas vai para o celular em nenhuma fase.
+- **PC-10. A sala é um retrato do quiz.** Como hoje (`LiveSession` copia o quiz ao abrir), mudar o tema ou a opção C03 no editor **não** afeta uma sala já aberta. Restaurar uma sala (cópia de segurança) usa o tema e as opções guardados na cópia, **sem** passar pelo bloqueio de contraste.
+
+## Definição de Pronto (vale para todas as histórias da 4.2)
+
+- Os critérios Gherkin da história passam, de forma manual ou automatizada.
+- `npm test` passa. Os testes existentes só mudam com motivo registrado na revisão. Ajustes previstos:
+  - `branding.test.js:120-130` (`activeFor`: a marca passa a valer em todas as fases);
+  - `branding.test.js:20` e `quiz.test.js:28` ("branco e preto" passa a ser "tema Claro, igual à 4.1");
+  - testes que conferem `leaderboard` no estado do participante;
+  - H10 vai para 4.2.0.
+- Testes automatizados novos cobrem, no mínimo:
+  - (a) os 5 temas: texto ≥ 4,5:1 e alternativas ≥ 3:1 contra o fundo, ou com contorno (C02);
+  - (b) o bloqueio de contraste no navegador **e** no servidor (C01);
+  - (c) o padrão "ligada" da opção C03 em quiz novo, antigo, planilha e backup;
+  - (d) o payload do celular com a C03 desligada, sem textos (C03);
+  - (e) o payload do celular **sem** `leaderboard` em nenhuma fase e com os campos pessoais de C05;
+  - (f) o payload do celular **sem** gabarito antes da revelação, e sem `correctIds` na revelação com a regra desligada;
+  - (g) o logo do produto só em `screenCode` (C07).
+- **Segurança da 4.1 preservada:** o celular do participante nunca recebe gabarito antes da revelação, e o telão continua sem gabarito e sem votos parciais durante a pergunta. O QA confere **no payload**, como na 4.1.
+- **Quizzes antigos:** um quiz sem tema fica idêntico à 4.1 em todos os estados do telão e do celular (comparação lado a lado pelo QA).
+- **Acessibilidade WCAG 2.1 AA:**
+  - texto ≥ 4,5:1 em todos os temas;
+  - alternativas, contorno de seleção e anel de foco ≥ 3:1;
+  - alvos ≥ 44 px;
+  - leitor de tela conferido no Android (TalkBack) e no iPhone (VoiceOver);
+  - `prefers-reduced-motion`;
+  - 360 px de largura e zoom de 200% sem cortar a pergunta nem o "Confirmar resposta".
+- **Desempenho:**
+  - loadtest de 250 participantes (1 telão + 2 controles, tema com logo e fonte não padrão) com **0 erros**;
+  - latência p95/p99 não piora mais de 10% em relação à 4.1.0 na mesma máquina;
+  - tamanho das mensagens `state` medido e registrado (C08).
+- Nenhuma dependência nova no `package.json`. Nenhum domínio externo (fontes servidas pelo próprio servidor). A pasta `archive/` não é tocada.
+
+## Ordem de implementação (4.2)
+
+| Ordem | História | Estim. | MoSCoW | Depende de |
+|---|---|---|---|---|
+| 1 | C03 Opção "Mostrar pergunta e alternativas no celular" (padrão ligada) | M | Must | — |
+| 2 | C01 Tema no jogo inteiro (telão e celular) + bloqueio de contraste < 4,5:1 | G | Must | — |
+| 3 | C02 Temas prontos (Claro, Noite, Oceano, QuizHiro) + "Minha cor" | M | Must | C01 |
+| 4 | C05 Posição pessoal no celular (sem lista) | M | Must | — |
+| 5 | C06 Estados do celular (sala, pausa, resultado, encerramento, reconexão) | M | Must | C01, C03, C05 |
+| 6 | C04 Pergunta no celular com acessibilidade | M | Must | C03, C06 |
+| 7 | C07 Logo do produto só na tela de código | P | Must | C01, C06 |
+| 8 | C08 Versão 4.2.0, desempenho, segurança do payload e regressão | P | Must | todas |
+
+- **Total estimado:** cerca de 8 a 10 dias, mantido.
+- C03 e C05 são quase só servidor e andam em paralelo com C01.
+- C01 é a maior. Se não couber numa sprint, divide em **C01a**, aplicação do tema em todos os estados, e **C01b**, bloqueio de contraste, sem mudar os critérios.
+- Itens marcados como **Should** dentro das histórias podem ficar para uma 4.2.x sem bloquear a publicação:
+  - linha da C03 na planilha;
+  - miniatura "pergunta" na prévia do editor;
+  - tema guardado para a reconexão;
+  - novos textos da sala de espera.
+
+### Recomendação do PO: "Minha cor" entra na 4.2
+
+Os campos de "Minha cor" **já existem** desde a 3.1: cor de fundo com sugestões, cor do texto com sugestão automática, imagem de fundo, escurecer/clarear e fonte. Na 4.2 o custo é só pôr o cartão "Minha cor" ao lado dos 4 temas prontos e mostrar os campos atuais quando ele for escolhido.
+
+Deixar "Minha cor" para a 4.3 obrigaria a 4.2 a esconder ou migrar a capa personalizada dos quizzes da 3.1, o que contraria a PC-04. Fica para a 4.3 só o **redesenho** da Aparência: abas internas "Fundo · Logo · Texto", opções avançadas recolhidas e prévia ao vivo com os estados (E04).
+
+---
+
+## C01 Tema no jogo inteiro (telão e celular) + bloqueio de contraste — G (Must)
+*Como apresentador, quero que o tema do meu quiz apareça no telão e no celular do começo ao fim, para que o evento tenha a cara da minha empresa e o público reconheça no celular o que vê no telão.*
+
+Arquivos prováveis:
+- `session.js:503-507` (`brandFor` passa a valer em todas as fases), `:57-60`;
+- `server.js:283-288` (`/info` com o tema também fora do lobby, inclusive no encerramento) e `:139-140` (bloqueio no servidor);
+- `branding.js:157-161` (`activeFor`/`CAPA`) e `:116-124` (nível "bloqueia");
+- `play-ui.js:74-79`;
+- `play.html:58-62` e `:88-90`;
+- `host.js:129-131`;
+- `app.css:321-333` (os tokens do palco sob `[data-brand-ink]` valem nas telas de pergunta, revelação, classificação e pódio);
+- `play.css` (`.pv-opt`, `.timer`, `.overlay`);
+- `quiz.js:68-82` e `common.js:303-317` (pendência de contraste);
+- `editor.js:265-323` (texto do aviso e botão "Usar cor sugerida");
+- `admin.html` (selo "⚠ Incompleto");
+- `preview.html:91`;
+- testes `branding.test.js` e `design.test.js`.
+
+```gherkin
+Cenário: tema no telão em todos os estados
+  Dado um quiz com tema (fundo, cor do texto, fonte, logo e, se houver, imagem de fundo)
+  Quando o quiz passa por sala de espera, pergunta, pausa, resultado da pergunta, classificação e encerramento/pódio
+  Então o telão usa em todos esses estados o fundo, a cor do texto e a fonte do tema
+  E a imagem de fundo, com o escurecer/clarear, aparece em todos os estados do telão
+  E o tamanho do texto ("scale") só vale na sala de espera (PC-05)
+  E o logo do cliente aparece na sala de espera e no encerramento (PC-06)
+
+Cenário: tema no celular em todos os estados
+  Dado o mesmo quiz
+  Então o celular usa o fundo (sempre a cor, nunca a imagem: PC-03), a cor do texto e a fonte do tema
+  E isso vale nas telas de nome, aguardo, pergunta, "Resposta registrada", resultado da pergunta, posição pessoal, encerramento, pausa, "Você foi removido" e "Este quiz já foi encerrado"
+  E a cor da barra do navegador (theme-color) acompanha o fundo do tema
+  E a tela de código ("Entrar no quiz") continua com o tema padrão, porque o quiz ainda não é conhecido (C07)
+
+Cenário: o que não muda com o tema (PC-02)
+  Então as alternativas mantêm as cores --opt-* e as letras A a F, sem formas
+  E o pódio mantém ouro, prata e bronze, e as caixas de certo/errado mantêm verde e vermelho com texto branco
+  E selecionada e correta continuam com contorno e ✓, com o contorno na cor do texto do tema (≥ 3:1 contra o fundo)
+
+Cenário: servidor manda o tema em todas as fases
+  Dado uma sala com tema
+  Então o estado do participante leva o tema (cor, cor do texto, fonte, logo, placa) em todas as fases, sem imagem de fundo e sem escala
+  E o estado do telão leva o tema com imagem de fundo e escala em todas as fases
+  E /api/sessions/{código}/info leva o tema do celular também com o quiz encerrado
+  E o tema nunca leva o gabarito nem dados de participantes
+
+Cenário: quiz antigo sem tema fica igual à 4.1
+  Dado um quiz sem branding (1.0), com a capa desligada (3.x) ou criado pela planilha
+  Quando rodo o quiz do começo ao fim
+  Então telão e celular ficam idênticos à 4.1.0 em todos os estados (tema Claro, comparação lado a lado)
+  E nenhum logo do cliente aparece, mesmo que haja um logo guardado no quiz
+
+Cenário: quiz da 3.1 com capa personalizada
+  Dado um quiz com a capa personalizada ligada (fundo #1D2A6B, texto branco, fonte Montserrat)
+  Quando rodo o quiz
+  Então esse tema aparece agora também na pergunta, no resultado, na classificação e no encerramento (mudança decidida)
+
+Cenário: bloqueio de contraste no editor e no painel
+  Dado um tema com contraste entre o texto e o fundo menor que 4,5:1 (pior caso entre telão e celular)
+  Então o editor mostra a pendência em âmbar (padrão K07): "⚠ Aparência: o texto tem contraste de {r}:1 com o fundo. O mínimo é 4,5:1."
+  E ao lado aparece o botão "Usar cor sugerida", que troca a cor do texto por branco ou preto (a de maior contraste)
+  E "▶ Iniciar sessão" no editor e "▶ Abrir sala" em Meus quizzes ficam desabilitados, com o selo "⚠ Incompleto: 1 pendência"
+  Quando clico em "Usar cor sugerida"
+  Então a pendência some e "Abrir sala" volta a ficar disponível
+
+Cenário: bloqueio também no servidor
+  Dado um quiz com contraste < 4,5:1 enviado direto para a API de criação de sala
+  Então o servidor responde 400 com "Corrija o quiz antes de iniciar." e a mesma pendência na lista de erros
+  E a sala não é criada
+
+Cenário: imagem de fundo em que a cor sugerida não resolve
+  Dado uma imagem de fundo escura no telão e a cor de fundo branca (usada no celular)
+  E o texto branco
+  Então a pendência diz onde está o problema: "⚠ Aparência: no celular, que usa a cor de fundo, o texto tem {r}:1. Troque a cor de fundo ou a cor do texto."
+  E "Usar cor sugerida" só aparece quando uma cor de texto resolve telão e celular ao mesmo tempo
+
+Cenário: o bloqueio não derruba sala aberta nem restauração (PC-10)
+  Dado uma sala aberta antes da 4.2, ou a cópia de segurança de uma sala com contraste < 4,5:1
+  Quando o servidor reinicia e a sala é restaurada
+  Então a sala volta normalmente, sem passar pelo bloqueio
+
+Cenário: aviso de 3 a 4,5:1 deixa de ser só orientação
+  Então os níveis "Contraste baixo" e "Contraste muito baixo" da 3.1 passam a bloquear
+  E o texto "orienta, nunca impede" e a regra da decisão 6 da 3.1 saem do código e dos testes, com o motivo na revisão
+```
+- **Telão no modo simples e no telão de duas telas:** mesmo comportamento (a barra `--bar-*` do modo simples e o controle não mudam).
+
+---
+
+## C02 Temas prontos (Claro, Noite, Oceano, QuizHiro) + "Minha cor" — M (Must)
+*Como apresentador sem designer, quero escolher um tema pronto com um clique, para ter um telão e um celular bonitos e legíveis sem precisar entender de cores.*
+
+Arquivos prováveis:
+- `branding.js` (lista fechada de temas como dados, campo novo com o tema escolhido, normalização e migração);
+- `editor.html:51-99` (cartão "Aparência": grupo de temas no topo, novo texto de introdução, interruptor "Personalizar a capa" substituído pela escolha do tema; ver DC-04);
+- `editor.js:275-430` (`brandingCard`, `drawPreviews`, `bReset`);
+- `app.css` (`.themes`, cartões de tema);
+- `branding.test.js`, `design.test.js`.
+
+Referência: CX §E (cartão "Tema") e valores de §F/§H.
+
+```gherkin
+Cenário: escolha do tema
+  Quando abro o cartão "Aparência" do editor
+  Então o topo mostra "Tema · vale para o telão e o celular, do começo ao fim" e 5 cartões: Claro, Noite, Oceano, QuizHiro e Minha cor
+  E cada cartão mostra uma amostra do fundo com duas alternativas e o nome escrito (não só a cor)
+  E o grupo é um role="radiogroup" com setas, e o tema escolhido tem aria-checked="true" e um ✓ visível
+  E o texto antigo "Durante o quiz, telão e celular ficam em branco e preto" sai
+
+Esquema do Cenário: valores dos temas prontos (propostos pelo PO a partir da CX; a CX confirma em DC-02)
+  Quando escolho <tema>
+  Então o fundo é <fundo>, o texto é <texto>, e o contraste do texto é pelo menos <contraste>:1
+  Exemplos:
+    | tema     | fundo   | texto   | contraste |
+    | Claro    | #FFFFFF | #14142B | 18,0      |
+    | Noite    | #1A1240 | #FFFFFF | 17,4      |
+    | Oceano   | #0E4D64 | #FFFFFF | 9,2       |
+    | QuizHiro | #7A0F24 | #FFFFFF | 10,9      |
+
+Cenário: Claro é o visual padrão
+  Então o tema Claro tem as mesmas cores do palco padrão da 4.1 (--stage-*)
+  E um quiz novo começa no Claro
+
+Cenário: alternativas visíveis em todos os temas
+  Para cada tema pronto e cada alternativa A a F
+  Então o bloco da alternativa tem pelo menos 3:1 contra o fundo do tema
+  Ou, quando não tem (ex.: A e D no Oceano, A no QuizHiro), a alternativa ganha um contorno de 2 px na cor do texto do tema (≥ 3:1), no telão e no celular (DC-03)
+  E isso é verificado por teste automatizado com contrast.js
+
+Cenário: "Minha cor"
+  Quando escolho "Minha cor"
+  Então aparecem os campos que já existem: cor de fundo com as sugestões, cor do texto com a sugestão automática, imagem de fundo (só no telão) e escurecer/clarear
+  E o selo de contraste e o bloqueio de C01 valem para eles
+  Quando escolho um tema pronto e depois mudo a cor de fundo ou a cor do texto
+  Então o tema passa sozinho para "Minha cor", com as cores que escolhi
+
+Cenário: logo e fonte valem para qualquer tema
+  Então logo, fundo do logo e fonte podem ser usados com qualquer tema, inclusive o Claro
+  E trocar de tema não apaga o logo nem a fonte
+
+Cenário: imagem de fundo e temas prontos
+  Dado um quiz em "Minha cor" com imagem de fundo
+  Quando escolho um tema pronto
+  Então a imagem de fundo deixa de ser usada (os temas prontos são de cor sólida)
+  E a imagem continua guardada no quiz enquanto eu estiver no editor; se eu voltar a "Minha cor", ela volta
+
+Cenário: migração de quizzes antigos (PC-04)
+  Dado um quiz sem tema ou com a capa desligada
+  Então o editor mostra "Claro" escolhido e nenhum logo é exibido
+  Dado um quiz com a capa personalizada ligada
+  Então o editor mostra "Minha cor" escolhido, com as cores, a fonte e o logo dele
+  E um backup da 4.1 restaurado na 4.2, um quiz duplicado e um quiz exportado continuam com o mesmo tema
+
+Cenário: valor desconhecido
+  Dado um quiz com um nome de tema que não existe na lista
+  Então ele abre como "Minha cor" com as cores gravadas, ou como Claro se não houver cor válida, sem erro
+
+Cenário: prévias do editor
+  Então "Prévia: telão" e "Prévia: celular" mostram o tema escolhido
+  E [Should] a prévia do celular ganha um segundo quadro "Pergunta", com o timer e duas alternativas no tema
+
+Cenário: voltar ao padrão
+  Quando clico em "Voltar ao padrão" e confirmo
+  Então o tema volta a ser Claro, sem logo, sem imagem e com a fonte padrão
+```
+- **Gradientes:** os mockups da CX mostram Noite, Oceano e QuizHiro com degradê. O PO recomenda **cor sólida** na 4.2: o modelo atual é de cor sólida, e o contraste de um degradê precisa do pior caso entre as cores (DC-02).
+- O nome do tema "QuizHiro" é só o nome da paleta. Ele não coloca o logo do produto no palco (PC-07).
+
+---
+
+## C03 Opção "Mostrar pergunta e alternativas no celular" (padrão ligada) — M (Must)
+*Como apresentador, quero decidir por quiz se o celular mostra o texto da pergunta e das alternativas, para ajudar quem está longe do telão ou tem baixa visão, ou, quando eu preferir, manter todos olhando para o telão.*
+
+Arquivos prováveis:
+- `quiz.js:33-41` (campo novo em `settings`, padrão ligado com `!== false`);
+- `common.js:223` e `:230` (`QuizStore.create.defaults`);
+- `editor.html:30-49` (caixa nova no cartão "Configurações");
+- `session.js:471-480` e `:528-551` (visão do participante sem os textos quando desligada);
+- `play-ui.js:35-47` e `:94-128`;
+- `play.css` (alternativas só com a letra);
+- `preview.html:91-106`;
+- `sheet.js:438-455` e a leitura da aba "Configurações" (Should);
+- testes de `quiz.test.js`, `session.test.js` e `sheet.test.js`.
+
+```gherkin
+Cenário: padrão ligado em todos os caminhos
+  Então a opção vem ligada em: quiz novo, quiz antigo sem o campo, quiz criado pela planilha sem a linha, backup restaurado e quiz duplicado
+  E só fica desligada se o apresentador desligar
+
+Cenário: onde fica no editor (PC-08)
+  Então o cartão "Configurações" mostra, abaixo de "Mostrar pontuação individual", a caixa "Mostrar pergunta e alternativas no celular"
+  E a dica "Recomendado. Ajuda quem está longe do telão ou tem baixa visão."
+
+Cenário: ligada (padrão)
+  Dado a opção ligada
+  Quando uma pergunta abre
+  Então o celular mostra "Pergunta {n} de {total}", o timer, a imagem da pergunta (se houver), o texto da pergunta e as alternativas com letra e texto, como hoje, no tema do quiz
+
+Cenário: desligada
+  Dado a opção desligada
+  Quando uma pergunta abre
+  Então o celular mostra "Pergunta {n} de {total}", o timer e "Leia a pergunta no telão 👀"
+  E mostra botões grandes só com as letras (A, B, C, D…), nas cores de sempre, com pelo menos 64 px de altura
+  E "Selecione todas as corretas e confirme" (várias corretas) ou "Toque em uma alternativa e confirme" continuam
+  E "Confirmar resposta" funciona como hoje
+
+Cenário: payload com a opção desligada
+  Dado a opção desligada
+  Então o estado enviado ao celular não contém o texto da pergunta, a imagem nem o texto das alternativas (só o id de cada alternativa, a ordem e o tipo)
+  E isso é verificado no payload, em todas as fases
+  E telão e controle continuam recebendo os textos como hoje
+
+Cenário: resultado com a opção desligada
+  Dado a opção desligada e a pergunta revelada
+  Então o celular mostra certo/errado e os pontos pela regra atual, e as letras (a sua e, se "Mostrar a resposta correta" estiver ligada, a correta com ✓), sem texto
+
+Cenário: sala aberta não muda (PC-10)
+  Dado uma sala aberta com a opção ligada
+  Quando desligo a opção no editor
+  Então a sala aberta continua mostrando a pergunta no celular até ser reaberta
+
+Cenário: pré-visualização
+  Então /admin/preview/{id} mostra o celular simulado conforme a opção do quiz
+
+Cenário: [Should] planilha
+  Então o modelo de planilha ganha, na aba "Configurações", a linha "Mostrar pergunta no celular" com o valor "Sim" e as opções "Sim ou Não"
+  E vazio ou ausente vale "Sim"
+  E ao importar numa sala já aberta, a linha é ignorada como as demais ("Configurações da planilha ignoradas: a sessão já está aberta.")
+```
+
+---
+
+## C04 Pergunta no celular com acessibilidade — M (Must)
+*Como participante que usa leitor de tela ou tem baixa visão, quero ouvir a pergunta quando ela chega e responder com facilidade, para participar em pé de igualdade.*
+
+Arquivos prováveis: `play-ui.js` (região `aria-live`, nomes dos botões, anúncios do timer, `role="status"` no resultado), `play.css` (tamanhos, quebra de texto, `prefers-reduced-motion` também no `transform` da selecionada), `play.html` (região de anúncio fora do `#root`, para não ser recriada a cada desenho). Referência: CX §H ("Leitor de tela no celular").
+
+```gherkin
+Cenário: pergunta anunciada ao chegar
+  Dado um leitor de tela ligado
+  Quando uma pergunta nova abre
+  Então é anunciado uma vez, de forma educada (aria-live="polite"): "Pergunta 3 de 10. Em quantos países a Atlas tem escritório?"
+  E com a opção C03 desligada: "Pergunta 3 de 10. Leia a pergunta no telão."
+  E o mesmo anúncio não se repete quando chegam estados repetidos da mesma pergunta (reconexão, contagem de respostas)
+  E o foco não é movido à força
+
+Cenário: alternativas como botões com nome claro
+  Então cada alternativa é um <button> com o nome "Alternativa C, 8" (com a C03 desligada: "Alternativa C")
+  E o estado selecionado é anunciado (aria-pressed)
+  E em várias corretas o grupo tem o rótulo "Selecione todas as corretas"
+  E a letra visível não é lida duas vezes
+
+Cenário: timer anunciado só no fim
+  Então o leitor anuncia "10 segundos" e "5 segundos" (aria-live="polite"), e nada a cada segundo
+  E o número visual do timer fica fora da árvore de acessibilidade
+  E a pausa é anunciada como "Quiz pausado. Aguarde o apresentador." e a retomada como "Quiz retomado"
+
+Cenário: resultado anunciado
+  Quando a pergunta é revelada
+  Então o resultado ("Resposta correta! +870 pontos", "Resposta incorreta", "Tempo esgotado" ou "Resposta registrada") está num role="status"
+
+Cenário: toque e leitura
+  Então todo elemento tocável do celular tem pelo menos 44 × 44 px (as alternativas mantêm pelo menos 64 px de altura)
+  E com 360 px de largura e zoom de 200%, uma pergunta de 500 caracteres e 6 alternativas de 200 caracteres rolam sem cortar texto, e "Confirmar resposta" continua fixo no rodapé
+  E o anel de foco e o contorno da selecionada têm pelo menos 3:1 contra o fundo do tema e contra o bloco da alternativa
+
+Cenário: movimento reduzido
+  Dado prefers-reduced-motion: reduce
+  Então "pulsar", indicador de carregamento, aumento da selecionada e transições das telas novas ficam desligados
+
+Cenário: conferência manual
+  Então o QA percorre uma pergunta de escolha única e uma de várias corretas com TalkBack (Android/Chrome) e VoiceOver (iPhone/Safari), em pelo menos um tema escuro
+```
+
+---
+
+## C05 Posição pessoal no celular (sem lista) — M (Must)
+*Como participante, quero ver no meu celular a minha posição, se subi e quanto falta para o próximo lugar, para me manter motivado sem precisar procurar meu nome numa lista.*
+
+Arquivos prováveis:
+- `session.js:528-551` (`viewFor`: tira `leaderboard`; acrescenta posição anterior, variação e distância);
+- `session.js` (guardar a posição de cada participante a cada classificação mostrada; entra na cópia de segurança para sobreviver ao reinício);
+- `scoring.js` (só uso de `rank`);
+- `play-ui.js:49-57` e `:131-147`;
+- `play.css` (`.lb` deixa de ser usada no celular);
+- `preview.html:76` e `:106`;
+- `loadtest.js:166` (continua contando `me.rank`).
+
+Referência: CX §F, estado 4.
+
+```gherkin
+Cenário: classificação parcial no celular
+  Dado o ranking "Durante o quiz", a fase de classificação e "Mostrar pontuação individual" ligada
+  E Ana em 4º de 38, com 2.940 pontos, que estava em 6º na classificação anterior
+  Então o celular de Ana mostra "Sua posição", "4º", "de 38 participantes", "▲ subiu 2 posições", "2.940 pontos"
+  E "Faltam 110 pts para o 3º lugar." (pontos do 3º menos os dela)
+  E nenhuma lista de outros participantes
+
+Esquema do Cenário: variação da posição
+  Dado a posição anterior <antes> e a atual <agora>
+  Então o celular mostra "<texto>"
+  Exemplos:
+    | antes | agora | texto                         |
+    | 6     | 4     | ▲ subiu 2 posições            |
+    | 3     | 4     | ▼ caiu 1 posição              |
+    | 4     | 4     | = manteve a posição           |
+    | —     | 4     | (nada: primeira classificação) |
+  E a seta sempre vem com o texto (não só cor ou símbolo)
+
+Cenário: base da comparação (DC-05)
+  Então a posição anterior é a da última classificação mostrada a esse participante
+  E na primeira classificação, ou para quem entrou depois dela, não aparece variação
+
+Esquema do Cenário: distância para o próximo lugar
+  Dado <situação>
+  Então o celular mostra "<texto>"
+  Exemplos:
+    | situação                                   | texto                                           |
+    | 4º com 2.940; o 3º tem 3.050               | Faltam 110 pts para o 3º lugar.                 |
+    | 1º sozinho                                 | Você está na liderança!                         |
+    | empatado em 1º com outra pessoa            | Você divide a liderança.                        |
+    | empatado em 4º; o 3º tem 3.050             | 4º (empatado) · Faltam 110 pts para o 3º lugar. |
+  E "próximo lugar" é sempre o de pontuação estritamente maior (empates têm a mesma posição, regra de scoring.rank)
+
+Cenário: quando a posição aparece (regra "Exibir classificação" existente)
+  Dado "Durante o quiz"
+  Então a posição aparece nas classificações escolhidas e no encerramento
+  Dado "Somente no final"
+  Então a posição aparece só no encerramento
+  Dado "Nunca"
+  Então a posição nunca aparece no celular (só os pontos, se "Mostrar pontuação individual" estiver ligada)
+
+Cenário: "Mostrar pontuação individual" desligada (DC-06)
+  Dado o ranking visível e a pontuação individual desligada
+  Então o celular mostra a posição e a variação, sem pontos e sem "Faltam X pts"
+  E o estado do celular não leva a pontuação
+
+Cenário: payload sem lista
+  Então em nenhuma fase o estado do participante contém leaderboard ou qualquer nome ou pontuação de outra pessoa
+  E contém só os dados dele: posição, total de participantes, pontos (se a regra permitir), posição anterior e distância para o próximo lugar
+  E o cálculo é feito uma vez por envio (o ranking já é calculado uma vez em pushAll), não uma vez por participante
+
+Cenário: reinício do servidor
+  Dado o servidor reiniciando depois de uma classificação
+  Quando a sala é restaurada
+  Então a próxima classificação ainda mostra a variação certa (a posição anterior vai na cópia de segurança)
+  E uma cópia da 4.1, sem posição anterior, é restaurada sem erro (apenas sem variação na próxima classificação)
+
+Cenário: telão e controle não mudam
+  Então o telão continua mostrando o Top N configurado e o pódio, e o controle o Top 10 e a busca, como na 4.1
+```
+
+---
+
+## C06 Estados do celular (sala, pausa, resultado, encerramento, reconexão) — M (Must)
+*Como participante, quero que cada momento do quiz no meu celular me diga o que está acontecendo e para onde olhar, para não ficar perdido nem estragar a surpresa do pódio.*
+
+Arquivos prováveis:
+- `play-ui.js:82-91` (sala de espera), `:107` (pausa), `:111-128` (resultado), `:140-147` (encerramento);
+- `play.html:88-97` (`message`, removido, encerrado) e `:149` (reconexão);
+- `session.js` (dados do resumo: acertos e total de perguntas, já em `correctCount`/`questions.length`);
+- `play.css`.
+
+Referência: CX §C (matriz, coluna "Celular"), §F e §G (microcopy).
+
+```gherkin
+Cenário: sala de espera
+  Então o celular mostra o logo do cliente (se houver), "Você está dentro!", "Aguarde o apresentador iniciar o quiz…" e a mensagem de abertura, no tema
+  E [Should] o título vira "Você está dentro, {nome}!" com a linha "Procure seu nome no telão" (CX §F, estado 1)
+
+Cenário: pausa
+  Dado uma pergunta aberta
+  Quando o apresentador pausa
+  Então o celular mostra por cima "⏸ Quiz pausado · aguarde o apresentador", no tema (sobreposição com o contraste do tema)
+  E a alternativa que eu já tinha marcado, sem confirmar, continua marcada quando a pergunta volta
+  E a resposta já confirmada continua confirmada
+
+Cenário: resultado da pergunta com "Mostrar a resposta correta" ligada
+  Então o celular mostra "Resposta correta!" com "+{pontos} pontos" (se a pontuação individual estiver ligada), "Resposta incorreta" ou "Tempo esgotado"
+  E abaixo, só a alternativa correta com ✓ e, se errei, também a minha, marcada como "Sua resposta" (CX §F, estado 3), com o texto se a C03 estiver ligada
+  E "Olhe para o telão…"
+
+Cenário: resultado da pergunta com "Mostrar a resposta correta" desligada
+  Então o celular mostra "Resposta registrada" (ou "Tempo esgotado") e só a minha alternativa, sem ✓ e sem indicar se está certa
+  E o estado do celular não contém correctIds nem se a minha resposta estava certa (verificado no payload)
+  E a minha alternativa mostra a letra e "Sua escolha" (sem ✓)
+  E o celular não mostra os pontos da pergunta, e o estado não leva result.points nem o total atualizado (me.score fica no total da última classificação mostrada) (QA 4.2 M3, decisão do PM)
+  E o total acumulado pode aparecer na classificação e no fim, se "Mostrar pontuação individual" estiver ligada
+
+Cenário: classificação
+  Então vale a C05
+
+Cenário: encerramento e pódio (DC-07)
+  Quando o quiz termina
+  Então o celular mostra "Olhe para o telão! 👀" no topo
+  E abaixo o resumo pessoal: "Você ficou em {n}º!" e "de {total}" (se o ranking for exibido no fim), "{pontos} pontos" (se a pontuação individual estiver ligada), "✓ {c} de {t} acertos" (só com "Mostrar a resposta correta" ligada, DC-08)
+  E a mensagem de encerramento, se houver, e o logo do cliente (PC-06)
+  E nenhuma lista de classificação nem pódio no celular
+
+Cenário: reconexão sem perder a resposta
+  Dado que confirmei a resposta e a rede caiu
+  Então o celular mantém a última tela, no tema, com a faixa "Reconectando…" no topo
+  E ao voltar mostra "Resposta registrada!" com a minha alternativa, sem reabrir "Confirmar resposta"
+  E [Should] ao recarregar a página com a sala em andamento, a tela "Reconectando…" já aparece no tema do quiz (guardado junto do token), sem piscar o tema padrão
+
+Cenário: removido e encerrado
+  Quando sou removido pelo apresentador
+  Então "🚫 Você foi removido da sessão" aparece no tema do quiz
+  Quando abro o link de um quiz já encerrado
+  Então "🏁 Este quiz já foi encerrado." aparece no tema do quiz, sem logo do produto
+```
+- **Fora desta história:** "🔥 3 acertos seguidos", "⚡ resposta mais rápida", medalha animada, avatar com a inicial e "Trocar meu nome" (CX §F) pedem dado ou função nova. Ficam fora da 4.2.
+
+---
+
+## C07 Logo do produto no celular só na tela de código — P (Must)
+*Como investidor, quero que a marca QuizHiro apareça no celular só na porta de entrada, para que o quiz seja do cliente e a nossa marca não dispute espaço com a dele.*
+
+Arquivos prováveis: `play.html:35-49` (`screenCode`, com o símbolo de 32 px), `play-ui.js`, `play.css:11`, `design.test.js` (L05 ampliado).
+
+```gherkin
+Cenário: tela de código
+  Quando abro /join sem código, ou digito um código inválido
+  Então aparece o símbolo "Q" de 32 px (aria-hidden) acima de "Entrar no quiz", no tema padrão, sem wordmark (L05)
+
+Cenário: dentro do quiz, nunca
+  Então as telas de nome, aguardo, pergunta, resultado, posição pessoal, encerramento, pausa, reconexão, removido e "quiz encerrado" não mostram o símbolo nem o nome "QuizHiro"
+  E escolher o tema pronto "QuizHiro" não muda isso (PC-07)
+  E um teste automatizado confere que o símbolo do produto só aparece em screenCode
+
+Cenário: título da aba
+  Então o <title> do celular continua "Participar do quiz"
+```
+
+---
+
+## C08 Versão 4.2.0, desempenho, segurança do payload e regressão — P (Must)
+*Como investidor, quero a 4.2.0 publicada sem perder desempenho nem segurança, para usar o tema no celular num evento de 250 pessoas com tranquilidade.*
+
+Arquivos prováveis:
+- `package.json:3` e `server.test.js` (H10);
+- `loadtest.js`:
+  - tema com logo e fonte não padrão;
+  - uma rodada com a C03 desligada e outra com ranking "Todos";
+  - registro do tamanho médio e máximo do `state` do participante por fase;
+  - contagem de estados com gabarito antes da revelação;
+- roteiro E2E do QA.
+
+```gherkin
+Cenário: versão
+  Então package.json = 4.2.0, /api/version responde { "version": "4.2.0" } e o rodapé do /admin mostra "QuizHiro 4.2.0"
+
+Cenário: carga com tema
+  Dado 250 participantes, 1 telão e 2 controles, quiz com o tema Noite, logo e fonte Montserrat, a C03 ligada e 5 perguntas
+  Então o loadtest termina com 0 erros
+  E a latência de entrada e de resposta (p95 e p99) não piora mais de 10% em relação à 4.1.0 na mesma máquina
+  E a mesma carga com a C03 desligada e outra com o ranking "Todos os participantes" também terminam com 0 erros
+
+Cenário: tamanho das mensagens
+  Então o loadtest registra o tamanho médio e máximo do state do participante em cada fase, na 4.1.0 e na 4.2.0
+  E na pergunta o aumento é de no máximo 0,5 KB por mensagem (o tema vai como texto curto e o logo como URL)
+  E na classificação e no encerramento a mensagem fica menor que na 4.1.0 (sem a lista, C05)
+
+Cenário: downloads no celular
+  Então nenhum celular baixa a imagem de fundo do tema (conferido na aba Rede: nenhum /img/ da imagem de fundo)
+  E logo e fonte são baixados uma vez e vêm do cache nas telas seguintes
+
+Cenário: segurança do payload do participante (preserva a 4.1)
+  Então em todas as fases o estado do participante não contém: "correct" nas alternativas, correctIds antes da revelação, liveCounts, tokens, leaderboard ou dados de outras pessoas
+  E com "Mostrar a resposta correta" desligada, nem a revelação leva correctIds nem result.correct
+  E o telão continua sem correctIds e sem liveCounts durante a pergunta (regressão da T02)
+
+Cenário: regressão
+  Dado quizzes, resultados e cópias de sessão da 4.1.0 no navegador
+  Quando abro a 4.2.0
+  Então tudo continua lá, e um quiz sem tema roda igual à 4.1.0 em duas telas e no modo simples
+  E importação pela planilha, exportação Excel/CSV, restauração após reinício e QR do controle funcionam como na 4.1.0
+  E npm test passa e nenhuma dependência nova foi adicionada
+```
+
+## Fora do escopo da 4.2 (candidatos a 4.2.x ou depois, decisão do PM)
+- Imagem de fundo no celular (PC-03).
+- Degradê nos temas prontos (DC-02).
+- Estado "Prepare-se" (3·2·1).
+- Avatares com a inicial.
+- "Trocar meu nome".
+- Sequência de acertos (🔥), "resposta mais rápida" e "% de acertos no geral".
+- Medalha animada e confete.
+- Pódio revelado em sequência e "Olhe para o telão!" só durante a revelação.
+- Setas ▲▼ no ranking do **telão** (DC-11) e faixa "58% acertaram" no telão.
+- Escala do texto fora da sala de espera.
+- Aparência em abas internas, opções avançadas recolhidas e prévia ao vivo com estados (4.3, E04).
+- A opção C03 na aba "Regras" (4.3, E05).
+
+## Critérios de homologação da 4.2 (bloqueiam a publicação)
+
+| # | Critério | Histórias |
+|---|---|---|
+| 1 | Quiz com tema: telão e celular com o mesmo fundo (no celular, a cor), fonte e cores do texto em **todos** os estados; alternativas com letras e cores fixas, sem formas | C01 |
+| 2 | Tema com texto < 4,5:1 bloqueia "Abrir sala" no editor, no painel **e** no servidor; "Usar cor sugerida" resolve com um clique; sala aberta e restauração não são bloqueadas | C01 |
+| 3 | 5 temas (Claro, Noite, Oceano, QuizHiro, Minha cor) escolhíveis; contraste do texto ≥ 4,5:1 e das alternativas ≥ 3:1 (ou contorno) **verificados por teste** | C02 |
+| 4 | Quiz antigo sem tema: telão e celular idênticos à 4.1 em todos os estados, sem logo; quiz da 3.1 com capa vira "Minha cor" | C01, C02 |
+| 5 | Opção C03 ligada por padrão em todos os caminhos; desligada, o celular mostra só as letras e o payload não leva os textos | C03 |
+| 6 | Celular sem lista de classificação; posição, variação e "faltam X pts" corretos, inclusive com empates e com as regras de ranking e pontuação | C05 |
+| 7 | Pausa, resultado (conforme "Mostrar a resposta correta"), encerramento com resumo e reconexão sem perder a resposta | C06 |
+| 8 | TalkBack e VoiceOver: pergunta anunciada uma vez, "Alternativa C, 8", timer só aos 10 s e 5 s, resultado em `role="status"` | C04 |
+| 9 | Logo do produto só na tela de código | C07 |
+| 10 | Payload do participante sem gabarito antes da revelação; loadtest 250 com 0 erros e latência ≤ +10% da 4.1; `/api/version` = 4.2.0 | C08 |
+
+## Verificação do investidor (pós-publicação; não bloqueia)
+Em 10 min, com o notebook na TV e 2 celulares (um Android e um iPhone):
+1. Escolher o tema Noite com o logo da empresa.
+2. Abrir a sala e entrar pelos 2 celulares.
+3. Rodar 3 perguntas e conferir que telão e celular têm a mesma cara em todos os momentos.
+4. Ver no celular "Sua posição" e "Faltam X pts", sem lista.
+5. Desligar "Mostrar pergunta e alternativas no celular", reabrir a sala e conferir que aparecem só as letras.
+
+## Dúvidas em aberto da 4.2 (para o PM decidir ou encaminhar)
+- **DC-01 (PM), quizzes da 3.1 que passam a ficar bloqueados:** quizzes com capa personalizada e contraste entre 3 e 4,5:1 abriam com aviso e, na 4.2, ficam bloqueados até corrigir.
+  - **Recomendação do PO:** bloquear, como decidido, com o botão "Usar cor sugerida" (um clique) e o selo "⚠ Incompleto" no cartão, para o apresentador descobrir **antes** do evento.
+  - **Alternativa:** bloquear só quizzes criados ou alterados na 4.2.
+- **DC-02 (CX), valores dos temas prontos:** o PO propôs cores sólidas a partir da CX §F (Noite #1A1240, Oceano #0E4D64, QuizHiro #7A0F24, todos com texto branco).
+  - Para o QuizHiro, o PO recomenda o **vinho #7A0F24**, e não #C8102E, para não confundir o fundo com a alternativa A (#C8303A), com a caixa "Resposta incorreta" e com o vermelho de marca da área do apresentador.
+  - **Degradê:** fica fora da 4.2, ou a CX define as duas cores e o contraste passa a usar o pior caso entre elas.
+- **DC-03 (CX), alternativas em temas escuros:** A e D no Oceano e A no QuizHiro ficam abaixo de 3:1 contra o fundo.
+  - **Recomendação do PO:** contorno de 2 px na cor do texto do tema, só quando o bloco não alcança 3:1.
+  - **Alternativa:** contorno sempre, em todos os temas.
+- **DC-04 (CX/PM), interruptor "Personalizar a capa deste quiz":**
+  - **Recomendação do PO:** tirar o interruptor e deixar a escolha do tema no lugar dele (Claro = padrão). Com a 4.2, a marca deixa de ser só da capa.
+- **DC-05 (PM), base da variação "▲ subiu":**
+  - **Recomendação do PO:** comparar com a **última classificação mostrada**, que é o que a pessoa viu.
+  - **Alternativa:** comparar com a pergunta anterior, mas isso mostra saltos que a pessoa não viu.
+- **DC-06 (PM), "Mostrar pontuação individual" desligada:** hoje a pontuação aparece no ranking do celular mesmo assim (`session.js:546`).
+  - **Recomendação do PO:** respeitar a regra. A posição e a variação aparecem; pontos e "Faltam X pts" não.
+- **DC-07 (CX), encerramento:**
+  - **Recomendação do PO:** tela única com "Olhe para o telão! 👀" no topo e o resumo abaixo. Não há revelação em sequência no telão, então não há momento para esconder o resumo.
+  - **Alternativa:** mostrar só "Olhe para o telão!" por alguns segundos e depois o resumo.
+- **DC-08 (CX/PM), acertos no resumo final com "Mostrar a resposta correta" desligada:**
+  - **Recomendação do PO:** esconder. O número de acertos revela o que a regra quer esconder.
+- **DC-09 (PM), opção C03 na planilha:**
+  - **Recomendação do PO:** sim, como Should. É uma linha a mais na aba "Configurações", com padrão "Sim".
+- **DC-10 (CX), logo do cliente no celular:** confirmar a PC-06 (nome, aguardo, posição pessoal e final; nunca na pergunta e no resultado).
+- **DC-11 (PM), setas ▲▼ no ranking do telão:** a 4.1 deixou para depois, "combinando com a 4.2".
+  - **Recomendação do PO:** fora da 4.2, porque muda o palco. A C05 já calcula a posição anterior no servidor, então vira uma 4.2.x pequena.
+- **DC-12 (Dev/PM), imagem de fundo no celular e textos omitidos:**
+  - O PO recomenda manter a imagem de fundo **só no telão** (PC-03).
+  - O Dev confirma a viabilidade de omitir os textos do payload com a C03 desligada (C03), sem quebrar a pré-visualização nem a cópia de segurança.
+- **Dependências:**
+  - a 4.2 não depende de nenhuma função nova do telão ou do controle da 4.1. Se algum item baixo do QA 4.1 (B1 a B8) ainda estiver aberto e mexer em `session.js` (visões), ele entra antes da C01/C05 para evitar conflito;
+  - a 4.3 (E04/E05) depende da C02 (temas) e da C03 (opção).
 
 ---
 

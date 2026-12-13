@@ -283,8 +283,8 @@ const joinUrl = (req, code) => `${PUBLIC_URL || `${req.protocol}://${req.get('ho
 app.get('/api/sessions/:code/info', (req, res) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sala não encontrada. Confira o código.' });
-  // capa do celular (tela de nome): visão sem imagem de fundo; quiz encerrado abre no padrão branco, sem logo
-  res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: s.phase === 'lobby' ? s.brandPlayer : null }); // marca só na capa (crit. 3)
+  // tema do celular (tela de nome e "Este quiz já foi encerrado"): visão sem imagem de fundo, em todas as fases (4.2, C01)
+  res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: s.brandPlayer });
 });
 app.get('/api/sessions/:code/qr.svg', async (req, res) => {
   const s = sessions.get(req.params.code);

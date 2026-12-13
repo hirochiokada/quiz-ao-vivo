@@ -31,6 +31,7 @@
       <div class="field"><label class="check"><input type="checkbox" data-s="speedScoring"><span><b>Pontuação por tempo</b><br><span class="muted small">Quem acerta mais rápido ganha mais pontos (de 100% até 50% da pontuação no fim do tempo). Desmarcado: pontuação fixa.</span></span></label></div>
       <div class="field"><label class="check"><input type="checkbox" data-s="showCorrectAnswer"><span><b>Mostrar a resposta correta</b> após cada pergunta</span></label></div>
       <div class="field"><label class="check"><input type="checkbox" data-s="showPersonalScore"><span><b>Mostrar pontuação individual</b> no celular de cada participante</span></label></div>
+      <div class="field"><label class="check"><input type="checkbox" data-s="showQuestionOnPhone" aria-describedby="phoneQHint"><span><b>Mostrar pergunta e alternativas no celular</b><br><span class="muted small" id="phoneQHint">Recomendado. Ajuda quem está longe do telão ou tem baixa visão.</span></span></label></div>
       <div class="grid2 field">
         <div><label for="rankingMode">Exibir classificação</label>
           <select id="rankingMode" data-s="rankingMode">
@@ -50,10 +51,14 @@
 
     <section class="card" aria-labelledby="brandTitle">
       <h2 id="brandTitle" style="margin-bottom:.2rem">Aparência</h2>
-      <p class="muted small" style="margin-top:0">Personalize a capa: a sala de espera do telão e as telas de entrada do celular. Durante o quiz, telão e celular ficam em branco e preto.</p>
-      <div class="field"><label class="check"><input type="checkbox" role="switch" id="bEnabled"><span><b>Personalizar a capa deste quiz</b></span></label></div>
+      <div class="field">
+        <p class="label-like" id="bThemeLabel" style="margin:0 0 .4rem">Tema <span class="muted small" style="font-weight:400">· vale para o telão e o celular, do começo ao fim</span></p>
+        <div id="bThemes" class="themes" role="radiogroup" aria-labelledby="bThemeLabel"></div>
+        <div id="bContrast" aria-live="polite"></div>
+      </div>
       <fieldset id="bFields" class="brand-fields">
-        <legend class="sr-only">Opções da capa personalizada</legend>
+        <legend class="sr-only">Opções do tema</legend>
+        <p class="muted small" style="margin:0 0 .6rem">Mudou a cor de fundo, a cor do texto ou a imagem? O tema passa para <b>Minha cor</b>.</p>
         <div class="field">
           <div class="row" style="align-items:flex-end">
             <div><label for="bColor">Cor de fundo</label><input type="color" id="bColor" class="brand-color"></div>
@@ -61,7 +66,7 @@
           </div>
           <p id="bHexErr" class="small brand-err"></p>
           <div id="bSwatches" class="swatches" role="group" aria-label="Sugestões de cor"></div>
-          <p class="muted small" style="margin:0">No celular a capa usa sempre esta cor, mesmo com imagem de fundo.</p>
+          <p class="muted small" style="margin:0">No celular o tema usa sempre esta cor, mesmo com imagem de fundo.</p>
         </div>
         <div class="field"><span class="label-like" id="bImgLabel">Imagem de fundo (só no telão)</span><div id="bImg" class="img-drop brand-bgimg" role="group" aria-labelledby="bImgLabel"></div>
           <p id="bImgErr" class="small brand-err" role="alert"></p>
@@ -82,17 +87,17 @@
           </div>
           <p id="bInkErr" class="small brand-err"></p>
           <p id="bInkHint" class="muted small" style="margin:.2rem 0 0">Sugerimos branco ou preto conforme o fundo, até você escolher uma cor.</p>
-          <div id="bContrast" aria-live="polite"></div>
         </div>
-        <fieldset class="field brand-plate"><legend class="label-like">Fonte dos textos da capa</legend>
+        <fieldset class="field brand-plate"><legend class="label-like">Fonte (telão e celular, do começo ao fim)</legend>
           <div class="font-opts" id="bFonts"></div>
         </fieldset>
-        <div class="field"><label for="bScale">Tamanho do texto da capa</label>
+        <div class="field"><label for="bScale">Tamanho do texto da sala de espera</label>
           <div class="brand-range"><input type="range" id="bScale" min="80" max="200" step="10" aria-describedby="bScaleOut"><output id="bScaleOut" for="bScale"></output></div>
-          <p class="muted small" style="margin:.2rem 0 0">Vale no telão. No celular os tamanhos não mudam.</p></div>
+          <p class="muted small" style="margin:.2rem 0 0">Vale só na sala de espera do telão. No celular os tamanhos não mudam.</p></div>
         <div class="field brand-previews">
           <figure><figcaption class="small">Prévia: telão</figcaption><div id="miniTv" class="mini-tv stage" aria-hidden="true"></div></figure>
           <figure><figcaption class="small">Prévia: celular</figcaption><div id="miniPhone" class="mini-phone stage" aria-hidden="true"></div></figure>
+          <figure><figcaption class="small">Pergunta</figcaption><div id="miniPhoneQ" class="mini-phone mini-phone-q stage" aria-hidden="true"></div></figure>
         </div>
         <div class="field"><button type="button" id="bReset" class="small">Voltar ao padrão</button></div>
       </fieldset>

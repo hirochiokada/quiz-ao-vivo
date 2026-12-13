@@ -198,6 +198,8 @@ const SPACE_FULL_MSG = 'Espaço do navegador cheio. Use imagens menores ou exclu
 // são migrados; valores inválidos voltam ao padrão)
 const withBranding = q => {
   if (q && typeof q === 'object' && typeof Branding !== 'undefined') q.branding = Branding.normalize(q.branding);
+  // 4.2 (C03): "Mostrar pergunta e alternativas no celular" vem ligada em quiz antigo, importado e duplicado
+  if (q && typeof q === 'object' && q.settings && typeof q.settings === 'object') q.settings.showQuestionOnPhone = q.settings.showQuestionOnPhone !== false;
   return q;
 };
 const QuizStore = {
@@ -220,14 +222,14 @@ const QuizStore = {
   create(data = {}) {
     const q = {
       id: uid(), title: 'Novo quiz', description: '', coverImage: null, openingMessage: '', closingMessage: '',
-      settings: { speedScoring: true, showCorrectAnswer: true, rankingMode: 'during', rankingSize: 5, showPersonalScore: true, shuffleQuestions: false, shuffleOptions: false },
+      settings: { speedScoring: true, showCorrectAnswer: true, rankingMode: 'during', rankingSize: 5, showPersonalScore: true, showQuestionOnPhone: true, shuffleQuestions: false, shuffleOptions: false },
       questions: [], createdAt: new Date().toISOString(), ...data,
     };
     if (data.settings) q.settings = { ...this.create.defaults, ...data.settings };
-    return withBranding(q); // quiz novo: Branding.DEFAULTS (capa branca e preta, marca desligada)
+    return withBranding(q); // quiz novo: Branding.DEFAULTS (tema Claro, desligado)
   },
 };
-QuizStore.create.defaults = { speedScoring: true, showCorrectAnswer: true, rankingMode: 'during', rankingSize: 5, showPersonalScore: true, shuffleQuestions: false, shuffleOptions: false };
+QuizStore.create.defaults = { speedScoring: true, showCorrectAnswer: true, rankingMode: 'during', rankingSize: 5, showPersonalScore: true, showQuestionOnPhone: true, shuffleQuestions: false, shuffleOptions: false };
 
 const ResultStore = {
   KEY: 'quiz_results',
@@ -313,6 +315,9 @@ function validateQuiz(quiz) {
     if (c === 0) errors.push(`${n}: marque a alternativa correta.`);
     if (!q.multiple && c > 1) errors.push(`${n}: marcada como resposta única, mas tem ${c} corretas.`);
   });
+  // 4.2 (C01): mesma pendência de contraste do servidor (bloqueia "Iniciar sessão" e "Abrir sala")
+  const ce = typeof Branding !== 'undefined' ? Branding.contrastError(Branding.normalize(quiz.branding)) : null;
+  if (ce) errors.push(ce);
   return errors;
 }
 

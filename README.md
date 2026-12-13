@@ -116,9 +116,13 @@ Rotas (todas exigem o token do apresentador no cabeçalho):
 
 ## Configurações por quiz
 
-Pontuação por tempo · mostrar a resposta correta · mostrar a pontuação individual no celular · classificação (durante, só no final ou nunca) · tamanho do ranking (Top 3/5/10/20/todos) · embaralhar perguntas · embaralhar alternativas.
+Pontuação por tempo · mostrar a resposta correta · mostrar a pontuação individual no celular · **mostrar a pergunta no celular** (4.2; desligada, o celular mostra só as letras A–F e "Leia a pergunta no telão 👀", e o servidor nem envia os textos e imagens ao celular) · classificação (durante, só no final ou nunca) · tamanho do ranking (Top 3/5/10/20/todos) · embaralhar perguntas · embaralhar alternativas.
 
 **Aparência (marca do cliente, 3.0.0):** cartão "Aparência" no editor. Uma cor de fundo (#RGB ou #RRGGBB, com ou sem "#") e um logo opcional (PNG/WebP/JPG, reduzido no navegador para 512 px mantendo a transparência, até 150 KB; SVG não é aceito). O texto do palco fica branco ou preto automaticamente, o de maior contraste (sempre ≥ 4,5:1). A marca aparece na sala de espera, na entrada pelo celular e no encerramento (pódio final); com "Usar também durante as perguntas e a classificação", aparece também nessas telas. Alternativas, verde/vermelho de acerto/erro, pódio, QR (preto sobre caixa branca), painel e editor não mudam. A marca é salva no quiz, vai junto no backup e na duplicação; quizzes antigos abrem com a marca desligada.
+
+**Tema do jogo (4.2.0):** no cartão "Aparência", escolha o tema: **Claro** (padrão, igual à 4.1), **Noite**, **Oceano**, **QuizHiro** (vinho) ou **Minha cor** (cor de fundo, cor do texto e imagem de fundo próprias). Os temas prontos são de cor sólida. O tema vale no **jogo inteiro**, no telão e no celular (entrada, sala de espera, pergunta, revelação, classificação e encerramento); só a tela de digitar o código no celular fica no padrão. A imagem de fundo aparece só no telão; o tamanho do texto vale só na sala de espera; a fonte vale no jogo inteiro. Alternativas cujas cores ficam com menos de 3:1 contra o fundo ganham um contorno de 2 px. **Texto com contraste abaixo de 4,5:1 (no telão ou no celular) bloqueia "Abrir sala"**, no editor, em Meus quizzes e no servidor, com o botão **"Usar cor sugerida"** para corrigir num clique. Quizzes da 3.1 com capa personalizada abrem como "Minha cor"; quizzes sem capa abrem no tema Claro. Sala já aberta e restauração de cópia de segurança não são bloqueadas. O logo do cliente aparece grande na sala de espera e no encerramento e pequeno no topo do celular durante o jogo.
+
+**Celular durante o jogo (4.2.0):** a sala de espera diz "Você está dentro, {nome}!" e "Procure seu nome no telão". Na pergunta, o leitor de tela anuncia a pergunta uma vez e os 10 e 5 s finais (o cronômetro visual não é lido); cada alternativa é lida como "Alternativa C, texto". Na revelação, o celular mostra a resposta correta e a sua (sem contagem de votos). Na classificação, só a sua posição ("Sua posição 4º de 32"), quantas posições você subiu ou caiu desde a última classificação mostrada e quantos pontos faltam para a posição de cima; o celular nunca recebe a lista dos outros participantes. Com a pontuação individual desligada, aparece só a posição, sem pontos (o servidor nem envia os pontos). O encerramento é uma tela só: "Olhe para o telão! 👀" e o seu resumo (posição, pontos e acertos; acertos só se "Mostrar a resposta correta" estiver ligada). Na planilha, a aba Configurações ganhou a linha "Mostrar pergunta no celular" (informativa, como as outras).
 
 **Identidade QuizHiro (4.0.0):** /admin e o editor usam o vermelho da marca (#C8102E) por escopo (classe `presenter-area` no `<body>`); telão, celular, pré-visualização e teste de carga não mudam de cor. Ações destrutivas usam o tom de perigo #A8202A com ícone e verbo (sólido só no diálogo de confirmação, que abre com o foco em "Cancelar"); pendências são âmbar com ⚠; erros de sistema aparecem numa faixa com ⛔, título e o que fazer.
 
@@ -128,13 +132,17 @@ O número da versão vem só do `package.json` e aparece no rodapé do /admin e 
 
 ```bash
 npm test                                        # pontuação, validação, CSV, configuração, limite de login, rotas, snapshot, tokens/contraste/fonte, planilha (leitor, importação, modelo)
-npm run loadtest -- http://localhost:3000 250 "sua-senha"   # 250 participantes simulados, quiz com marca e logo de ~80 KB (sem senha padrão)
-npm run loadtest -- http://localhost:3000 250 "sua-senha" --sem-marca   # o mesmo, sem marca
+npm run loadtest -- http://localhost:3000 250 "sua-senha"   # 250 participantes simulados, quiz com tema Noite, logo de ~76 KB e fonte Montserrat (sem senha padrão)
+npm run loadtest -- http://localhost:3000 250 "sua-senha" --sem-marca   # o mesmo, sem tema
+npm run loadtest -- http://localhost:3000 250 "sua-senha" --sem-pergunta   # pergunta só no telão (confere que o celular não recebe os textos)
+npm run loadtest -- http://localhost:3000 250 "sua-senha" --ranking-todos  # classificação com todos os participantes
 ```
 
 O teste de carga pelo navegador (`/teste-carga`) exige `ENABLE_LOAD_TEST=true` e login de administrador.
 
 Resultado do teste de carga com 250 clientes (4.1.0, com 1 telão e 2 controles conectados): entradas em p95 = 3 ms; respostas em p99 = 2 ms; 1.250/1.250 respostas registradas; 0 erros.
+
+Resultado com 250 clientes (4.2.0, tema Noite + logo + Montserrat, 1 telão e 2 controles): entradas em p95 = 3–4 ms; respostas em p99 = 2–3 ms; 1.250/1.250 respostas; 0 erros; nenhum estado do celular com gabarito antes da revelação, lista de classificação ou imagem de fundo. O teste mede o tamanho do estado do participante por fase (JSON, média): sala 435 B, pergunta 684 B (625 B com a pergunta só no telão), revelação 783 B, classificação 851 B e fim 520 B. Com o ranking "Todos", a classificação e o fim caem de ~11,9 KB (4.1) para ~0,85 KB e ~0,52 KB, porque o celular recebe só a própria posição.
 
 ## Reconexão
 

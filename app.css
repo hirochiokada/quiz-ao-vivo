@@ -63,7 +63,7 @@
   --danger:  #c8303a; --danger-ink:  #a8202a; --danger-soft:  #fde3e4;
   --warning: #f5a524; --warning-ink: #3b2500; --warning-soft: #fff3d6; --warning-soft-ink: #8a5a00;
 
-  /* palco (telão e celular), 3.1.0: branco e preto em todo lugar (decisões 2 e 3 do escopo 3.1).
+  /* palco (telão e celular), 3.1.0: branco e preto (tema Claro). Desde a 4.2 o tema do quiz troca estes tokens no jogo inteiro.
      --stage-ink-2 #3f3f55 = 10,2:1 sobre o branco; --stage-surface #ececf2 (cinza claro sólido): --stage-ink 15,3:1 e
      --stage-ink-2 8,7:1 (valores do Dev, a revisar pelo CX). SÓ estes tokens são sobrescritos pela capa personalizada. */
   --stage-bg: #ffffff; --stage-bg-2: #ffffff;
@@ -295,6 +295,22 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .mini-ptitle { font-weight: var(--fw-black); font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-input { border: 1px solid var(--border-input); border-radius: 4px; padding: 2px; color: var(--ink-2); }
 .mini-btn { background: var(--stage-cta-bg); color: var(--stage-cta-ink); border-radius: 4px; padding: 3px; font-weight: var(--fw-bold); }
+/* 4.2 (C02): cartões de tema (radiogroup). A amostra recebe as cores do tema como dado (branding.js THEMES) */
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; margin-bottom: .4rem; }
+.theme-card { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: .3rem; padding: .4rem; min-height: var(--tap-min); border: 2px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font-weight: var(--fw-bold); text-align: center; }
+.theme-card[aria-checked="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.theme-sw { display: flex; gap: 4px; justify-content: center; align-items: center; height: 44px; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--border-input); }
+.theme-opt { width: 22px; height: 22px; border-radius: 5px; display: grid; place-items: center; font-size: .7rem; font-weight: var(--fw-black); }
+.theme-name { font-size: var(--fs-sm); }
+.theme-ck { position: absolute; top: 2px; right: 6px; font-size: var(--fs-sm); }
+/* miniatura "Pergunta" no celular (Should): timer e duas alternativas no tema */
+.mini-phone-q { justify-content: flex-start; align-items: stretch; gap: 4px; }
+.mini-qtop { display: flex; justify-content: space-between; align-items: center; font-weight: var(--fw-bold); }
+.mini-timer { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--stage-ink); display: grid; place-items: center; font-size: 7px; }
+.mini-q { font-weight: var(--fw-black); font-size: 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mini-opt { border: 1px solid var(--opt-border); border-radius: 4px; padding: 4px; font-weight: var(--fw-black); }
+.mini-confirm { margin-top: auto; text-align: center; }
+[data-brand-ink] .mini-confirm { background: var(--stage-ink); color: var(--stage-bg); }
 .savebar { position: sticky; bottom: 0; background: var(--surface-2); border-top: 1px solid var(--border); padding: .8rem 1.25rem; z-index: 5; }
 .savebar .inner { max-width: 1100px; margin: 0 auto; display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 
@@ -316,20 +332,24 @@ table.list th { color: var(--ink-2); font-weight: var(--fw-medium); font-size: .
 .lbrow.r2 { background: var(--rank-2); color: var(--rank-ink); }
 .lbrow.r3 { background: var(--rank-3); color: var(--rank-ink); }
 
-/* ---------- capa personalizada (só sala de espera do telão e telas de nome/aguardo do celular): só os tokens do palco
-   mudam; alternativas, estados, pódio e a caixa branca do QR ficam fixos */
+/* ---------- tema do quiz (4.2: telão e celular em todas as fases; a 3.1 era só a capa): só os tokens do palco mudam;
+   alternativas, estados, pódio e a caixa branca do QR ficam fixos (PC-02). O tema Claro não define [data-brand-ink]:
+   é o palco padrão. */
 [data-brand-ink] {
   --stage-bg: var(--client-bg); --stage-bg-2: var(--client-bg);
   --stage-ink: var(--client-ink); --stage-ink-2: var(--client-ink); --focus-ring-stage: var(--client-ink);
   --stage-surface: var(--client-surface);
 }
+/* DC-03: alternativa com menos de 3:1 contra o fundo do tema ganha a borda de 2 px na cor do texto (≥ 4,5:1) */
+[data-opt-ring~="o1"] .o1, [data-opt-ring~="o2"] .o2, [data-opt-ring~="o3"] .o3,
+[data-opt-ring~="o4"] .o4, [data-opt-ring~="o5"] .o5, [data-opt-ring~="o6"] .o6 { border-color: var(--stage-ink); }
 [data-brand-ink="light"] { --stage-track: var(--client-light-track); --stage-overlay: var(--client-light-overlay); }
 [data-brand-ink="dark"] { --stage-track: var(--client-dark-track); --stage-overlay: var(--client-dark-overlay); }
 /* imagem de fundo (só telão e prévia do telão): cover, com a camada de escurecer/clarear por cima e a cor por baixo */
 [data-brand-image] .stage, .stage[data-brand-image] {
   background: linear-gradient(var(--client-overlay), var(--client-overlay)), var(--client-bg-image) center / cover no-repeat, var(--client-bg);
 }
-/* fonte da capa: telão (palco), celular (fora do cartão branco) e miniaturas */
+/* fonte do tema: telão (palco), celular (fora do cartão branco) e miniaturas, no jogo inteiro (PC-05) */
 [data-brand-font] .stage, .stage[data-brand-font], body.play[data-brand-font] .pv, .phone[data-brand-font] .pv { font-family: var(--client-font), var(--font-sans); }
 .pv-card, .mini-card { font-family: var(--font-sans); }
 /* logo do cliente (PNG/WebP com transparência preservada); placa branca quando pedida ou quando o logo some sobre a cor */

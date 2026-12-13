@@ -168,14 +168,15 @@ const { testLogo, noisyLogo, dataUrl } = require('./tools/png');
 const brandQuiz = branding => ({ title: 'Marca', branding, questions: [{ text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] }, { text: 'P2', options: [{ text: 'A', correct: true }, { text: 'B' }] }] });
 const startSession = async (t, quiz) => (await fetch(`${base}/api/sessions`, { method: 'POST', headers: { ...auth(t), 'content-type': 'application/json' }, body: JSON.stringify({ quiz }) })).json();
 
-test('H04/H08: telão recebe a capa com imagem; /info e o celular só cor, texto, fonte e logo; nada fora da capa', async () => {
+// Revisão 4.2 (C01): "nada fora da capa" muda DE PROPÓSITO para "o tema em todas as fases" (telão, celular e /info)
+test('H04/H08/C01: telão recebe o tema com imagem; /info e o celular só tema, cor, texto, fonte e logo, em todas as fases', async () => {
   const { io: ioc } = require('socket.io-client');
   const t = await getToken('10.0.10.1');
   const logo = testLogo(), bg = noisyLogo(200);
   const { code } = await startSession(t, brandQuiz({ enabled: true, bg: '0B4FA8', logo: dataUrl(logo), logoPlate: 'auto', logoLum: 0.9, logoOpaque: false, script: 'x',
-    textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage: dataUrl(bg), bgImageLum: 0.4, overlay: 40, scope: 'all' }));
+    textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage: dataUrl(bg), bgImageLum: 0.4, overlay: 60, scope: 'all' })); // 40% daria 4,1:1 (bloqueado na 4.2)
   const info = await (await fetch(`${base}/api/sessions/${code}/info`)).json();
-  assert.deepStrictEqual(Object.keys(info.branding).sort(), ['bg', 'enabled', 'font', 'logo', 'logoPlate', 'plate', 'textColor']);
+  assert.deepStrictEqual(Object.keys(info.branding).sort(), ['bg', 'enabled', 'font', 'logo', 'logoPlate', 'plate', 'textColor', 'theme']);
   assert.strictEqual(info.branding.bg, '#0b4fa8');
   assert.match(info.branding.logo, new RegExp(`^/img/${code}/[\\w-]+$`));
   const img = await fetch(base + info.branding.logo);
@@ -189,7 +190,7 @@ test('H04/H08: telão recebe a capa com imagem; /info e o celular só cor, texto
     const hostState = new Promise(r => h.once('host:state', r));
     assert.deepStrictEqual(await new Promise(r => h.emit('host:watch', { code, token: t }, r)), { ok: true });
     const hb = (await hostState).quiz.branding;
-    assert.deepStrictEqual({ ...hb, bgImage: 0 }, { ...info.branding, scale: 150, overlay: 40, bgImage: 0 });
+    assert.deepStrictEqual({ ...hb, bgImage: 0 }, { ...info.branding, scale: 150, overlay: 60, bgImage: 0 });
     assert.match(hb.bgImage, new RegExp(`^/img/${code}/[\\w-]+$`));
     const bgr = await fetch(base + hb.bgImage); // a imagem de fundo é validada e servida como o logo
     assert.strictEqual(bgr.headers.get('content-type'), 'image/png');
@@ -200,21 +201,23 @@ test('H04/H08: telão recebe a capa com imagem; /info e o celular só cor, texto
     const ps = await st;
     assert.deepStrictEqual(ps.quiz.branding, info.branding);
     assert.ok(!JSON.stringify(ps).includes(hb.bgImage), 'o celular não recebe a imagem de fundo');
-    // primeira pergunta: telão e celular sem marca
+    // primeira pergunta: telão com imagem e celular com o tema (sem imagem)
     const hq = new Promise(r => h.on('host:state', s => { if (s.phase === 'question') r(s); }));
     const pq = new Promise(r => p.on('state', s => { if (s.phase === 'question') r(s); }));
     assert.deepStrictEqual(await new Promise(r => h.emit('host:action', { action: 'next' }, r)), { ok: true });
-    assert.strictEqual((await hq).quiz.branding, null);
-    assert.strictEqual((await pq).quiz.branding, null);
-    // B1 (crit. 3): celular que entra durante a pergunta vê a tela de nome sem marca
+    assert.deepStrictEqual((await hq).quiz.branding, hb);
+    const pqs = await pq;
+    assert.deepStrictEqual(pqs.quiz.branding, info.branding);
+    assert.ok(!JSON.stringify(pqs).includes(hb.bgImage));
+    // celular que entra durante a pergunta vê a tela de nome no tema
     const iq = await (await fetch(`${base}/api/sessions/${code}/info`)).json();
     assert.strictEqual(iq.phase, 'question');
-    assert.strictEqual(iq.branding, null);
-    // encerrado: celular que abre /j/CODIGO vê o padrão, sem marca
+    assert.deepStrictEqual(iq.branding, info.branding);
+    // encerrado: "Este quiz já foi encerrado" também no tema do quiz (/info leva o tema)
     const pe = new Promise(r => p.on('state', s => { if (s.phase === 'ended') r(s); }));
     await new Promise(r => h.emit('host:action', { action: 'end' }, r));
-    assert.strictEqual((await pe).quiz.branding, null);
-    assert.strictEqual((await (await fetch(`${base}/api/sessions/${code}/info`)).json()).branding, null);
+    assert.deepStrictEqual((await pe).quiz.branding, info.branding);
+    assert.deepStrictEqual((await (await fetch(`${base}/api/sessions/${code}/info`)).json()).branding, info.branding);
   } finally { h.close(); p.close(); }
 });
 
@@ -256,7 +259,22 @@ test('H01: logo inválido (SVG) e fonte fora da lista são descartados sem recus
   const r = await startSession(t, brandQuiz({ enabled: true, bg: '#ffe680', logo: svg, font: 'comic', scale: 999 }));
   assert.ok(r.code);
   const info = await (await fetch(`${base}/api/sessions/${r.code}/info`)).json();
-  assert.deepStrictEqual(info.branding, { enabled: true, bg: '#ffe680', textColor: '#000000', font: 'atkinson', logo: null, logoPlate: 'auto', plate: false });
+  assert.deepStrictEqual(info.branding, { enabled: true, theme: 'custom', bg: '#ffe680', textColor: '#000000', font: 'atkinson', logo: null, logoPlate: 'auto', plate: false });
+});
+
+test('C01: quiz com contraste < 4,5:1 enviado direto à API: 400 com a pendência e sala não criada', async () => {
+  const t = await getToken('10.0.10.5');
+  const before = (await (await fetch(`${base}/api/sessions`, { headers: auth(t) })).json()).length;
+  const r = await fetch(`${base}/api/sessions`, { method: 'POST', headers: { ...auth(t), 'content-type': 'application/json' },
+    body: JSON.stringify({ quiz: brandQuiz({ enabled: true, theme: 'custom', bg: '#ffffff', textColor: '#ffff00' }) }) });
+  assert.strictEqual(r.status, 400);
+  const body = await r.json();
+  assert.strictEqual(body.error, 'Corrija o quiz antes de iniciar.');
+  assert.deepStrictEqual(body.errors, ['Aparência: o texto tem contraste de 1,0:1 com o fundo. O mínimo é 4,5:1.']);
+  assert.strictEqual((await (await fetch(`${base}/api/sessions`, { headers: auth(t) })).json()).length, before);
+  // com a cor sugerida (preto) a sala abre; um tema pronto também
+  assert.ok((await startSession(t, brandQuiz({ enabled: true, theme: 'custom', bg: '#ffffff', textColor: '#000000' }))).code);
+  assert.ok((await startSession(t, brandQuiz({ enabled: true, theme: 'quizhiro' }))).code);
 });
 
 test('H06: as 4 fontes servidas pelo próprio servidor como font/woff2, no teto de peso, com as licenças OFL', async () => {
@@ -278,12 +296,12 @@ test('H06: as 4 fontes servidas pelo próprio servidor como font/woff2, no teto 
   }
 });
 
-test('H10/X15/K10/T10: versão 4.1.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
+test('H10/X15/K10/T10/C08: versão 4.2.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
   const pkg = require('./package.json');
-  assert.strictEqual(pkg.version, '4.1.0');
+  assert.strictEqual(pkg.version, '4.2.0');
   const r = await fetch(`${base}/api/version`);
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { version: '4.1.0' });
+  assert.deepStrictEqual(await r.json(), { version: '4.2.0' });
   const fs = require('fs');
   for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js',
     'live.js', 'control.html', 'control.js', 'launch.html']) { // + 4.1

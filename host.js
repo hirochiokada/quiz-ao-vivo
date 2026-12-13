@@ -125,7 +125,8 @@ function draw() {
   $('#pausedBanner').classList.toggle('hidden', !(S.phase === 'question' && S.paused));
   if (SIMPLE) { renderControls(); renderDrawer(); }
   loadJoinHost();
-  // capa personalizada: só na sala de espera (versão 3.1). Da primeira pergunta em diante, palco padrão branco e preto, sem logo.
+  // tema do quiz (4.2, C01): fundo, imagem de fundo, cor do texto e fonte em TODAS as fases; logo do cliente só na sala de
+  // espera e no encerramento (PC-06); escala do texto só na sala de espera (PC-05, regra do CSS .lobby).
   const brand = S.quiz.branding, branded = Branding.activeFor(brand, S.phase);
   const brandKey = branded ? Branding.key(brand) : '';
   if (brandKey !== lastBrandKey) { Branding.apply(document.body, branded ? brand : null); lastBrandKey = brandKey; lastStageKey = ''; }
@@ -175,6 +176,7 @@ function draw() {
     const pod = [lb[1], lb[0], lb[2]];
     const hs = [26, 36, 18], places = ['r2', 'r1', 'r3'];
     html = `${top}<div class="board" style="text-align:center">
+      ${branded ? Branding.logoHtml(brand, 'end-logo') : ''}
       <h2>🏁 Fim do quiz!</h2>
       ${showRank && lb.length ? `<div class="podium">${pod.map((r, i) => r ? `<div class="pod ${places[i]}"><div class="nm">${esc(r.name)}</div><div class="sc">${r.score} pts</div><div class="blk" style="height:${hs[i]}vh">${r.rank}º</div></div>` : '<div class="pod"></div>').join('')}</div>` : ''}
       ${S.quiz.closingMessage ? `<div class="msg" style="margin:1rem auto;max-width:800px">${esc(S.quiz.closingMessage)}</div>` : ''}

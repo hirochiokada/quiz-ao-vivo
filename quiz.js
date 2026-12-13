@@ -1,7 +1,7 @@
 'use strict';
 // Normalização e validação dos quizzes vindos do editor.
 const { nanoid } = require('nanoid');
-const { normalize: normalizeBranding } = require('./branding');
+const { normalize: normalizeBranding, contrastError } = require('./branding');
 
 const RANKING_MODES = ['during', 'end', 'never'];
 const RANKING_SIZES = [3, 5, 10, 20, 0]; // 0 = todos
@@ -36,11 +36,13 @@ function normalizeQuiz(input, existing) {
       rankingMode: RANKING_MODES.includes(s.rankingMode) ? s.rankingMode : 'during',
       rankingSize: RANKING_SIZES.includes(Number(s.rankingSize)) ? Number(s.rankingSize) : 5,
       showPersonalScore: s.showPersonalScore !== false,
+      // 4.2 (C03): ligada por padrão em todos os caminhos (quiz antigo sem o campo, planilha, backup, duplicado)
+      showQuestionOnPhone: s.showQuestionOnPhone !== false,
       shuffleQuestions: !!s.shuffleQuestions,
       shuffleOptions: !!s.shuffleOptions,
     },
-    // capa personalizada (3.1.0): lista fechada em branding.js (cor, cor do texto, fonte, tamanho, logo, imagem de fundo
-    // e escurecer/clarear). Quizzes da 1.0.0 (sem o campo) ficam no branco e preto; os da 3.0.0 são migrados lá.
+    // tema (4.2; capa personalizada da 3.1.0): lista fechada em branding.js (tema, cor, cor do texto, fonte, tamanho, logo,
+    // imagem de fundo e escurecer/clarear). Quizzes sem o campo ficam no tema Claro; os da 3.x são migrados lá.
     branding: normalizeBranding(input.branding),
     questions: (Array.isArray(input.questions) ? input.questions : []).slice(0, 200).map(q => ({
       id: typeof q.id === 'string' && q.id ? q.id.slice(0, 20) : nanoid(8),
@@ -78,6 +80,9 @@ function validateForLive(quiz, { allowNoQuestions = false } = {}) {
     if (c === 0) errors.push(`${n}: marque a alternativa correta.`);
     if (!q.multiple && c > 1) errors.push(`${n}: marcada como resposta única, mas tem ${c} corretas.`);
   });
+  // 4.2 (C01, DC-01): texto do tema com menos de 4,5:1 bloqueia abrir a sala (a restauração não passa por aqui, PC-10)
+  const ce = contrastError(normalizeBranding(quiz.branding));
+  if (ce) errors.push(ce);
   return errors;
 }
 

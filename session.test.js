@@ -225,23 +225,27 @@ test('H04/H08: telão recebe a capa completa (com imagem) e o celular só cor/te
   assert.ok(bg.buf.equals(bgBuf), 'imagem de fundo separada e servida pelo servidor');
   assert.strictEqual(bg.type, 'image/png');
   const host = s.hostView().quiz.branding;
-  assert.deepStrictEqual(host, { enabled: true, bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: b.logo, logoPlate: 'auto', scale: 150, bgImage: b.bgImage, overlay: 40, plate: false });
+  assert.deepStrictEqual(host, { enabled: true, theme: 'custom', bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: b.logo, logoPlate: 'auto', scale: 150, bgImage: b.bgImage, overlay: 40, plate: false });
   s.join(fakeSocket(), { name: 'Ana' });
   const player = playView(s).quiz.branding;
-  assert.deepStrictEqual(player, { enabled: true, bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: b.logo, logoPlate: 'auto', plate: false });
+  assert.deepStrictEqual(player, { enabled: true, theme: 'custom', bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: b.logo, logoPlate: 'auto', plate: false });
   assert.ok(!JSON.stringify(playView(s)).includes(b.bgImage), 'o celular nunca recebe a URL da imagem de fundo');
 });
 
-test('H04 (crit. 3): da primeira pergunta em diante, nenhuma marca no telão nem no celular (inclusive pausa e fim)', () => {
+// Revisão 4.2 (C01): o teste da 3.1 ("nenhuma marca da primeira pergunta em diante") muda DE PROPÓSITO: o tema vai
+// em TODAS as fases, no telão (com imagem e escala) e no celular (sem imagem e sem escala)
+test('C01: o tema vai em todas as fases (inclusive pausa e fim); celular sem imagem de fundo nem escala', () => {
   const s = new SessionManager(fakeIo()).create(makeQuiz({ branding: BRAND }));
   s.join(fakeSocket(), { name: 'Ana' });
   for (const ph of phases(s)) {
-    assert.strictEqual(s.hostView().quiz.branding, null, `telão em ${ph}`);
-    assert.strictEqual(playView(s).quiz.branding, null, `celular em ${ph}`);
-    assert.strictEqual(s.baseView().quiz.branding, null, ph);
+    assert.strictEqual(s.hostView().quiz.branding, s.brandHost, `controle em ${ph}`);
+    assert.strictEqual(s.displayView().quiz.branding.bgImage, s.quiz.branding.bgImage, `telão em ${ph}`);
+    const pv = playView(s);
+    assert.deepStrictEqual(pv.quiz.branding, s.brandPlayer, `celular em ${ph}`);
+    assert.ok(!('bgImage' in pv.quiz.branding) && !('scale' in pv.quiz.branding), ph);
+    assert.ok(!JSON.stringify(pv).includes(s.quiz.branding.bgImage), `celular sem a URL da imagem em ${ph}`);
   }
   assert.strictEqual(s.phase, 'ended');
-  // reiniciar a sessão volta à sala de espera: a capa volta
   s.action('restart');
   assert.strictEqual(s.hostView().quiz.branding.bgImage, s.quiz.branding.bgImage);
 });
@@ -273,19 +277,19 @@ test('H08 (crit. 3): restauração preserva a capa e repõe logo e imagem do qui
   Object.assign(local.quiz.branding, { logo: LOGO, logoLum: 0.02, logoOpaque: false, bgImage: BGIMG, bgImageLum: 0.4 });
   const { session: r } = new SessionManager(fakeIo()).restore(local);
   const v = r.hostView().quiz.branding;
-  assert.deepStrictEqual({ ...v, logo: 0, bgImage: 0 }, { enabled: true, bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: 0, logoPlate: 'white', scale: 150, bgImage: 0, overlay: 40, plate: true });
+  assert.deepStrictEqual({ ...v, logo: 0, bgImage: 0 }, { enabled: true, theme: 'custom', bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: 0, logoPlate: 'white', scale: 150, bgImage: 0, overlay: 40, plate: true });
   assert.ok(r.images.get(imgId(r, v.logo)).buf.equals(logoBuf));
   assert.ok(r.images.get(imgId(r, v.bgImage)).buf.equals(bgBuf));
   // quiz local sem logo e sem imagem (removidos ou excluído): volta só com a cor, sem erro
   const bare = roundTrip(snap);
   Object.assign(bare.quiz.branding, { logo: null, bgImage: null });
   const { session: r2 } = new SessionManager(fakeIo()).restore(bare);
-  assert.deepStrictEqual(r2.hostView().quiz.branding, { enabled: true, bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: null, logoPlate: 'white', scale: 150, bgImage: null, overlay: 0, plate: false });
+  assert.deepStrictEqual(r2.hostView().quiz.branding, { enabled: true, theme: 'custom', bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', logo: null, logoPlate: 'white', scale: 150, bgImage: null, overlay: 0, plate: false });
   // referências /img antigas que sobraram na cópia são descartadas (não apontam para imagem inexistente)
   const { session: r3 } = new SessionManager(fakeIo()).restore(snap);
   assert.strictEqual(r3.hostView().quiz.branding.bgImage, null);
   assert.strictEqual(r3.images.size, 0);
-  // restaurada durante uma pergunta: sem marca no telão e no celular
+  // restaurada durante uma pergunta: o tema continua no telão e no celular (4.2, C01)
   const q = new SessionManager(fakeIo()).create(makeQuiz({ branding: BRAND }));
   q.join(fakeSocket(), { name: 'Bia' });
   q.action('next');
@@ -293,12 +297,12 @@ test('H08 (crit. 3): restauração preserva a capa e repõe logo e imagem do qui
   Object.assign(qs.quiz.branding, { logo: LOGO, bgImage: BGIMG });
   const { session: r4 } = new SessionManager(fakeIo()).restore(qs);
   assert.strictEqual(r4.phase, 'question');
-  assert.strictEqual(r4.hostView().quiz.branding, null);
-  assert.strictEqual(r4.baseView().quiz.branding, null);
+  assert.strictEqual(r4.hostView().quiz.branding.font, 'oswald');
+  assert.strictEqual(r4.baseView().quiz.branding.font, 'oswald');
   q.action('end'); // sem timer pendente
 });
 
-test('H01 (crit. 11): cópia de segurança da 3.0.0 (branding com scope) restaura com a marca normalizada, só na capa', () => {
+test('H01 (crit. 11): cópia de segurança da 3.0.0 (branding com scope) restaura com a marca normalizada ("Minha cor", 4.2)', () => {
   const s = new SessionManager(fakeIo()).create(makeQuiz());
   s.join(fakeSocket(), { name: 'Ana' });
   const snap = roundTrip(s.snapshot());
@@ -310,8 +314,9 @@ test('H01 (crit. 11): cópia de segurança da 3.0.0 (branding com scope) restaur
   assert.strictEqual(v.textColor, '#ffffff');
   assert.strictEqual(v.font, 'atkinson');
   assert.match(v.logo, /^\/img\//);
+  assert.strictEqual(v.theme, 'custom');
   r.action('next');
-  assert.strictEqual(r.hostView().quiz.branding, null);
+  assert.strictEqual(r.hostView().quiz.branding.bg, '#7a1f3d'); // 4.2: o tema vale também na pergunta
   r.action('end');
   // e a da 1.0.0 (sem branding) restaura com a capa padrão
   delete snap.quiz.branding;

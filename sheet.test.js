@@ -223,7 +223,7 @@ test('X09: modelo com abas Perguntas, Como usar e Configurações; reimportado s
   assert.strictEqual(p.getCell('H3').value, 'A,C');
   assert.strictEqual(wb.getWorksheet('Como usar').getCell('A1').value, 'Como montar o quiz durante a reunião');
   const cfg = wb.getWorksheet('Configurações');
-  assert.strictEqual(cfg.rowCount, 12);
+  assert.strictEqual(cfg.rowCount, 13); // 4.2 (C03, DC-09): + "Mostrar pergunta no celular"
   assert.deepStrictEqual(cfg.getRow(6).values.slice(1), ['Pontuação por tempo', 'Não', 'Sim ou Não']);
 
   const r = await readQuestionsSheet(buf);

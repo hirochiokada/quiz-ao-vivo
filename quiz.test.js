@@ -25,10 +25,11 @@ test('H06: corretas já marcadas (quizzes existentes e duplicados) continuam com
 const { testLogo, noisyLogo, dataUrl } = require('./tools/png');
 const logo = dataUrl(testLogo());
 
-test('H01 (crit. 11): quiz da 1.0.0 sem branding abre no branco e preto, com a marca desligada', () => {
+// 4.2 (revisão): "branco e preto" passa a ser "tema Claro, igual à 4.1"; o campo theme é novo (C02)
+test('H01/C02 (crit. 11): quiz da 1.0.0 sem branding abre no tema Claro (igual à 4.1), com o tema desligado', () => {
   const q = normalizeQuiz(blank(), null);
   assert.deepStrictEqual(q.branding, {
-    enabled: false, bg: '#ffffff', logo: null, logoPlate: 'auto', logoLum: null, logoOpaque: false,
+    enabled: false, theme: 'claro', bg: '#ffffff', logo: null, logoPlate: 'auto', logoLum: null, logoOpaque: false,
     textColor: '#14142b', font: 'atkinson', scale: 100, bgImage: null, bgImageLum: null, overlay: 0,
   });
 });
@@ -38,7 +39,7 @@ test('H01/H08: capa completa não é descartada, campos extras somem; duplicar e
   const input = { ...blank(), branding: { enabled: true, bg: '#0B4FA8', logo, logoPlate: 'white', scope: 'entry', logoLum: 0.03, logoOpaque: false, script: 'x',
     textColor: '#FFD84D', font: 'oswald', scale: 150, bgImage, bgImageLum: 0.4, overlay: 40 } };
   const q = normalizeQuiz(input, null);
-  assert.deepStrictEqual(q.branding, { enabled: true, bg: '#0b4fa8', logo, logoPlate: 'white', logoLum: 0.03, logoOpaque: false,
+  assert.deepStrictEqual(q.branding, { enabled: true, theme: 'custom', bg: '#0b4fa8', logo, logoPlate: 'white', logoLum: 0.03, logoOpaque: false,
     textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage, bgImageLum: 0.4, overlay: 40 });
   assert.deepStrictEqual(duplicateQuiz(q).branding, q.branding);
   // normalizar de novo (ex.: backup reimportado) não muda nada

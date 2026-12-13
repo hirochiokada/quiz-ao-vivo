@@ -2,6 +2,11 @@
 const quizId = location.pathname.split('/').pop();
 let quiz = null;
 let saveTimer = null, saving = false, dirty = false;
+// QA 4.2 M1 (PD-13): marca guardada de um quiz com a capa desligada. O editor mostra o tema Claro, mas salva o que estava
+// guardado (logo, cores, fonte, escala, imagem) até o apresentador escolher algo na Aparência ou "Voltar ao padrão".
+let keptBranding = null;
+// o que vai para o navegador: com a marca guardada intocada, o quiz é salvo com ela (a tela continua mostrando o Claro)
+const quizToStore = () => (keptBranding && quiz.branding && quiz.branding.enabled !== true ? { ...quiz, branding: keptBranding } : quiz);
 
 function setStatus(t) { $('#saveStatus').textContent = t; }
 
@@ -36,7 +41,9 @@ document.addEventListener('click', e => {
 
 async function save() {
   clearTimeout(saveTimer);
-  const ok = QuizStore.save(quiz, true);
+  const data = quizToStore();
+  const ok = QuizStore.save(data, true);
+  quiz.updatedAt = data.updatedAt;
   if (!ok) { setStatus('Não salvo: veja o aviso'); showSaveError(true); throw new Error('Sem espaço no navegador'); }
   if ($('#saveError').innerHTML) showSaveError(false);
   dirty = false;
@@ -262,18 +269,30 @@ function enableDrag(card, handle) {
   });
 }
 
-// ---------- cartão "Aparência": capa personalizada (versão 3.1: H05 a H09)
+// ---------- cartão "Aparência": tema do quiz (4.2: C01/C02; campos de "Minha cor" da 3.1: H05 a H09)
 const HEX_ERROR = 'Use o formato #RRGGBB, por exemplo #0B4FA8.';
-const fmtRatio = r => (Math.floor(r * 10) / 10).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-// Aviso de contraste (decisão 6): orienta, nunca impede salvar ou iniciar
-const CONTRAST_MSG = {
-  ok: 'Bom contraste',
-  low: 'Contraste baixo: pode ficar difícil de ler no projetor',
-  verylow: 'Contraste muito baixo: o texto e o código da sala podem ficar ilegíveis',
-};
+const fmtRatio = Branding.fmtRatio;
 
 function brandingCard() {
   const b = quiz.branding = Branding.normalize(quiz.branding);
+  // PC-04: quiz sem tema (ou com a capa desligada até a 4.1) abre no Claro, sem logo exibido. A marca guardada NÃO é
+  // apagada (QA 4.2 M1): fica em keptBranding e é a que se salva enquanto ninguém mexer na Aparência.
+  keptBranding = null;
+  let lastCustom = null;
+  if (!b.enabled) {
+    keptBranding = Branding.keptWhenOff(b);
+    // as cores guardadas viram a "Minha cor" oferecida, se forem cores próprias
+    if (keptBranding && keptBranding.bg !== Branding.DEFAULTS.bg) lastCustom = { bg: keptBranding.bg, textColor: keptBranding.textColor };
+    Object.assign(b, Branding.DEFAULTS);
+  }
+  // cores da última "Minha cor" desta edição (voltar a ela depois de um tema pronto devolve as cores e a imagem)
+  if (b.theme === Branding.CUSTOM) lastCustom = { bg: b.bg, textColor: b.textColor };
+  const themeIds = Branding.THEME_IDS;
+  const themeName = t => (t === Branding.CUSTOM ? Branding.CUSTOM_NAME : Branding.THEMES[t].name);
+  // qualquer escolha na Aparência liga o tema do quiz (sem interruptor desde a 4.2, DC-04)
+  const touch = () => { b.enabled = true; keptBranding = null; };
+  // mudar fundo, texto, imagem ou escurecer/clarear com um tema pronto passa para "Minha cor" com as cores escolhidas
+  const toCustom = () => { touch(); if (b.theme !== Branding.CUSTOM) b.theme = Branding.CUSTOM; };
   const hex = $('#bHex'), color = $('#bColor'), hexErr = $('#bHexErr'), logoErr = $('#bLogoErr'), imgErr = $('#bImgErr');
   const ink = $('#bInk'), inkHex = $('#bInkHex'), inkErr = $('#bInkErr');
   $('#bSwatches').innerHTML = Branding.SUGGESTIONS.map(s =>
@@ -286,14 +305,57 @@ function brandingCard() {
   const fieldError = (el, errEl, on) => { errEl.textContent = on ? HEX_ERROR : ''; el.setAttribute('aria-invalid', on ? 'true' : 'false'); };
   // Sugestão automática do texto (decisão 5, DP-01): ao mudar o fundo (cor, imagem ou escurecer/clarear), a cor do texto
   // acompanha só se ainda for a sugestão para o fundo anterior; se o apresentador escolheu outra, a dele prevalece.
-  const changeBackground = fn => {
+  const changeBackground = (fn, { keepTheme = false } = {}) => {
+    if (keepTheme) touch(); else toCustom();
     const prev = Branding.suggestText(b);
     fn();
     if (b.textColor === prev) b.textColor = Branding.suggestText(b);
+    if (b.theme === Branding.CUSTOM) lastCustom = { bg: b.bg, textColor: b.textColor };
     syncInputs(); refresh(); markDirty();
   };
   const setColor = (c, { rewrite = true } = {}) => changeBackground(() => { b.bg = c; if (!rewrite) hex.dataset.keep = '1'; });
-  const setInk = (c, { rewrite = true } = {}) => { b.textColor = c; if (!rewrite) inkHex.dataset.keep = '1'; syncInputs(); refresh(); markDirty(); };
+  const setInk = (c, { rewrite = true } = {}) => {
+    toCustom(); b.textColor = c; lastCustom = { bg: b.bg, textColor: b.textColor };
+    if (!rewrite) inkHex.dataset.keep = '1'; syncInputs(); refresh(); markDirty();
+  };
+  // C02: escolha do tema (radiogroup com setas). Logo, fundo do logo e fonte não mudam com o tema.
+  function setTheme(t) {
+    if (!themeIds.includes(t)) return;
+    touch();
+    if (t === Branding.CUSTOM) {
+      b.theme = t;
+      if (lastCustom) Object.assign(b, lastCustom);
+    } else {
+      if (b.theme === Branding.CUSTOM) lastCustom = { bg: b.bg, textColor: b.textColor };
+      b.theme = t;
+      b.bg = Branding.THEMES[t].bg; b.textColor = Branding.THEMES[t].textColor; // a imagem fica guardada para "Minha cor"
+    }
+    syncInputs(); refresh(); markDirty();
+  }
+  function drawThemes() {
+    const box = $('#bThemes');
+    box.innerHTML = themeIds.map(t => {
+      const on = b.theme === t;
+      return `<button type="button" class="theme-card" role="radio" aria-checked="${on}" tabindex="${on ? 0 : -1}" data-theme="${t}">
+        <span class="theme-sw" data-sw="${t}"><span class="theme-opt o1">A</span><span class="theme-opt o2">B</span></span>
+        <span class="theme-name">${esc(themeName(t))}</span><span class="theme-ck" aria-hidden="true">${on ? '✓' : ''}</span></button>`;
+    }).join('');
+    // amostra de cada tema: cores são DADOS (Branding.THEMES); "Minha cor" mostra a última cor escolhida
+    $$('#bThemes [data-sw]').forEach(el => {
+      const t = el.dataset.sw;
+      const c = t === Branding.CUSTOM ? (b.theme === t ? b : lastCustom || { bg: Branding.SUGGESTIONS[0].bg, textColor: '#ffffff' }) : Branding.THEMES[t];
+      el.style.background = c.bg; el.style.color = c.textColor;
+    });
+  }
+  $('#bThemes').addEventListener('click', e => { const c = e.target.closest('[data-theme]'); if (c) { setTheme(c.dataset.theme); $(`#bThemes [data-theme="${c.dataset.theme}"]`).focus(); } });
+  $('#bThemes').addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const t = themeIds[(themeIds.indexOf(b.theme) + d + themeIds.length) % themeIds.length];
+    setTheme(t);
+    $(`#bThemes [data-theme="${t}"]`).focus();
+  });
 
   function syncInputs() {
     color.value = b.bg; ink.value = b.textColor;
@@ -310,22 +372,21 @@ function brandingCard() {
     $$('input[name="bPlate"]').forEach(r => { r.checked = r.value === b.logoPlate; });
   }
 
+  // C01 (DC-01): contraste < 4,5:1 é PENDÊNCIA (âmbar, padrão K07) e bloqueia iniciar; "Usar cor sugerida" resolve com
+  // um clique quando branco ou preto serve no telão e no celular ao mesmo tempo
   function contrastNote() {
     const c = Branding.contrastInfo(b);
-    const cls = c.level === 'ok' ? 'ok' : c.level === 'low' ? 'warn' : 'bad';
-    // com imagem, diz onde está o problema (CX 2a): telão (imagem) ou celular (cor de fundo)
-    const where = !b.bgImage ? ` · ${fmtRatio(c.ratio)}:1`
-      : c.level === 'ok' ? ` no telão e no celular · ${fmtRatio(c.ratio)}:1`
-      : c.phone < c.tv ? ` no celular, que usa a cor de fundo · ${fmtRatio(c.phone)}:1`
-      : ` no telão, sobre a imagem · ${fmtRatio(c.tv)}:1`;
-    const icon = c.level === 'ok' ? '' : '<span aria-hidden="true">⚠</span> '; // pendência: ⚠ além da cor
-    return `<span class="badge ${cls} brand-note">${icon}${CONTRAST_MSG[c.level]}${where}</span>`;
+    const err = Branding.contrastError(b);
+    if (!err) return `<span class="badge ok brand-note">Bom contraste${Branding.imageOn(b) ? ' no telão e no celular' : ''} · ${fmtRatio(c.ratio)}:1</span>`;
+    const fix = Branding.fixText(b);
+    return `<div class="badge warn brand-note"><span aria-hidden="true">⚠</span> ${esc(err)}
+      ${fix && fix !== b.textColor ? `<button type="button" class="small" id="bFixInk" style="margin-top:.4rem">Usar cor sugerida</button>` : ''}</div>`;
   }
 
   function drawImage() {
     const box = $('#bImg');
     box.innerHTML = b.bgImage
-      ? `<img src="${esc(b.bgImage)}" alt="Imagem de fundo da capa"><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="small" data-rmimg>Remover</button></div>`
+      ? `${b.theme !== Branding.CUSTOM ? `<p class="small muted" style="margin:0 0 .4rem">Não usada no tema ${esc(themeName(b.theme))} (cor sólida). Volta ao escolher Minha cor.</p>` : ''}<img src="${esc(b.bgImage)}" alt="Imagem de fundo do tema"><div class="row" style="justify-content:center"><label class="btn small" style="margin:0">Trocar<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" class="small" data-rmimg>Remover</button></div>`
       : `<label class="btn small" style="margin:0">🖼 Adicionar imagem de fundo<input type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
          <div class="small" style="margin-top:.3rem">JPG, PNG ou WebP, de preferência na horizontal (16:9). A imagem é reduzida automaticamente (até 1920 px e 300 KB).</div>`;
   }
@@ -356,14 +417,18 @@ function brandingCard() {
       <div class="mini-body"><div class="mini-qr"></div><div class="mini-info">${Branding.logoHtml(tvB)}<div class="mini-title">${title}</div>
       <div class="mini-chips"><span>Ana</span><span>Bruno</span><span>Carla</span><span>Davi</span></div></div></div>`;
     ph.innerHTML = `${Branding.logoHtml(phB)}<div class="mini-card"><div>Sala ABC123</div><div class="mini-ptitle">${title}</div><div class="mini-input">Seu nome</div><div class="mini-btn">Entrar</div></div><div class="mini-ptext">Você está dentro!</div>`;
-    Branding.apply(tv, tvB); Branding.apply(ph, phB, { image: false });
+    // [Should] pergunta no celular, no tema: timer e duas alternativas (com o contorno quando falta contraste, DC-03)
+    const pq = $('#miniPhoneQ');
+    pq.innerHTML = `<div class="mini-qtop"><span>Pergunta 1 de 5</span><span class="mini-timer">12</span></div><div class="mini-q">${title}</div>
+      <div class="mini-opt o1">A</div><div class="mini-opt o2">B</div><div class="mini-btn mini-confirm">Confirmar</div>`;
+    Branding.apply(tv, tvB); Branding.apply(ph, phB, { image: false }); Branding.apply(pq, phB, { image: false });
   }
 
   function refresh() {
-    $('#bEnabled').checked = b.enabled;
-    $('#bFields').disabled = !b.enabled; // desligado: controles visíveis, porém desabilitados (PD-26)
-    $$('#bSwatches .swatch').forEach(s => s.setAttribute('aria-pressed', String(s.dataset.bg === b.bg)));
+    drawThemes();
+    $$('#bSwatches .swatch').forEach(s => s.setAttribute('aria-pressed', String(b.theme === Branding.CUSTOM && s.dataset.bg === b.bg)));
     $('#bContrast').innerHTML = contrastNote();
+    showErrors(validateQuiz(quiz)); // a pendência de contraste some (ou aparece) na hora, sem esperar o salvamento
     drawImage();
     drawLogo();
     drawPreviews();
@@ -374,6 +439,7 @@ function brandingCard() {
     logoErr.textContent = '';
     const r = await uploadLogo(file);
     if (r.error) { logoErr.textContent = r.error; return; } // o logo anterior continua
+    touch();
     Object.assign(b, { logo: r.logo, logoLum: r.logoLum, logoOpaque: r.logoOpaque });
     refresh(); markDirty();
   }
@@ -386,10 +452,14 @@ function brandingCard() {
     changeBackground(() => Object.assign(b, { bgImage: r.bgImage, bgImageLum: r.bgImageLum }));
   }
 
-  $('#bEnabled').addEventListener('change', e => { b.enabled = e.target.checked; refresh(); markDirty(); });
-  $$('input[name="bPlate"]').forEach(r => r.addEventListener('change', () => { if (r.checked) { b.logoPlate = r.value; refresh(); markDirty(); } }));
-  $('#bFonts').addEventListener('change', e => { if (e.target.name === 'bFont' && e.target.checked) { b.font = e.target.value; refresh(); markDirty(); } });
-  $('#bScale').addEventListener('input', e => { b.scale = Number(e.target.value); $('#bScaleOut').textContent = `${b.scale}%`; refresh(); markDirty(); });
+  $('#bContrast').addEventListener('click', e => {
+    if (!e.target.closest('#bFixInk')) return;
+    const fix = Branding.fixText(b);
+    if (fix) { setInk(fix); $('#bInkHex').focus(); }
+  });
+  $$('input[name="bPlate"]').forEach(r => r.addEventListener('change', () => { if (r.checked) { touch(); b.logoPlate = r.value; refresh(); markDirty(); } }));
+  $('#bFonts').addEventListener('change', e => { if (e.target.name === 'bFont' && e.target.checked) { touch(); b.font = e.target.value; refresh(); markDirty(); } });
+  $('#bScale').addEventListener('input', e => { touch(); b.scale = Number(e.target.value); $('#bScaleOut').textContent = `${b.scale}%`; refresh(); markDirty(); });
   $('#bOverlay').addEventListener('input', e => changeBackground(() => { b.overlay = Number(e.target.value); }));
   color.addEventListener('input', () => setColor(Branding.normalizeColor(color.value) || b.bg));
   ink.addEventListener('input', () => setInk(Branding.normalizeColor(ink.value) || b.textColor));
@@ -402,8 +472,8 @@ function brandingCard() {
 
   const fileDrop = (el, onFile) => {
     el.addEventListener('change', e => { if (e.target.files && e.target.files[0]) onFile(e.target.files[0]); e.target.value = ''; });
-    el.addEventListener('dragover', e => { if (!$('#bFields').disabled && e.dataTransfer.types.includes('Files')) e.preventDefault(); });
-    el.addEventListener('drop', e => { e.preventDefault(); if (!$('#bFields').disabled && e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); });
+    el.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); });
+    el.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0]) onFile(e.dataTransfer.files[0]); });
   };
   fileDrop($('#bLogo'), setLogo);
   fileDrop($('#bImg'), setImage);
@@ -416,11 +486,13 @@ function brandingCard() {
   $('#bImg').addEventListener('click', e => {
     if (!e.target.closest('[data-rmimg]')) return;
     imgErr.textContent = '';
-    changeBackground(() => Object.assign(b, { bgImage: null, bgImageLum: null, overlay: 0 })); // removida: a capa usa a cor de fundo
+    // removida: o fundo volta a ser a cor (tirar a imagem guardada não muda o tema escolhido)
+    changeBackground(() => Object.assign(b, { bgImage: null, bgImageLum: null, overlay: 0 }), { keepTheme: b.theme !== Branding.CUSTOM });
   });
   $('#bReset').addEventListener('click', async () => {
-    if (!await confirmDialog('Remover a imagem, o logo, a cor e a fonte deste quiz e voltar à capa padrão (branco e preto)?', 'Voltar ao padrão')) return;
-    Object.assign(b, Branding.DEFAULTS); // PD-24: também desliga o interruptor
+    if (!await confirmDialog('Remover a imagem, o logo, a cor e a fonte deste quiz e voltar ao tema Claro (padrão)?', 'Voltar ao padrão')) return;
+    Object.assign(b, Branding.DEFAULTS); // tema Claro, sem logo, sem imagem e com a fonte padrão
+    lastCustom = null; keptBranding = null;
     logoErr.textContent = ''; imgErr.textContent = '';
     syncInputs(); refresh(); markDirty();
   });

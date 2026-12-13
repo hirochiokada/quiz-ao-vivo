@@ -28,9 +28,11 @@
   .joinbar.big { font-size: var(--tv-title); text-align: center; padding: .2em .6em; }
   .joinbar.big .code { font-size: var(--tv-display); line-height: 1; vertical-align: middle; }
   h1.title { font-size: var(--tv-title); line-height: var(--lh-tight); margin: 0; }
-  /* logo do cliente: só na sala de espera (12vh × 30vw); fora da capa não há logo (versão 3.1, DP-03) */
+  /* logo do cliente (PC-06): na sala de espera (12vh × 30vw) e no encerramento (10vh); nunca na pergunta e na classificação */
   .lobby-logo { align-self: flex-start; margin-bottom: 1.5vh; }
   .lobby-logo img { max-height: 12vh; max-width: 30vw; }
+  .end-logo { margin: 0 auto 1vh; }
+  .end-logo img { max-height: 10vh; max-width: 30vw; }
   /* tamanho do texto da capa (H07): uma escala (--brand-scale, 0,8 a 2) para todos os textos da sala de espera, nunca
      abaixo de --tv-caption. --fit-s (host.js) reduz a escala só se o conteúdo não couber na altura (nada cortado). */
   .lobby { --s: var(--fit-s, var(--brand-scale, 1)); }
@@ -74,7 +76,7 @@
   .htimer .t { position: absolute; inset: 0; display: grid; place-items: center; font-weight: var(--fw-black); font-size: var(--tv-display); line-height: 1; font-variant-numeric: tabular-nums; }
   .htimer.low .arc { stroke: var(--stage-alert); } /* últimos 5 s: --danger-ink (7,2:1 sobre o branco) */
   .htimer.low .t { color: var(--stage-alert); }
-  [data-brand-ink] .htimer.low .arc { stroke: var(--stage-ink); } /* PD-20: só na capa personalizada (o timer não aparece nela) */
+  [data-brand-ink] .htimer.low .arc { stroke: var(--stage-ink); } /* PD-20: com tema, os últimos 5 s usam a cor do texto */
   [data-brand-ink] .htimer.low .t { color: var(--stage-ink); }
   .answered { grid-area: ans; font-size: var(--tv-caption); font-weight: var(--fw-black); text-align: center; }
   .hopts { grid-area: opts; align-self: end; display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 1.4vw; }

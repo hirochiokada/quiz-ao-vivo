@@ -10,14 +10,16 @@ const B = require('./branding');
 const { contrastRatio, luminance, contrastFromLuminance } = require('./contrast');
 const { testLogo, noisyLogo, dataUrl } = require('./tools/png');
 
+// 4.2 (C02): campo novo "theme"; quiz sem tema = Claro (revisão: o DEF ganha theme: 'claro')
 const DEF = {
-  enabled: false, bg: '#ffffff', logo: null, logoPlate: 'auto', logoLum: null, logoOpaque: false,
+  enabled: false, theme: 'claro', bg: '#ffffff', logo: null, logoPlate: 'auto', logoLum: null, logoOpaque: false,
   textColor: '#14142b', font: 'atkinson', scale: 100, bgImage: null, bgImageLum: null, overlay: 0,
 };
 const png = dataUrl(testLogo());
 
 // ---------- H01: migração (escopo 3.1 §1.2)
-test('H01: quiz/backup da 1.0.0 (sem branding) abre no branco e preto', () => {
+// 4.2 (revisão): "branco e preto" passa a ser "tema Claro, igual à 4.1"
+test('H01/C02: quiz/backup da 1.0.0 (sem branding) abre no tema Claro, igual à 4.1', () => {
   for (const v of [undefined, null, 'x', [], {}]) assert.deepStrictEqual(B.normalize(v), DEF, JSON.stringify(v));
   assert.deepStrictEqual(B.DEFAULTS, DEF);
 });
@@ -25,12 +27,12 @@ test('H01: quiz/backup da 1.0.0 (sem branding) abre no branco e preto', () => {
 test('H01: quiz da 3.0.0 com a marca ligada mantém cor, logo e o texto automático; scope some', () => {
   const old = { enabled: true, bg: '#7a1f3d', logo: png, logoPlate: 'white', scope: 'all', logoLum: 0.1, logoOpaque: false };
   const n = B.normalize(old);
-  assert.deepStrictEqual(n, { ...DEF, enabled: true, bg: '#7a1f3d', logo: png, logoPlate: 'white', logoLum: 0.1, textColor: '#ffffff' });
+  assert.deepStrictEqual(n, { ...DEF, enabled: true, theme: 'custom', bg: '#7a1f3d', logo: png, logoPlate: 'white', logoLum: 0.1, textColor: '#ffffff' });
   assert.ok(!('scope' in n));
   // o mesmo branco/preto que Branding.textOn dava na 3.0.0, também para fundos claros
   assert.strictEqual(B.normalize({ enabled: true, bg: '#ffe680' }).textColor, '#000000');
   // DP-02 refinada (PM): com a marca LIGADA o azul-noite é escolha do cliente e fica
-  assert.deepStrictEqual(B.normalize({ enabled: true, bg: '#1d2a6b', scope: 'entry' }), { ...DEF, enabled: true, bg: '#1d2a6b', textColor: '#ffffff' });
+  assert.deepStrictEqual(B.normalize({ enabled: true, bg: '#1d2a6b', scope: 'entry' }), { ...DEF, enabled: true, theme: 'custom', bg: '#1d2a6b', textColor: '#ffffff' });
 });
 
 test('H01/DP-02: quiz da 3.0.0 com a marca desligada e bg #1d2a6b migra como "sem marca", mantendo o logo', () => {
@@ -62,6 +64,11 @@ test('H01: valores inválidos voltam ao padrão sem erro (tabela do backlog)', (
   assert.strictEqual(n({ logoPlate: 'verde' }).logoPlate, 'auto');
   // campos desconhecidos (inclusive "scope") são descartados
   assert.deepStrictEqual(Object.keys(n({ script: 'x', scope: 'all', bg: '#000' })).sort(), Object.keys(DEF).sort());
+  // 4.2 (C02): tema desconhecido → "Minha cor" com as cores gravadas, ou Claro sem cor válida; nunca erro
+  assert.deepStrictEqual([n({ enabled: true, theme: 'neon', bg: '#0b4fa8' }).theme, n({ enabled: true, theme: 'neon', bg: '#0b4fa8' }).bg], ['custom', '#0b4fa8']);
+  assert.strictEqual(n({ enabled: true, theme: 'neon', bg: 'x' }).theme, 'claro');
+  assert.strictEqual(n({ enabled: true, theme: 42 }).theme, 'claro');
+  assert.strictEqual(n({ enabled: true, theme: '__proto__' }).theme, 'claro');
 });
 
 test('H01/H07/H09: limites aceitos (80 e 200, -60 e 60)', () => {
@@ -107,8 +114,8 @@ test('H08: imagem de fundo aceita só PNG/JPEG/WebP de até 300 KB, com assinatu
 test('H08/decisão 11: a imagem de fundo e a escala vão só para o telão; o celular recebe a cor', () => {
   const b = { enabled: true, bg: '#0b4fa8', textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage: png, bgImageLum: 0.4, overlay: 40, logo: png, logoLum: 0.9, scope: 'all' };
   const host = B.publicView(b, 'host'), player = B.publicView(b, 'player');
-  assert.deepStrictEqual(Object.keys(host).sort(), ['bg', 'bgImage', 'enabled', 'font', 'logo', 'logoPlate', 'overlay', 'plate', 'scale', 'textColor']);
-  assert.deepStrictEqual(Object.keys(player).sort(), ['bg', 'enabled', 'font', 'logo', 'logoPlate', 'plate', 'textColor']);
+  assert.deepStrictEqual(Object.keys(host).sort(), ['bg', 'bgImage', 'enabled', 'font', 'logo', 'logoPlate', 'overlay', 'plate', 'scale', 'textColor', 'theme']);
+  assert.deepStrictEqual(Object.keys(player).sort(), ['bg', 'enabled', 'font', 'logo', 'logoPlate', 'plate', 'textColor', 'theme']);
   assert.strictEqual(host.bgImage, png);
   assert.strictEqual(host.scale, 150);
   assert.strictEqual(player.bg, '#0b4fa8');
@@ -119,14 +126,14 @@ test('H08/decisão 11: a imagem de fundo e a escala vão só para o telão; o ce
   assert.strictEqual(B.publicView(null, 'host'), null);
 });
 
-// ---------- H04: onde a marca aparece
-test('H04: marca só na capa (sala de espera e tela de nome); nunca em perguntas, revelação, classificação, pódio e fim', () => {
+// ---------- onde o tema aparece. Revisão 4.2 (C01): o teste da 3.1 ("marca só na capa") muda DE PROPÓSITO:
+// o tema vale no jogo inteiro; só a tela de código do celular fica no padrão (o quiz ainda não é conhecido)
+test('C01: tema em todas as fases do telão e do celular; nunca na tela de código; desligado = nada', () => {
   const on = { enabled: true };
-  for (const ph of ['lobby', 'entry']) assert.strictEqual(B.activeFor(on, ph), true, ph);
-  for (const ph of ['question', 'reveal', 'leaderboard', 'ended', 'code', undefined]) assert.strictEqual(B.activeFor(on, ph), false, String(ph));
-  // o antigo scope "all" não tem mais efeito
-  assert.strictEqual(B.activeFor({ enabled: true, scope: 'all' }, 'question'), false);
+  for (const ph of ['lobby', 'entry', 'question', 'reveal', 'leaderboard', 'ended', undefined]) assert.strictEqual(B.activeFor(on, ph), true, String(ph));
+  assert.strictEqual(B.activeFor(on, 'code'), false);
   assert.strictEqual(B.activeFor({ enabled: false }, 'lobby'), false);
+  assert.strictEqual(B.activeFor({ enabled: false }, 'question'), false);
   assert.strictEqual(B.activeFor(null, 'lobby'), false);
 });
 
@@ -147,7 +154,9 @@ test('H05/DP-01: sugestão automática do texto segue o fundo até o apresentado
   assert.strictEqual(B.suggestText({ bg: '#ffffff', bgImage: png, bgImageLum: 0.9, overlay: 60 }), '#ffffff');
 });
 
-test('H05: aviso de contraste nas três faixas (limites 4,5 e 3), sem bloquear', () => {
+// Revisão 4.2 (C01): os níveis continuam, mas "low" e "verylow" agora BLOQUEIAM (contrastError); a regra
+// "orienta, nunca impede" (decisão 6 da 3.1) saiu. O normalizador continua guardando a escolha (não corrige sozinho).
+test('H05/C01: níveis de contraste (limites 4,5 e 3)', () => {
   assert.strictEqual(B.contrastLevel(4.5), 'ok');
   assert.strictEqual(B.contrastLevel(4.49), 'low');
   assert.strictEqual(B.contrastLevel(3), 'low');

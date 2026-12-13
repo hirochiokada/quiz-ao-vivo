@@ -12,11 +12,19 @@
 // controles mandam cada "avançar" juntos (vale um só, T05) e todo estado recebido pelo telão é conferido: durante a
 // pergunta, nada de gabarito nem de votos parciais (T02). O telão pede a cópia (como quando é dono no navegador dele),
 // mas com o controle do notebook conectado o servidor não a envia (B3 do QA 4.1).
+// 4.2 (C08): tema Noite com logo e fonte Montserrat em todas as fases; mede o tamanho (médio e máximo) do estado do
+// participante em cada fase e confere em todo estado do celular: sem gabarito antes da revelação, sem lista de
+// classificação, tema presente e sem imagem de fundo. Opções: "--sem-pergunta" (C03 desligada: confere que o celular
+// não recebe os textos), "--ranking-todos" (classificação com todos os participantes) e "--base-41" (mede um servidor
+// 4.1.0 com o mesmo quiz, sem as conferências da 4.2, para comparar latência e tamanho das mensagens).
 const { io } = require('socket.io-client');
 const { noisyLogo, dataUrl } = require('./tools/png');
 
 const args = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const WITH_BRAND = !process.argv.includes('--sem-marca');
+const NO_TEXT = process.argv.includes('--sem-pergunta');
+const ALL_RANK = process.argv.includes('--ranking-todos');
+const BASE41 = process.argv.includes('--base-41');
 const BASE = args[0] || 'http://localhost:3000';
 const N = Number(args[1] || 250);
 const PASS = args[2] || process.env.ADMIN_PASSWORD;
@@ -40,10 +48,11 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   const { token } = await api('/api/login', { method: 'POST', body: JSON.stringify({ password: PASS }) });
   const quiz = {
       title: `Teste de carga ${N}`,
-      settings: { speedScoring: true, rankingMode: 'during', rankingSize: 10 },
+      settings: { speedScoring: true, rankingMode: 'during', rankingSize: ALL_RANK ? 0 : 10, showQuestionOnPhone: !NO_TEXT },
+      // tema Noite (cores repetidas para o servidor 4.1, que não conhece "theme"), logo de ~76 KB e fonte Montserrat
       branding: WITH_BRAND ? {
-        enabled: true, bg: '#0b4fa8', logo: dataUrl(noisyLogo(76)), logoPlate: 'auto', logoLum: 0.5, logoOpaque: false,
-        textColor: '#ffd84d', font: 'oswald', scale: 150, bgImage: dataUrl(noisyLogo(250)), bgImageLum: 0.4, overlay: 40,
+        enabled: true, theme: 'noite', bg: '#1a1240', textColor: '#ffffff', logo: dataUrl(noisyLogo(76)), logoPlate: 'auto', logoLum: 0.5, logoOpaque: false,
+        font: 'montserrat', scale: 150,
       } : undefined,
       questions: Array.from({ length: QUESTIONS }, (_, i) => ({
         text: `Pergunta ${i + 1}`, timeLimit: 8, points: 1000, multiple: i === 2,
@@ -72,10 +81,12 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   await new Promise(r => host2.emit('host:watch', { code, token, role: 'control', snapshot: false, remote: true }, r));
   await new Promise(r => display.emit('host:watch', { code, token, role: 'display', snapshot: true }, r));
   await sleep(300);
-  if (WITH_BRAND && !(hostState.quiz.branding && hostState.quiz.branding.bgImage && hostState.quiz.branding.font === 'oswald')) {
-    throw new Error('o telão deveria receber a capa com imagem e fonte: ' + JSON.stringify(hostState.quiz.branding && { ...hostState.quiz.branding, logo: '…' }));
+  if (WITH_BRAND && !(hostState.quiz.branding && hostState.quiz.branding.font === 'montserrat')) {
+    throw new Error('o telão deveria receber o tema com a fonte: ' + JSON.stringify(hostState.quiz.branding && { ...hostState.quiz.branding, logo: '…' }));
   }
-  let brandOutsideCapa = 0; // estados de pergunta/revelação/classificação/fim com marca (deve ficar em 0)
+  // conferências do estado do celular (4.2) e tamanho das mensagens por fase
+  const bad = { bgImage: 0, noBrand: 0, answerKey: 0, leaderboard: 0, texts: 0 };
+  const sizes = {}; // fase -> { n, sum, max } (bytes do JSON do estado)
   // os dois controles mandam o mesmo comando, com a etapa atual, ao mesmo tempo: exatamente um deve valer
   const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1, sessionId: st.sessionId });
   const act = async action => {
@@ -107,14 +118,23 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
     c.state = null; c.name = name; c.correct = 0;
     c.on('state', s => {
       c.state = s;
-      if (s.quiz.branding && (s.phase !== 'lobby' || 'bgImage' in s.quiz.branding)) brandOutsideCapa++;
+      const json = JSON.stringify(s), bytes = Buffer.byteLength(json);
+      const z = sizes[s.phase] || (sizes[s.phase] = { n: 0, sum: 0, max: 0 });
+      z.n++; z.sum += bytes; z.max = Math.max(z.max, bytes);
+      if (s.quiz.branding && 'bgImage' in s.quiz.branding) bad.bgImage++;
+      if (!BASE41) {
+        if (WITH_BRAND && !s.quiz.branding) bad.noBrand++;
+        if ('leaderboard' in s) bad.leaderboard++;
+        const q = s.question;
+        if (s.phase === 'question' && (/"correct"|correctIds|"counts"/.test(json) || (q && q.options.some(o => 'correct' in o)))) bad.answerKey++;
+        if (NO_TEXT && q && ('text' in q || 'image' in q || q.options.some(o => 'text' in o))) bad.texts++;
+      }
       if (s.phase === 'question' && s.question && !s.myAnswer && c.answeredIdx !== s.question.index) {
         c.answeredIdx = s.question.index;
         const q = s.question;
         const right = Math.random() < 0.6;
-        const ids = right
-          ? (q.multiple ? q.options.filter(o => o.text === 'A' || o.text === 'B') : q.options.filter(o => o.text === 'A')).map(o => o.id)
-          : [q.options.find(o => o.text === 'C').id];
+        // pela ordem (sem embaralhar: A e B corretas na múltipla, A nas demais, C errada): funciona também só com as letras
+        const ids = right ? (q.multiple ? [q.options[0].id, q.options[1].id] : [q.options[0].id]) : [q.options[2].id];
         setTimeout(() => {
           const t = Date.now();
           c.emit('answer', { optionIds: ids }, r => {
@@ -173,14 +193,17 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   console.log(`Fim: ${ended}/${N} clientes viram "encerrado", ${withRank}/${N} receberam a própria posição`);
   console.log(`Top 3: ${hostState.leaderboard.slice(0, 3).map(r => `${r.rank}º ${r.name} ${r.score}`).join(' | ')}`);
   console.log(`CSV exportado com ${lines} linhas de participantes; acertos enviados pelos clientes: ${totalCorrect}`);
-  if (brandOutsideCapa) errors.push(`${brandOutsideCapa} estados do celular com marca fora da capa ou com imagem de fundo`);
+  for (const [k, n] of Object.entries(bad)) if (n) errors.push(`${n} estados do celular com problema: ${k}`);
   console.log(`Telão: ${displayStates} estados recebidos, ${displayLeaks} com gabarito ou votos parciais durante a pergunta (esperado 0)`);
   console.log(`Controles: comandos duplos ignorados ${ignoredDup}, aplicados duas vezes ${doubleApplied} (esperado 0); cópias recebidas pelo celular: ${snapsPhone}, pelo telão: ${snapsDisplay} (esperado 0 e 0)`);
   if (displayLeaks) errors.push(`${displayLeaks} estados do telão com gabarito ou votos parciais`);
   if (doubleApplied) errors.push(`${doubleApplied} comandos aplicados duas vezes`);
   if (snapsPhone) errors.push(`${snapsPhone} cópias de segurança enviadas ao controle no celular`);
   if (snapsDisplay) errors.push(`${snapsDisplay} cópias de segurança enviadas ao telão com o controle do notebook conectado`);
-  console.log(`Marca fora da capa nos celulares: ${brandOutsideCapa} estados (esperado 0)`);
+  console.log(`Celular (${BASE41 ? 'base 4.1: só imagem de fundo conferida' : '4.2'}): ${JSON.stringify(bad)} (esperado tudo 0)`);
+  console.log('Tamanho do estado do participante por fase (bytes do JSON): ' + Object.entries(sizes)
+    .map(([ph, z]) => `${ph} média=${Math.round(z.sum / z.n)} máx=${z.max} (${z.n})`).join(' | '));
+  console.log(`Configuração: ${N} participantes, tema ${WITH_BRAND ? 'Noite + logo + Montserrat' : 'nenhum'}, pergunta no celular ${NO_TEXT ? 'desligada' : 'ligada'}, ranking ${ALL_RANK ? 'Todos' : 'Top 10'}${BASE41 ? ', modo base 4.1' : ''}`);
   console.log(errors.length ? `ERROS (${errors.length}):\n  ` + errors.slice(0, 10).join('\n  ') : 'Nenhum erro.');
   void serverCorrect;
 

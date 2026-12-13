@@ -446,6 +446,7 @@ async function buildTemplate() {
     ['Pontuação por tempo', 'Não', 'Sim ou Não'],
     ['Mostrar resposta correta', 'Sim', 'Sim ou Não'],
     ['Mostrar pontuação no celular', 'Sim', 'Sim ou Não'],
+    ['Mostrar pergunta no celular', 'Sim', 'Sim ou Não'], // 4.2 (C03, DC-09): vazio ou ausente = Sim
     ['Classificação', 'Durante', 'Durante, No final ou Nunca'],
     ['Tamanho do ranking', '5', '3, 5, 10, 20 ou Todos'],
     ['Embaralhar perguntas', 'Não', 'Sim ou Não'],

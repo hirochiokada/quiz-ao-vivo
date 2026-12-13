@@ -1,6 +1,7 @@
-// Capa personalizada (versão 3.1): normalização e migração do campo "branding" do quiz, sugestão branco/preto do texto,
-// aviso de contraste, placa branca do logo e aplicação na capa. A marca vale SÓ na capa: sala de espera do telão e,
-// no celular, telas de nome e de aguardo. Implementação ÚNICA, usada pelo servidor (require('./branding')),
+// Tema do quiz (versão 4.2; capa personalizada da 3.1): normalização e migração do campo "branding" do quiz, temas
+// prontos, sugestão branco/preto do texto, bloqueio de contraste, placa branca do logo e aplicação no palco. Desde a 4.2
+// o tema vale no jogo inteiro (telão e celular, todas as fases); só a tela de código do celular fica no padrão.
+// Implementação ÚNICA, usada pelo servidor (require('./branding')),
 // pelo navegador (servida em /js/branding.js, expõe window.Branding; carregar /js/contrast.js antes) e pelos testes.
 // O contraste vem de contrast.js: nenhuma fórmula é copiada aqui.
 (function (root, factory) {
@@ -20,8 +21,19 @@
     oswald: { name: 'Oswald', css: '"Oswald"' },
   });
   const SCALE_MIN = 80, SCALE_MAX = 200, OVERLAY_MAX = 60;
+  // 4.2 (C02): temas prontos, como DADOS (do mesmo jeito que SUGGESTIONS). Cores sólidas (DC-02); "custom" = Minha cor.
+  // Claro = o palco padrão da 4.1 (--stage-*). QuizHiro é só uma paleta (vinho): não põe o logo do produto no palco (PC-07).
+  const THEMES = Object.freeze({
+    claro: Object.freeze({ name: 'Claro', bg: DEFAULT_BG, textColor: DEFAULT_INK }),
+    noite: Object.freeze({ name: 'Noite', bg: '#1a1240', textColor: '#ffffff' }),
+    oceano: Object.freeze({ name: 'Oceano', bg: '#0e4d64', textColor: '#ffffff' }),
+    quizhiro: Object.freeze({ name: 'QuizHiro', bg: '#7a0f24', textColor: '#ffffff' }),
+  });
+  const CUSTOM = 'custom', CUSTOM_NAME = 'Minha cor';
+  const THEME_IDS = Object.freeze([...Object.keys(THEMES), CUSTOM]);
+  const isPreset = t => Object.prototype.hasOwnProperty.call(THEMES, t);
   const DEFAULTS = Object.freeze({
-    enabled: false, bg: DEFAULT_BG, logo: null, logoPlate: 'auto', logoLum: null, logoOpaque: false,
+    enabled: false, theme: 'claro', bg: DEFAULT_BG, logo: null, logoPlate: 'auto', logoLum: null, logoOpaque: false,
     textColor: DEFAULT_INK, font: 'atkinson', scale: 100, bgImage: null, bgImageLum: null, overlay: 0,
   });
   const PLATES = ['auto', 'none', 'white'];
@@ -100,8 +112,10 @@
     const v = Math.round(top * a + g * (1 - a));
     return Contrast.luminance([v, v, v]);
   }
+  // imagem de fundo só em "Minha cor" (os temas prontos são de cor sólida); objeto sem tema (3.1) = Minha cor
+  const imageOn = b => !!(b && b.bgImage) && (!b.theme || b.theme === CUSTOM);
   function tvLum(b) {
-    if (b && b.bgImage && typeof b.bgImageLum === 'number') return overlayLum(b.bgImageLum, b.overlay);
+    if (imageOn(b) && typeof b.bgImageLum === 'number') return overlayLum(b.bgImageLum, b.overlay);
     return Contrast.luminance(normalizeColor(b && b.bg) || DEFAULT_BG);
   }
   const phoneLum = b => Contrast.luminance(normalizeColor(b && b.bg) || DEFAULT_BG);
@@ -109,11 +123,12 @@
   // Sugestão automática da cor do texto (decisão 5): branco ou preto sobre o fundo do telão. No fundo padrão
   // (branco, sem imagem) a sugestão é o texto do palco padrão, para a capa padrão ficar igual ao resto.
   function suggestText(b) {
-    if (!(b && b.bgImage) && (normalizeColor(b && b.bg) || DEFAULT_BG) === DEFAULT_BG) return DEFAULT_INK;
+    if (!imageOn(b) && (normalizeColor(b && b.bg) || DEFAULT_BG) === DEFAULT_BG) return DEFAULT_INK;
     return textOnLum(tvLum(b));
   }
 
-  // Aviso de contraste (decisão 6, nunca bloqueia): 'ok' ≥ 4,5:1, 'low' de 3 a 4,5:1, 'verylow' < 3:1.
+  // Nível de contraste: 'ok' ≥ 4,5:1, 'low' de 3 a 4,5:1, 'verylow' < 3:1. Desde a 4.2 (C01) 'low' e 'verylow'
+  // BLOQUEIAM abrir a sala (editor, Meus quizzes e servidor); a regra da 3.1 de só avisar (decisão 6) saiu.
   function contrastLevel(ratio) { return ratio >= CONTRAST_OK ? 'ok' : ratio >= CONTRAST_LOW ? 'low' : 'verylow'; }
   // Pior caso entre o telão (imagem já escurecida/clareada, ou a cor) e o celular (sempre a cor de fundo) (DP-11)
   function contrastInfo(b) {
@@ -121,6 +136,57 @@
     const tv = Contrast.contrastFromLuminance(ink, tvLum(b)), phone = Contrast.contrastFromLuminance(ink, phoneLum(b));
     const ratio = Math.min(tv, phone);
     return { ratio, tv, phone, level: contrastLevel(ratio) };
+  }
+  // razão com 1 casa decimal, arredondada para baixo (4,49 nunca vira "4,5"), no formato brasileiro
+  const fmtRatio = r => (Math.floor(r * 10) / 10).toFixed(1).replace('.', ',');
+  // Cor de texto (branco ou preto) que resolve telão E celular ao mesmo tempo; null se nenhuma resolve (C01)
+  function fixText(b) {
+    const tv = tvLum(b), phone = phoneLum(b);
+    const best = [WHITE, BLACK].map(c => {
+      const l = Contrast.luminance(c);
+      return { c, r: Math.min(Contrast.contrastFromLuminance(l, tv), Contrast.contrastFromLuminance(l, phone)) };
+    }).sort((x, y) => y.r - x.r)[0];
+    return best.r >= CONTRAST_OK ? best.c : null;
+  }
+  // QA 4.2 M1 (PD-13): marca guardada de um quiz com a capa/tema desligado (logo, cores, fonte, escala, imagem).
+  // Ela não é exibida, mas também não pode ser apagada só por abrir e salvar o quiz. null = nada a guardar.
+  function keptWhenOff(b) {
+    if (!b || b.enabled === true) return null;
+    const kept = Object.assign({}, b);
+    return Object.keys(DEFAULTS).some(k => k !== 'enabled' && k !== 'theme' && kept[k] !== DEFAULTS[k]) ? kept : null;
+  }
+
+  // Superfície das pílulas, mensagens, chips e caixas neutras (QA 4.2 M2): cor SÓLIDA derivada do fundo, sempre com o
+  // texto ≥ 4,5:1. Primeiro tenta a cor do texto translúcida sobre o fundo (o visual da 3.0/3.1, mantido nos temas
+  // prontos); se isso derrubar o texto abaixo de 4,5:1 ("Minha cor" no limite), mistura o fundo com o extremo oposto
+  // ao texto (preto sob texto claro, branco sob texto escuro), o que só AUMENTA o contraste. Com o fundo aprovado
+  // (≥ 4,5:1), a superfície também passa. Mesma conta no telão e no celular.
+  const hexOf = rgb => '#' + rgb.map(c => c.toString(16).padStart(2, '0')).join('');
+  function surfaceOf(b) {
+    const bg = normalizeColor(b && b.bg) || DEFAULT_BG, ink = normalizeColor(b && b.textColor) || DEFAULT_INK;
+    const light = Contrast.luminance(ink) > 0.4;
+    const a = SURFACE_ALPHA[light ? 'light' : 'dark'];
+    const toInk = hexOf(Contrast.blend(ink, a, bg));
+    if (Contrast.contrastRatio(ink, toInk) >= CONTRAST_OK) return toInk;
+    const away = hexOf(Contrast.blend(light ? BLACK : WHITE, a, bg));
+    return Contrast.contrastRatio(ink, away) >= Contrast.contrastRatio(ink, bg) ? away : bg;
+  }
+
+  // Pendência de contraste (C01, DC-01): texto do tema < 4,5:1 no pior caso entre telão e celular. null = ok.
+  // Só vale com o tema ligado (quiz sem tema usa o palco padrão, que passa). Mesma mensagem no navegador e no servidor.
+  function contrastError(b) {
+    if (!b || b.enabled !== true) return null;
+    const c = contrastInfo(b);
+    if (c.ratio >= CONTRAST_OK) return null;
+    if (imageOn(b) && c.phone < CONTRAST_OK && c.phone <= c.tv) return `Aparência: no celular, que usa a cor de fundo, o texto tem ${fmtRatio(c.phone)}:1. Troque a cor de fundo ou a cor do texto.`;
+    if (imageOn(b)) return `Aparência: no telão, sobre a imagem, o texto tem ${fmtRatio(c.tv)}:1. Troque a cor do texto ou use escurecer/clarear.`;
+    return `Aparência: o texto tem contraste de ${fmtRatio(c.ratio)}:1 com o fundo. O mínimo é 4,5:1.`;
+  }
+  // Alternativas (cores fixas --opt-*) com menos de 3:1 contra o fundo: ganham contorno de 2 px na cor do texto (DC-03).
+  // optColors = cores das alternativas A a F (lidas de app.css no navegador e nos testes). Retorna os números (1 a 6).
+  function optionRings(bg, optColors) {
+    const base = normalizeColor(bg) || DEFAULT_BG;
+    return (optColors || []).map((c, i) => (normalizeColor(c) && Contrast.contrastRatio(c, base) < CONTRAST_LOW ? i + 1 : 0)).filter(Boolean);
   }
 
   // ---------- normalização e migração (escopo 3.1 §1.2)
@@ -130,6 +196,14 @@
     const enabled = b.enabled === true;
     let bg = normalizeColor(b.bg) || DEFAULT_BG;
     let textColor = normalizeColor(b.textColor);
+    // 4.2 (C02/PC-04): sem tema (quiz até a 4.1) → capa ligada vira "Minha cor" e desligada vira Claro.
+    // Nome de tema desconhecido → "Minha cor" com as cores gravadas, ou Claro se não houver cor válida.
+    let theme;
+    if (THEME_IDS.includes(b.theme)) theme = b.theme;
+    else if (b.theme != null) theme = normalizeColor(b.bg) ? CUSTOM : 'claro';
+    else theme = enabled ? CUSTOM : 'claro';
+    // tema pronto (ligado): as cores são as do tema, sempre (a imagem fica guardada para quem voltar a "Minha cor")
+    if (enabled && isPreset(theme)) { bg = THEMES[theme].bg; textColor = THEMES[theme].textColor; }
     // DP-02 (refinada pelo PM): quiz da 3.0.0 com a marca DESLIGADA, fundo azul-noite padrão e sem cor de texto
     // migra como "sem marca" (capa branca e preta), mantendo o logo. Com a marca LIGADA a cor é do cliente e fica.
     if (!enabled && bg === LEGACY_BG && b.textColor == null) bg = DEFAULT_BG;
@@ -137,6 +211,7 @@
     const bgImage = validBgImage(b.bgImage);
     const n = {
       enabled,
+      theme,
       bg,
       logo,
       logoPlate: PLATES.includes(b.logoPlate) ? b.logoPlate : 'auto',
@@ -154,20 +229,19 @@
     return n;
   }
 
-  // ---------- onde a marca aparece (decisão 1): só na capa
-  // 'lobby' = sala de espera (telão e tela de aguardo do celular); 'entry' = tela de nome do celular.
-  // Tela de código, perguntas, revelação, classificação, pódio e encerramento usam sempre o palco padrão.
-  const CAPA = ['lobby', 'entry'];
-  function activeFor(b, phase) { return !!b && b.enabled === true && CAPA.includes(phase); }
+  // ---------- onde o tema aparece (4.2, C01): no jogo inteiro, em todas as fases do telão e do celular.
+  // Só a tela de código do celular ('code') fica no padrão, porque o quiz ainda não é conhecido (C07).
+  function activeFor(b, phase) { return !!b && b.enabled === true && phase !== 'code'; }
 
-  // O que vai para o telão ('host') e para os celulares ('player'): nada (null) com a marca desligada, para não
-  // expor nem baixar o logo. O celular nunca recebe a imagem de fundo nem a escala (decisões 9 e 11).
+  // O que vai para o telão ('host') e para os celulares ('player'): nada (null) com o tema desligado, para não
+  // expor nem baixar o logo. O celular nunca recebe a imagem de fundo nem a escala (PC-03 e PC-05).
   // A placa do logo em "Automático" usa o fundo de cada tela: imagem escurecida/clareada no telão, cor no celular.
   function publicView(b, target) {
     if (!b || b.enabled !== true) return null;
     const n = normalize(b);
-    const base = { enabled: true, bg: n.bg, textColor: n.textColor, font: n.font, logo: n.logo, logoPlate: n.logoPlate };
-    if (target === 'host') return { ...base, scale: n.scale, bgImage: n.bgImage, overlay: n.bgImage ? n.overlay : 0, plate: needsPlate(n, tvLum(n)) };
+    const img = imageOn(n) ? n.bgImage : null;
+    const base = { enabled: true, theme: n.theme, bg: n.bg, textColor: n.textColor, font: n.font, logo: n.logo, logoPlate: n.logoPlate };
+    if (target === 'host') return { ...base, scale: n.scale, bgImage: img, overlay: img ? n.overlay : 0, plate: needsPlate(n, tvLum(n)) };
     return { ...base, plate: needsPlate(n, phoneLum(n)) };
   }
 
@@ -206,28 +280,45 @@
     return { lum: weight ? sum / weight : null, opaque: opaque && data.length >= 4 };
   }
 
-  // ---------- aplicação na capa: só tokens --stage-* mudam (app.css), via atributos e variáveis no elemento.
+  // ---------- aplicação no palco: só tokens --stage-* mudam (app.css), via atributos e variáveis no elemento.
   const rgbaOf = (hex, a) => `rgba(${Contrast.parseHex(hex).join(',')},${a})`;
   const cssUrl = u => `url("${String(u).replace(/["\\\n\r]/g, '')}")`;
+  // Cores das alternativas A a F lidas dos tokens (app.css :root): o JS não repete as cores
+  function optColorsFromCss() {
+    if (typeof document === 'undefined' || typeof getComputedStyle === 'undefined') return [];
+    const cs = getComputedStyle(document.documentElement);
+    return [1, 2, 3, 4, 5, 6].map(i => cs.getPropertyValue(`--opt-${i}`).trim());
+  }
   // b = visão pública (ou o branding do editor); null remove. opts.image = false ignora a imagem (celular).
   function apply(el, b, opts) {
     if (!el) return;
     const props = ['--client-bg', '--client-ink', '--client-surface', '--client-font', '--brand-scale', '--client-bg-image', '--client-overlay'];
+    const clearColors = () => {
+      ['--client-bg', '--client-ink', '--client-surface'].forEach(p => el.style.removeProperty(p));
+      delete el.dataset.brandInk; delete el.dataset.optRing;
+    };
     if (!b) {
       props.forEach(p => el.style.removeProperty(p));
-      ['brandInk', 'brandFont', 'brandImage'].forEach(k => { delete el.dataset[k]; });
+      ['brandInk', 'brandFont', 'brandImage', 'optRing'].forEach(k => { delete el.dataset[k]; });
+    } else if (b.theme === 'claro') {
+      clearColors(); // Claro = o palco padrão da 4.1, sem tocar nas cores (só fonte, logo e escala da sala de espera)
     } else {
       const bg = normalizeColor(b.bg) || DEFAULT_BG, ink = normalizeColor(b.textColor) || DEFAULT_INK;
       const tone = Contrast.luminance(ink) > 0.4 ? 'light' : 'dark'; // texto claro ou escuro: trilho e pausa
       el.style.setProperty('--client-bg', bg);
       el.style.setProperty('--client-ink', ink);
-      el.style.setProperty('--client-surface', rgbaOf(ink, SURFACE_ALPHA[tone]));
+      el.style.setProperty('--client-surface', surfaceOf({ bg, textColor: ink })); // sólida, texto ≥ 4,5:1 (QA 4.2 M2)
       el.dataset.brandInk = tone;
+      // DC-03: contorno nas alternativas com menos de 3:1 contra o fundo do tema
+      const rings = optionRings(bg, optColorsFromCss());
+      if (rings.length) el.dataset.optRing = rings.map(i => `o${i}`).join(' '); else delete el.dataset.optRing;
+    }
+    if (b) {
       const font = FONTS[b.font] && b.font !== 'atkinson' ? b.font : null;
       if (font) { el.style.setProperty('--client-font', FONTS[font].css); el.dataset.brandFont = font; }
       else { el.style.removeProperty('--client-font'); delete el.dataset.brandFont; }
       el.style.setProperty('--brand-scale', String((intIn(b.scale, SCALE_MIN, SCALE_MAX) || 100) / 100));
-      const img = !(opts && opts.image === false) && b.bgImage;
+      const img = !(opts && opts.image === false) && imageOn(b) && b.bgImage;
       if (img) {
         const o = intIn(b.overlay, -OVERLAY_MAX, OVERLAY_MAX) || 0;
         el.style.setProperty('--client-bg-image', cssUrl(img));
@@ -244,7 +335,7 @@
     }
   }
   // chave do que muda na aparência (evita reaplicar a cada estado recebido)
-  const key = b => (b ? [b.bg, b.textColor, b.font, b.scale, b.bgImage, b.overlay].join('|') : '');
+  const key = b => (b ? [b.theme, b.bg, b.textColor, b.font, b.scale, b.bgImage, b.overlay].join('|') : '');
 
   // HTML do logo (vazio sem logo). A placa já vem resolvida em publicView (plate) ou é calculada aqui.
   function logoHtml(b, cls) {
@@ -262,10 +353,10 @@
   }
 
   return {
-    DEFAULTS, DEFAULT_BG, DEFAULT_INK, LEGACY_BG, FONTS, SUGGESTIONS, MAX_LOGO_BYTES, MAX_BG_BYTES, SURFACE_ALPHA, PLATE_MIN_CONTRAST,
+    DEFAULTS, DEFAULT_BG, DEFAULT_INK, LEGACY_BG, FONTS, SUGGESTIONS, THEMES, THEME_IDS, CUSTOM, CUSTOM_NAME, MAX_LOGO_BYTES, MAX_BG_BYTES, SURFACE_ALPHA, PLATE_MIN_CONTRAST,
     SCALE_MIN, SCALE_MAX, OVERLAY_MAX, CONTRAST_OK, CONTRAST_LOW,
     normalizeColor, normalize, validLogo, validBgImage, logoBytes, publicView, textOn, textOnLum, suggestText,
-    tvLum, phoneLum, overlayLum, contrastLevel, contrastInfo,
+    tvLum, phoneLum, overlayLum, contrastLevel, contrastInfo, contrastError, fixText, fmtRatio, surfaceOf, keptWhenOff, optionRings, imageOn, isPreset,
     needsPlate, lowVisibility, lightLogoLowVisibility, logoStats, activeFor, apply, key, logoHtml,
   };
 }));

@@ -54,8 +54,8 @@ class LiveSession {
     this.code = code;
     this.quizId = quiz.id;
     this.quiz = JSON.parse(JSON.stringify(quiz)); // retrato do quiz no momento do início
-    // capa personalizada: null com a marca desligada (não expõe o logo). O telão recebe a imagem de fundo e a escala;
-    // o celular, só cor, cor do texto, fonte e logo (a imagem nunca vai para os 250 celulares)
+    // tema do quiz (4.2: todas as fases): null com o tema desligado (não expõe o logo). O telão recebe a imagem de fundo
+    // e a escala; o celular, só tema, cor, cor do texto, fonte e logo (a imagem nunca vai para os 250 celulares, PC-03)
     this.brandHost = publicBranding(this.quiz.branding, 'host');
     this.brandPlayer = publicBranding(this.quiz.branding, 'player');
     this.createdAt = Date.now();
@@ -91,7 +91,7 @@ class LiveSession {
     clearTimeout(this._qTimer);
     this.questions = this._prepareQuestions();
     for (const p of this.participants.values()) {
-      p.score = 0; p.correctCount = 0; p.correctTimeMs = 0; p.answers = {}; p.lastResult = null;
+      p.score = 0; p.correctCount = 0; p.correctTimeMs = 0; p.answers = {}; p.lastResult = null; p.shownRank = null; p.prevRank = null; p.shownScore = 0;
     }
   }
 
@@ -142,7 +142,7 @@ class LiveSession {
     }
     const p = {
       id: nanoid(10), token: nanoid(24), name: n, joinedAt: Date.now(),
-      score: 0, correctCount: 0, correctTimeMs: 0, answers: {}, lastResult: null, sockets: new Set(),
+      score: 0, correctCount: 0, correctTimeMs: 0, answers: {}, lastResult: null, shownRank: null, prevRank: null, shownScore: 0, sockets: new Set(),
     };
     this.participants.set(p.id, p);
     this.tokens.set(p.token, p.id);
@@ -335,6 +335,7 @@ class LiveSession {
     if (this.phase === 'reveal') {
       if (this.showsRankingAfter(this.index)) {
         this.phase = 'leaderboard';
+        this.markShownRanks();
         this.pushAll(); this.pushHost();
         return;
       }
@@ -462,20 +463,50 @@ class LiveSession {
   // ---------------- visões
   ranking() { return rank([...this.participants.values()]); }
 
+  // C05 (DC-05): a classificação parcial vai ser mostrada agora. A posição anterior de cada participante passa a ser a
+  // da última classificação mostrada a ele; quem entrou depois dela (ou na primeira) fica sem variação.
+  markShownRanks() {
+    for (const { p, rank: r } of this.ranking()) { p.prevRank = p.shownRank == null ? null : p.shownRank; p.shownRank = r; p.shownScore = p.score; }
+  }
+
+  // C05: posição de cada um e "próximo lugar" (pontuação estritamente maior), calculados UMA vez por envio (pushAll),
+  // não uma vez por participante. ranked = this.ranking() (ordem decrescente de pontos; empates com a mesma posição).
+  rankInfo(ranked) {
+    const byId = new Map(), next = new Map(), ties = new Map();
+    let above = null; // grupo de pontuação imediatamente acima: { score, rank }
+    for (let i = 0; i < ranked.length; i++) {
+      const { p, rank: r } = ranked[i];
+      if (i > 0 && ranked[i - 1].p.score !== p.score) above = { score: ranked[i - 1].p.score, rank: ranked[i - 1].rank };
+      if (!next.has(p.score)) next.set(p.score, above);
+      ties.set(r, (ties.get(r) || 0) + 1);
+      byId.set(p.id, r);
+    }
+    return { byId, next, ties, of: ranked.length };
+  }
+
   leaderboard(limitOverride) {
     const size = limitOverride ?? this.settings.rankingSize;
     const list = this.ranking();
     return (size ? list.slice(0, size) : list).map(({ p, rank }) => ({ rank, name: p.name, score: p.score }));
   }
 
-  publicQuestion() {
+  // Pergunta sem o gabarito. C03: com "Mostrar pergunta e alternativas no celular" desligada, o celular ('player') não
+  // recebe o texto, a imagem nem o texto das alternativas (só id, ordem e tipo); telão e controle recebem tudo.
+  publicQuestion(target = 'player') {
     const q = this.question;
     if (!q) return null;
+    const remainingMs = this.paused ? this.remainingMs : Math.max(0, this.deadline - Date.now());
+    if (target === 'player' && this.settings.showQuestionOnPhone === false) {
+      return {
+        index: this.index, total: this.questions.length, lettersOnly: true,
+        multiple: q.multiple, timeLimit: q.timeLimit, points: q.points,
+        options: q.options.map(o => ({ id: o.id })), remainingMs,
+      };
+    }
     return {
       index: this.index, total: this.questions.length, text: q.text, image: q.image,
       multiple: q.multiple, timeLimit: q.timeLimit, points: q.points,
-      options: q.options.map(o => ({ id: o.id, text: o.text })),
-      remainingMs: this.paused ? this.remainingMs : Math.max(0, this.deadline - Date.now()),
+      options: q.options.map(o => ({ id: o.id, text: o.text })), remainingMs,
     };
   }
 
@@ -500,9 +531,8 @@ class LiveSession {
     return (m === 'during' && (this.phase === 'leaderboard' || this.phase === 'ended')) || (m === 'end' && this.phase === 'ended');
   }
 
-  // A marca só vai na sala de espera (capa); nas demais fases o estado nem a carrega (decisão 1 da 3.1.0).
+  // 4.2 (C01): o tema vai em todas as fases (a 3.1 mandava só na sala de espera). Nunca leva gabarito nem participantes.
   brandFor(target) {
-    if (this.phase !== 'lobby') return null;
     return target === 'host' ? this.brandHost : this.brandPlayer;
   }
 
@@ -520,13 +550,21 @@ class LiveSession {
         total: this.questions.length,
         branding: this.brandFor(target),
       },
-      question: this.phase === 'lobby' || this.phase === 'ended' ? null : this.publicQuestion(),
-      reveal: this.phase === 'reveal' || this.phase === 'leaderboard' ? this.revealInfo() : null,
+      question: this.phase === 'lobby' || this.phase === 'ended' ? null : this.publicQuestion(target),
+      // o celular só precisa saber qual é a correta (e só com "Mostrar a resposta correta"): sem contagem de votos
+      reveal: this.phase === 'reveal' || this.phase === 'leaderboard' ? (target === 'player' ? this.playerReveal() : this.revealInfo()) : null,
     };
   }
 
-  viewFor(p, base = this.baseView(), ranked = null) {
+  playerReveal() {
     const q = this.question;
+    return { correctIds: this.settings.showCorrectAnswer ? q.options.filter(o => o.correct).map(o => o.id) : null };
+  }
+
+  // Estado de UM participante: só dados dele (PC-09). Sem lista de classificação nem dados de outras pessoas (C05).
+  viewFor(p, base = this.baseView(), info = null) {
+    const q = this.question;
+    const st = this.settings;
     const v = { ...base, me: { name: p.name } };
     if (q && p.answers[q.id] && this.phase === 'question') v.myAnswer = p.answers[q.id].ids;
     if (this.phase === 'reveal' || this.phase === 'leaderboard') {
@@ -534,28 +572,43 @@ class LiveSession {
       v.myAnswer = a ? a.ids : [];
       v.result = {
         answered: !!a,
-        correct: this.settings.showCorrectAnswer ? !!(a && a.correct) : null,
-        points: this.settings.showPersonalScore ? (a ? a.points : 0) : null,
+        correct: st.showCorrectAnswer ? !!(a && a.correct) : null,
+        // QA 4.2 M3 (decisão do PM): sem "Mostrar a resposta correta", os pontos da pergunta revelariam o acerto
+        points: st.showPersonalScore && st.showCorrectAnswer ? (a ? a.points : 0) : null,
       };
     }
-    if (this.settings.showPersonalScore && this.phase !== 'lobby') v.me.score = p.score;
+    // DC-06: com "Mostrar pontuação individual" desligada, os pontos nunca vão ao celular (nem com o ranking visível)
+    const scores = st.showPersonalScore;
+    // M3: sem "Mostrar a resposta correta", o total só muda no celular na classificação e no fim (aceito pelo PM); nas
+    // outras fases vai o total da última classificação mostrada, que não diz nada sobre as respostas seguintes
+    const hideTotal = !st.showCorrectAnswer && this.phase !== 'leaderboard' && this.phase !== 'ended';
+    if (scores && this.phase !== 'lobby') v.me.score = hideTotal ? (p.shownScore || 0) : p.score;
     if (this.canSeeRanking()) {
-      ranked = ranked || this.ranking();
-      const mine = ranked.find(r => r.p.id === p.id);
-      v.me.rank = mine ? mine.rank : null;
-      v.me.score = p.score;
-      v.me.of = ranked.length;
-      v.leaderboard = this.leaderboard();
+      info = info || this.rankInfo(this.ranking());
+      const r = info.byId.get(p.id);
+      if (r != null) {
+        v.me.rank = r;
+        v.me.of = info.of;
+        if (info.ties.get(r) > 1) v.me.tied = true;
+        if (this.phase === 'leaderboard' && p.prevRank != null) v.me.prevRank = p.prevRank;
+        const up = info.next.get(p.score);
+        if (scores && up) v.me.next = { rank: up.rank, gap: up.score - p.score };
+      }
+    }
+    // C06: resumo final. Acertos só com "Mostrar a resposta correta" ligada (DC-08): o número revelaria o gabarito
+    if (this.phase === 'ended' && st.showCorrectAnswer) {
+      const played = Math.min(this.questions.length, this.index + 1);
+      if (played > 0) { v.me.correct = p.correctCount; v.me.played = played; }
     }
     return v;
   }
 
   pushAll() {
     const base = this.baseView();
-    const ranked = this.canSeeRanking() ? this.ranking() : null;
+    const info = this.canSeeRanking() ? this.rankInfo(this.ranking()) : null;
     for (const p of this.participants.values()) {
       if (!p.sockets.size) continue;
-      const v = this.viewFor(p, base, ranked);
+      const v = this.viewFor(p, base, info);
       for (const sid of p.sockets) this.io.to(sid).emit('state', v);
     }
   }
@@ -682,6 +735,7 @@ class LiveSession {
         id: p.id, token: p.token, name: p.name, joinedAt: p.joinedAt,
         score: p.score, correctCount: p.correctCount, correctTimeMs: p.correctTimeMs,
         answers: p.answers, lastResult: p.lastResult,
+        shownRank: p.shownRank, prevRank: p.prevRank, shownScore: p.shownScore || 0, // C05 e M3: sobrevivem ao reinício
       })),
     };
   }
@@ -754,11 +808,13 @@ function extractImages(quiz, code) {
   const q = JSON.parse(JSON.stringify(quiz));
   q.coverImage = take(q.coverImage);
   q.questions.forEach(x => { x.image = take(x.image); });
-  // logo e imagem de fundo da capa: com a marca desligada nem são separados nem servidos (PD-13)
+  // logo e imagem de fundo do tema: com o tema desligado nem são separados nem servidos (PD-13); a imagem de fundo
+  // só existe em "Minha cor" (os temas prontos são de cor sólida, C02)
   if (q.branding) {
     q.branding.logo = q.branding.enabled ? take(q.branding.logo) || null : null;
     if (!q.branding.logo) { q.branding.logoLum = null; q.branding.logoOpaque = false; }
-    q.branding.bgImage = q.branding.enabled ? take(q.branding.bgImage) || null : null;
+    const custom = !q.branding.theme || q.branding.theme === 'custom';
+    q.branding.bgImage = q.branding.enabled && custom ? take(q.branding.bgImage) || null : null;
     if (!q.branding.bgImage) { q.branding.bgImageLum = null; q.branding.overlay = 0; }
   }
   return { quiz: q, images };
@@ -774,6 +830,7 @@ function sanitizeSnapshot(snap) {
   const shortStr = (v, max) => (typeof v === 'string' && v && v.length <= max ? v : null);
   const num = (v, max) => (Number.isFinite(v) ? Math.min(max, Math.max(0, v)) : 0);
   const time = v => (Number.isFinite(v) && v > 0 ? v : null);
+  const rankOrNull = v => (Number.isInteger(v) && v >= 1 && v <= MAX_PARTICIPANTS ? v : null);
 
   const quiz = normalizeQuiz(snap.quiz && typeof snap.quiz === 'object' ? snap.quiz : {}, {
     id: shortStr(snap.quizId, 40) || nanoid(10), createdAt: new Date().toISOString(),
@@ -813,6 +870,9 @@ function sanitizeSnapshot(snap) {
       id, token, name, joinedAt: time(p.joinedAt) || Date.now(),
       score: Math.round(num(p.score, 1e9)), correctCount: Math.round(num(p.correctCount, 1e4)), correctTimeMs: num(p.correctTimeMs, 1e10),
       answers, lastResult: lr ? { answered: !!lr.answered, correct: !!lr.correct, points: Math.round(num(lr.points, 1e5)) } : null,
+      // C05: posição anterior (cópia da 4.1 não tem: fica sem variação na próxima classificação, sem erro)
+      shownRank: rankOrNull(p.shownRank), prevRank: rankOrNull(p.prevRank), // cópia sem shownScore (4.1): o total atual
+      shownScore: Math.round(num(Number.isFinite(p.shownScore) ? p.shownScore : p.score, 1e9)),
     });
   }
 

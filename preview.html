@@ -33,6 +33,7 @@
 
 <div class="wrap">
   <div class="phone"><div class="pv" id="root"></div></div>
+  <div id="pvAnnounce" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <div class="side card">
     <h3 id="qTitle" style="margin-bottom:.2rem"></h3>
     <p class="muted small" style="margin-top:0">Simula o que o participante vê no celular, com as configurações atuais. Nada é registrado.</p>
@@ -81,29 +82,46 @@ function viewFor(step) {
     const counted = step.phase === 'ended' || (step.i != null && (k < step.i || (k === step.i && step.phase !== 'question')));
     if (a && counted) total += a.points;
   });
+  // participantes simulados (só para calcular a posição pessoal: o celular não recebe lista, C05)
   const fake = [{ name: 'Ana', score: Math.round(total * 1.1) + 300 }, { name: 'Você (prévia)', score: total }, { name: 'Bruno', score: Math.max(0, total - 400) }, { name: 'Carla', score: Math.round(total * .6) }]
     .sort((a, b) => b.score - a.score).map((r, k) => ({ ...r, rank: k + 1 }));
-  const lb = st.rankingSize ? fake.slice(0, st.rankingSize) : fake;
   const mine = fake.find(r => r.name === 'Você (prévia)');
   const v = {
     code: 'PREVIA', phase: step.phase, paused: false,
     quiz: { title: quiz.title, description: quiz.description, coverImage: quiz.coverImage, openingMessage: quiz.openingMessage, closingMessage: step.phase === 'ended' ? quiz.closingMessage : '', total: quiz.questions.length,
-      branding: step.phase === 'lobby' ? Branding.publicView(quiz.branding, 'player') : null }, // mesma regra do servidor: só na capa, sem imagem
+      branding: Branding.publicView(quiz.branding, 'player') }, // mesma regra do servidor (4.2): tema em todas as fases, sem imagem
     me: { name: 'Você (prévia)' },
   };
-  if (st.showPersonalScore && step.phase !== 'lobby') v.me.score = total;
+  // QA 4.2 M3 (como session.js): sem "Mostrar a resposta correta", o total só muda na classificação e no fim
+  let shown = total;
+  if (!st.showCorrectAnswer && step.phase !== 'leaderboard' && step.phase !== 'ended') {
+    const lb = steps.slice(0, cur).filter(x => x.phase === 'leaderboard').pop();
+    shown = lb ? quiz.questions.slice(0, lb.i + 1).reduce((n, qq) => n + (answers[qq.id] ? answers[qq.id].points : 0), 0) : 0;
+  }
+  if (st.showPersonalScore && step.phase !== 'lobby') v.me.score = shown;
   if (q) {
-    v.question = { index: step.i, total: quiz.questions.length, text: q.text, image: q.image, multiple: q.multiple, timeLimit: q.timeLimit, points: q.points,
-      options: q.options.map(o => ({ id: o.id, text: o.text })), remainingMs: remaining };
+    // C03: com a opção desligada o celular recebe só as letras (mesma forma do servidor)
+    v.question = st.showQuestionOnPhone === false
+      ? { index: step.i, total: quiz.questions.length, lettersOnly: true, multiple: q.multiple, timeLimit: q.timeLimit, points: q.points, options: q.options.map(o => ({ id: o.id })), remainingMs: remaining }
+      : { index: step.i, total: quiz.questions.length, text: q.text, image: q.image, multiple: q.multiple, timeLimit: q.timeLimit, points: q.points,
+        options: q.options.map(o => ({ id: o.id, text: o.text })), remainingMs: remaining };
     const a = answers[q.id];
     if (step.phase === 'question' && a) v.myAnswer = a.ids;
     if (step.phase === 'reveal' || step.phase === 'leaderboard') {
       v.myAnswer = a ? a.ids : [];
-      v.result = { answered: !!a, correct: st.showCorrectAnswer ? !!(a && a.correct) : null, points: st.showPersonalScore ? (a ? a.points : 0) : null };
+      v.result = { answered: !!a, correct: st.showCorrectAnswer ? !!(a && a.correct) : null, points: st.showPersonalScore && st.showCorrectAnswer ? (a ? a.points : 0) : null };
       v.reveal = { correctIds: st.showCorrectAnswer ? q.options.filter(o => o.correct).map(o => o.id) : null };
     }
   }
-  if (showRank) { v.me.rank = mine.rank; v.me.of = fake.length; v.me.score = total; v.leaderboard = lb; }
+  if (showRank) {
+    v.me.rank = mine.rank; v.me.of = fake.length;
+    const up = fake.filter(r => r.score > total).pop();
+    if (st.showPersonalScore && up) v.me.next = { rank: up.rank, gap: up.score - total };
+  }
+  if (step.phase === 'ended' && st.showCorrectAnswer) {
+    v.me.played = quiz.questions.length;
+    v.me.correct = quiz.questions.filter(qq => answers[qq.id] && answers[qq.id].correct).length;
+  }
   return v;
 }
 
@@ -148,7 +166,7 @@ $('#steps').onclick = e => { const li = e.target.closest('[data-i]'); if (li) sh
   quiz.errors = validateQuiz(quiz);
   $('#qTitle').textContent = quiz.title || 'Sem título';
   if (quiz.errors && quiz.errors.length) $('#issues').innerHTML = `<div class="errors"><b>Pendências antes de iniciar:</b><ul>${quiz.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul></div>`;
-  ui = createPlayUI($('#root'), { onAnswer, brandTarget: $('.phone') }); // a marca vale só no celular simulado
+  ui = createPlayUI($('#root'), { onAnswer, brandTarget: $('.phone'), announcer: $('#pvAnnounce') }); // o tema vale só no celular simulado
   buildSteps();
   show(0);
 })().catch(e => toast(e.message, true));
