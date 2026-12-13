@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sala aberta · QuizHiro</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="presenter-area">
+<header class="topbar"><div class="inner">
+  <a class="logo" href="/admin"><svg class="logo-mark" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true" focusable="false"><g transform="rotate(-90 28 28)" fill="none" stroke-width="10"><circle class="m1" cx="28" cy="28" r="19" stroke-dasharray="44.25 200"/><circle class="m2" cx="28" cy="28" r="19" stroke-dasharray="26.35 200" stroke-dashoffset="-47.75"/><circle class="m3" cx="28" cy="28" r="19" stroke-dasharray="20.38 200" stroke-dashoffset="-77.60"/><circle class="m4" cx="28" cy="28" r="19" stroke-dasharray="14.41 200" stroke-dashoffset="-101.48"/></g><line class="m0" x1="38.5" y1="38.5" x2="55" y2="55" stroke-width="9" stroke-linecap="round"/></svg><span class="sr-only">QuizHiro</span><span class="wm" aria-hidden="true"><span class="wm-uiz">uiz</span><span class="wm-hiro">Hiro</span></span></a>
+  <span class="ctl-title" id="lHead">Sala aberta</span>
+  <div class="grow"></div>
+  <a class="btn ghost small" href="/admin">Voltar ao painel</a>
+</div></header>
+
+<main class="container launch">
+  <div id="lErr" role="alert"></div>
+  <div id="lBody" class="hidden">
+    <div id="lastWrap" class="launch-last hidden">
+      <button class="primary big" id="lastBtn">Abrir como da última vez</button>
+      <span class="muted small" id="lastDesc"></span>
+    </div>
+    <h1>Como você vai apresentar?</h1>
+    <p><span class="badge ok" id="lBadge"></span></p>
+    <p class="launch-lead">Com um projetor ou TV ligado ao notebook, use duas telas: o público vê só o telão, e os botões ficam com você.</p>
+    <div class="launch-grid">
+      <section class="card launch-card" aria-labelledby="twoT">
+        <h2 id="twoT">Duas telas <span class="badge ok">Recomendado</span></h2>
+        <div class="launch-step">
+          <h3><span aria-hidden="true">①</span> Telão</h3>
+          <p>Abre numa janela nova. Arraste para o projetor e clique nela para tela cheia.</p>
+          <button class="primary" id="openDisplay" aria-label="Abrir telão em nova janela">Abrir telão ↗</button>
+          <p class="small launch-state" id="dispState" role="status" aria-live="polite">Telão ainda não aberto</p>
+        </div>
+        <div class="launch-step">
+          <h3><span aria-hidden="true">②</span> Controle aqui</h3>
+          <p>Nesta janela, no notebook. Atalhos: Espaço avança, P pausa.</p>
+          <button id="openControl" aria-label="Abrir controle nesta janela">Abrir controle</button>
+        </div>
+        <div class="launch-step">
+          <h3>ou Controle no celular</h3>
+          <button id="showQr" aria-label="Mostrar QR do controle no celular">Mostrar QR do controle</button>
+          <p class="small muted">QR exclusivo do apresentador · vale 10 min · pede sua senha</p>
+        </div>
+      </section>
+      <section class="card launch-card" aria-labelledby="oneT">
+        <h2 id="oneT">Uma tela só (modo simples)</h2>
+        <p>Para quem só tem o notebook ou espelha a tela. O telão ganha uma barra de controle discreta, que some sozinha depois de 3 s sem mexer o mouse.</p>
+        <button id="openSimple" aria-label="Abrir em uma tela (modo simples) nesta janela">Abrir em uma tela</button>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
+<script src="/js/common.js"></script>
+<script>
+// "Como você vai apresentar?" (4.1, T01). O navegador lembra a última escolha (só "duas telas" ou "modo simples",
+// sem dados pessoais). A situação do telão vem do servidor (/api/sessions, a cada 1,5 s).
+const code = location.pathname.split('/').pop().toUpperCase();
+const CHOICE_KEY = 'quizhiro_launch_choice';
+const TELAO_WIN = 'quizhiro-telao-' + code;
+const getChoice = () => { try { return localStorage.getItem(CHOICE_KEY); } catch { return null; } };
+const setChoice = v => { try { localStorage.setItem(CHOICE_KEY, v); } catch {} };
+const plural = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+
+function popupBlocked() {
+  $('#lErr').innerHTML = '<div class="sys-error"><p class="sys-error-title"><span aria-hidden="true">⛔</span> O navegador bloqueou a janela do telão.</p><p>Permita pop-ups para este site e clique de novo.</p></div>';
+}
+// o clique do usuário abre a janela (evita o bloqueador de pop-up); uma janela com nome: clicar de novo reaproveita
+function openDisplay() {
+  const w = window.open('/host/' + code, TELAO_WIN);
+  if (!w) { popupBlocked(); return false; }
+  $('#lErr').innerHTML = '';
+  return true;
+}
+const goControl = () => { setChoice('two'); location.href = '/controle/' + code; };
+const goSimple = () => { setChoice('simple'); location.href = `/host/${code}?modo=simples`; };
+
+$('#openDisplay').onclick = openDisplay;
+$('#openControl').onclick = goControl;
+$('#openSimple').onclick = goSimple;
+$('#showQr').onclick = () => showControlQr(code);
+$('#lastBtn').onclick = () => {
+  if (getChoice() === 'simple') return goSimple();
+  if (openDisplay()) goControl(); // sem o telão (pop-up bloqueado) o controle não abre sozinho
+};
+
+let lastDisp = null, loaded = false;
+async function refresh() {
+  let list;
+  try { list = await api('/api/sessions'); } catch { return; } // sem login: api() leva ao /admin e volta para cá
+  const s = list.find(x => x.code === code);
+  if (!s) {
+    const rec = LiveStore.get(code);
+    $('#lBody').classList.add('hidden');
+    $('#lErr').innerHTML = `<div class="sys-error"><p class="sys-error-title"><span aria-hidden="true">⛔</span> Sala ${esc(fmtCode(code))} não encontrada</p>
+      <p>${rec && rec.snap ? 'O servidor reiniciou. Abra o controle para restaurar a sala com a cópia guardada neste navegador.' : 'A sala pode ter sido encerrada há mais de 6 horas ou o servidor reiniciou.'}</p>
+      ${rec && rec.snap ? `<a class="btn primary" href="/controle/${esc(code)}">Abrir controle para restaurar</a> ` : ''}<a class="btn" href="/admin">Voltar ao painel</a></div>`;
+    return;
+  }
+  if (!loaded) {
+    loaded = true;
+    $('#lBody').classList.remove('hidden');
+    const c = getChoice();
+    if (c === 'two' || c === 'simple') {
+      $('#lastWrap').classList.remove('hidden');
+      $('#lastDesc').textContent = c === 'simple' ? 'Uma tela só (modo simples)' : 'Duas telas: telão em janela nova + controle aqui';
+      $('#lastBtn').setAttribute('aria-label', `Abrir como da última vez: ${$('#lastDesc').textContent}`);
+    }
+  }
+  $('#lHead').textContent = `Sala aberta · ${s.title}`;
+  document.title = `Sala aberta · ${s.title} · QuizHiro`;
+  $('#lBadge').textContent = `Sala ${fmtCode(code)} pronta · ${s.questions ? plural(s.questions, 'pergunta', 'perguntas') : 'sem perguntas'}`;
+  const on = s.displays > 0;
+  if (on !== lastDisp) {
+    lastDisp = on;
+    $('#dispState').innerHTML = on ? '<span class="ctl-dot" aria-hidden="true"></span> conectado' : 'Telão ainda não aberto';
+    $('#dispState').classList.toggle('is-on', on);
+  }
+}
+if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
+else { refresh(); setInterval(refresh, 1500); }
+</script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Controle · QuizHiro</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body class="presenter-area ctl-page">
+<header class="topbar"><div class="inner">
+  <a class="logo" href="/admin"><svg class="logo-mark" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true" focusable="false"><g transform="rotate(-90 28 28)" fill="none" stroke-width="10"><circle class="m1" cx="28" cy="28" r="19" stroke-dasharray="44.25 200"/><circle class="m2" cx="28" cy="28" r="19" stroke-dasharray="26.35 200" stroke-dashoffset="-47.75"/><circle class="m3" cx="28" cy="28" r="19" stroke-dasharray="20.38 200" stroke-dashoffset="-77.60"/><circle class="m4" cx="28" cy="28" r="19" stroke-dasharray="14.41 200" stroke-dashoffset="-101.48"/></g><line class="m0" x1="38.5" y1="38.5" x2="55" y2="55" stroke-width="9" stroke-linecap="round"/></svg><span class="sr-only">QuizHiro</span><span class="wm" aria-hidden="true"><span class="wm-uiz">uiz</span><span class="wm-hiro">Hiro</span></span></a>
+  <span class="ctl-title" id="ctlTitle"></span>
+  <span class="ctl-step tnum" id="ctlStep"></span>
+  <span class="grow"></span>
+  <span class="ctl-disp" id="dispStatus" role="status"></span>
+  <a class="btn ghost small only-notebook" id="howLink" href="/admin">Como apresentar…</a>
+  <button class="ghost small hidden" id="logoutBtn">Sair</button>
+</div></header>
+
+<main class="container ctl-main">
+  <section id="ctlLogin" class="hidden" style="max-width:380px;margin:2rem auto">
+    <form class="card stack" id="loginForm">
+      <h2>Área do apresentador</h2>
+      <p class="small muted" id="loginWhy" style="margin:0"></p>
+      <div><label for="pw">Senha</label><input id="pw" type="password" autocomplete="current-password" required></div>
+      <p id="loginErr" class="small" role="alert" style="color:var(--danger-ink);margin:0"></p>
+      <button class="primary big" style="width:100%;justify-content:center">Entrar</button>
+    </form>
+  </section>
+  <div id="ctlMsg" role="status" aria-live="polite"></div>
+  <div id="notices"></div>
+  <div class="ctl-grid hidden" id="ctlApp">
+    <section class="card ctl-phase" id="phase" aria-labelledby="phaseTitle"></section>
+    <aside class="card ctl-people" id="people" aria-labelledby="peopleTitle">
+      <div class="row between"><h2 id="peopleTitle" class="ctl-h">Participantes <span class="muted small" id="pCount"></span></h2>
+        <button class="small ghost only-phone" id="peopleClose" aria-label="Fechar a lista de participantes">✕</button></div>
+      <label for="pSearch" class="sr-only">Buscar participante</label>
+      <input type="text" id="pSearch" placeholder="🔍 Buscar nome…" autocomplete="off">
+      <div class="ctl-plist" id="pList"></div>
+      <p class="muted small" style="margin:.6rem 0 0">Use "Remover" para tirar quem usar um nome inadequado. Para impedir novas entradas, use "Bloquear entradas".</p>
+    </aside>
+  </div>
+  <p class="sr-only" id="phaseAnnounce" role="status" aria-live="polite"></p>
+</main>
+<div class="ctl-bar hidden" id="ctlBar"><div class="inner">
+  <span class="row ctl-secondary" id="ctlSecondary"></span>
+  <span class="grow"></span>
+  <span class="ctl-primary" id="ctlPrimary"></span>
+</div></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/live.js"></script>
+<script src="/js/control.js"></script>
+</body>
+</html>

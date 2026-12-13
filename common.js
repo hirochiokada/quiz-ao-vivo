@@ -278,8 +278,12 @@ const LiveStore = {
   },
   _put(rec) { try { localStorage.setItem(this.PREFIX + rec.code, JSON.stringify(rec)); return true; } catch { return false; } },
   claim(code, quizId) { return this._put({ ...(this.get(code) || {}), code, quizId, createdAt: Date.now(), updatedAt: Date.now() }); },
+  // 4.1 (T09): grava só se a cópia for MAIS NOVA que a guardada (seq gerado pelo servidor). Duas abas gravando a
+  // mesma cópia viram um no-op e uma cópia atrasada nunca sobrescreve uma mais nova. Retorna false só se faltar espaço.
   saveSnap(code, snap) {
     const rec = this.get(code) || { code, quizId: null, createdAt: Date.now() };
+    const cur = rec.snap && Number(rec.snap.seq) || 0;
+    if (cur && !(Number(snap && snap.seq) > cur)) return true;
     return this._put({ ...rec, snap, updatedAt: Date.now() });
   },
   dropSnap(code) { const rec = this.get(code); if (rec && rec.snap) { delete rec.snap; this._put(rec); } },
@@ -462,18 +466,63 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// 4.1 (T01): a sala é criada como antes e, NA MESMA ABA, abre "Como você vai apresentar?" (/admin/sala/{código}).
+// O telão é aberto depois, pelo clique do apresentador nessa tela (o clique evita o bloqueador de pop-up).
 async function startSession(quiz) {
   quiz = withoutBlankQuestions(quiz); // o servidor também descarta, mas não enviamos pergunta em branco
-  const win = window.open('about:blank', '_blank');
   try {
     const r = await api('/api/sessions', { method: 'POST', body: JSON.stringify({ quiz }) });
     LiveStore.prune();
     LiveStore.claim(r.code, quiz.id); // a sessão foi iniciada neste navegador (cópia de segurança e salvamento automático)
-    if (win) win.location = '/host/' + r.code; else location.href = '/host/' + r.code;
+    location.href = '/admin/sala/' + r.code;
   } catch (e) {
-    if (win) win.close();
     toast(e.data && e.data.errors ? e.data.errors[0] : e.message, true);
   }
+}
+
+// ---------- QR do controle no celular (4.1, T06). Gerado no servidor (POST autenticado); vale 10 min e uma leitura.
+// Gerar outro invalida o anterior. Usado na tela de lançamento, no controle do notebook e na barra do modo simples.
+function showControlQr(code) {
+  return new Promise(resolve => {
+    const id = 'dlg' + (++modalSeq);
+    let m = null, timer = null, exp = 0;
+    const done = () => { if (!m) return; clearInterval(timer); const x = m; m = null; x.close(); resolve(); };
+    m = openModal(`<h2 id="${id}-t" style="margin-top:0">Controle no celular</h2>
+      <div class="qr-ctl" id="${id}-qr" aria-live="polite"><p class="muted">Gerando o QR…</p></div>
+      <p id="${id}-d" class="small" style="margin:.6rem 0 .2rem"><b>QR exclusivo do apresentador · vale 10 min · pede sua senha</b></p>
+      <p class="small muted" id="${id}-left" role="status" style="margin:0"></p>
+      <p class="small muted" style="margin:.4rem 0 0">Aponte a câmera do seu celular. Depois de lido, o QR não vale mais; gerar outro invalida este.</p>
+      <div class="row end" style="margin-top:.8rem"><button data-qr-new>Gerar outro</button><button class="primary" data-qr-close>Fechar</button></div>`,
+      { labelledby: `${id}-t`, describedby: `${id}-d`, onDismiss: done });
+    const box = m.bg.querySelector(`#${id}-qr`), left = m.bg.querySelector(`#${id}-left`);
+    const tick = () => {
+      const ms = exp - Date.now();
+      if (ms <= 0) { clearInterval(timer); box.innerHTML = '<p class="badge warn">⚠ QR expirado</p>'; left.textContent = 'Este QR expirou. Clique em "Gerar outro".'; return; }
+      const s = Math.ceil(ms / 1000);
+      left.textContent = `vale por mais ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    };
+    const gen = async () => {
+      clearInterval(timer);
+      box.innerHTML = '<p class="muted">Gerando o QR…</p>'; left.textContent = '';
+      try {
+        const r = await api(`/api/sessions/${encodeURIComponent(code)}/control-qr`, { method: 'POST' });
+        if (!m) return;
+        box.innerHTML = r.svg; // SVG gerado pelo próprio servidor (qrcode)
+        const svg = box.querySelector('svg');
+        if (svg) { svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', 'QR do controle no celular'); }
+        exp = Date.now() + r.ttlMs;
+        tick(); timer = setInterval(tick, 1000);
+      } catch (e) {
+        if (m) box.innerHTML = `<p class="sys-error-title"><span aria-hidden="true">⛔</span> Não foi possível gerar o QR</p><p class="small">${esc(e.message)}</p>`;
+      }
+    };
+    m.bg.addEventListener('click', e => {
+      if (e.target === m.bg || e.target.closest('[data-qr-close]')) done();
+      else if (e.target.closest('[data-qr-new]')) gen();
+    });
+    m.bg.querySelector('[data-qr-close]').focus();
+    gen();
+  });
 }
 
 const fmtDate = iso => iso ? new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—';

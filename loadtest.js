@@ -8,6 +8,10 @@
 // Por padrão o quiz usa a capa personalizada (3.1.0): logo PNG transparente de ~80 KB, imagem de fundo de ~250 KB
 // escurecida, fonte Oswald, tamanho 150% e cor de texto própria. Cada participante busca /info e o logo antes de
 // entrar, como o celular de verdade (o celular NÃO recebe a imagem de fundo: conferido). "--sem-marca" desliga.
+// 4.1 (T10): conecta 1 telão (papel display) e 2 controles (notebook, dono da cópia, e celular, sem cópia). Os dois
+// controles mandam cada "avançar" juntos (vale um só, T05) e todo estado recebido pelo telão é conferido: durante a
+// pergunta, nada de gabarito nem de votos parciais (T02). O telão pede a cópia (como quando é dono no navegador dele),
+// mas com o controle do notebook conectado o servidor não a envia (B3 do QA 4.1).
 const { io } = require('socket.io-client');
 const { noisyLogo, dataUrl } = require('./tools/png');
 
@@ -53,16 +57,35 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   if (info0.branding && 'bgImage' in info0.branding) throw new Error('o celular não pode receber a imagem de fundo');
   let logoBytes = 0;
 
-  const host = io(BASE, { transports: ['websocket'] });
-  let hostState = null;
+  const host = io(BASE, { transports: ['websocket'] });            // controle no notebook (dono da cópia)
+  const host2 = io(BASE, { transports: ['websocket'], forceNew: true }); // controle no celular (sem cópia)
+  const display = io(BASE, { transports: ['websocket'], forceNew: true }); // telão (só exibição)
+  let hostState = null, snapsPhone = 0, snapsDisplay = 0, displayLeaks = 0, displayStates = 0, ignoredDup = 0, doubleApplied = 0;
   host.on('host:state', s => { hostState = s; });
-  await new Promise(r => host.emit('host:watch', { code, token }, r));
+  host2.on('host:snapshot', () => { snapsPhone++; });
+  display.on('host:snapshot', () => { snapsDisplay++; });
+  display.on('host:state', s => {
+    displayStates++;
+    if (s.phase === 'question' && /correctIds|liveCounts|"correct"|"counts"|fullRanking/.test(JSON.stringify(s))) displayLeaks++;
+  });
+  await new Promise(r => host.emit('host:watch', { code, token, role: 'control' }, r));
+  await new Promise(r => host2.emit('host:watch', { code, token, role: 'control', snapshot: false, remote: true }, r));
+  await new Promise(r => display.emit('host:watch', { code, token, role: 'display', snapshot: true }, r));
   await sleep(300);
   if (WITH_BRAND && !(hostState.quiz.branding && hostState.quiz.branding.bgImage && hostState.quiz.branding.font === 'oswald')) {
     throw new Error('o telão deveria receber a capa com imagem e fonte: ' + JSON.stringify(hostState.quiz.branding && { ...hostState.quiz.branding, logo: '…' }));
   }
   let brandOutsideCapa = 0; // estados de pergunta/revelação/classificação/fim com marca (deve ficar em 0)
-  const act = (action, payload) => new Promise(r => host.emit('host:action', { action, payload }, r));
+  // os dois controles mandam o mesmo comando, com a etapa atual, ao mesmo tempo: exatamente um deve valer
+  const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1, sessionId: st.sessionId });
+  const act = async action => {
+    const from = stepOf(hostState);
+    const rs = await Promise.all([host, host2].map(c => new Promise(r => c.emit('host:action', { action, payload: { from } }, r))));
+    const ok = rs.filter(r => r && r.ok && !r.ignored).length, ign = rs.filter(r => r && r.ignored).length;
+    if (rs.some(r => !r || r.error)) errors.push(`${action}: ${JSON.stringify(rs)}`);
+    if (ok > 1) doubleApplied++;
+    ignoredDup += ign;
+  };
 
   const joinLat = [], ansLat = [], errors = [];
   const expected = new Map(); // nome -> pontos esperados (mín.) apenas para conferir corretas
@@ -151,10 +174,16 @@ const pct = (arr, p) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
   console.log(`Top 3: ${hostState.leaderboard.slice(0, 3).map(r => `${r.rank}º ${r.name} ${r.score}`).join(' | ')}`);
   console.log(`CSV exportado com ${lines} linhas de participantes; acertos enviados pelos clientes: ${totalCorrect}`);
   if (brandOutsideCapa) errors.push(`${brandOutsideCapa} estados do celular com marca fora da capa ou com imagem de fundo`);
+  console.log(`Telão: ${displayStates} estados recebidos, ${displayLeaks} com gabarito ou votos parciais durante a pergunta (esperado 0)`);
+  console.log(`Controles: comandos duplos ignorados ${ignoredDup}, aplicados duas vezes ${doubleApplied} (esperado 0); cópias recebidas pelo celular: ${snapsPhone}, pelo telão: ${snapsDisplay} (esperado 0 e 0)`);
+  if (displayLeaks) errors.push(`${displayLeaks} estados do telão com gabarito ou votos parciais`);
+  if (doubleApplied) errors.push(`${doubleApplied} comandos aplicados duas vezes`);
+  if (snapsPhone) errors.push(`${snapsPhone} cópias de segurança enviadas ao controle no celular`);
+  if (snapsDisplay) errors.push(`${snapsDisplay} cópias de segurança enviadas ao telão com o controle do notebook conectado`);
   console.log(`Marca fora da capa nos celulares: ${brandOutsideCapa} estados (esperado 0)`);
   console.log(errors.length ? `ERROS (${errors.length}):\n  ` + errors.slice(0, 10).join('\n  ') : 'Nenhum erro.');
   void serverCorrect;
 
-  clients.forEach(c => c.close()); host.close();
+  clients.forEach(c => c.close()); host.close(); host2.close(); display.close();
   process.exit(errors.length || ended !== N || lines !== N ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

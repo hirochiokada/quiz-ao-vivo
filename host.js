@@ -1,142 +1,109 @@
-// Tela do apresentador: projeção + controles.
+// Palco do apresentador (4.1): telão só de exibição (/host/{código}, T03) ou modo simples, com a barra de controles
+// na mesma janela como na 4.0 (/host/{código}?modo=simples, T08). A conexão, os comandos, a cópia de segurança,
+// o ping, a restauração e o salvamento do resultado ficam em live.js (comuns ao controle).
 const code = location.pathname.split('/').pop().toUpperCase();
+const SIMPLE = new URLSearchParams(location.search).get('modo') === 'simples';
+const DISPLAY = !SIMPLE; // telão: sem barra, sem gaveta, sem avisos de operação e sem toasts (T03)
 const stage = $('#stage');
 let S = null;              // último estado recebido
 let endsAt = 0, tick = null, lastStageKey = '', lastBrandKey = '';
-let showGab = false;       // gabarito: desliga a cada pergunta nova, ao recarregar e ao restaurar a sessão
+let showGab = false;       // gabarito (modo simples): desliga a cada pergunta nova, ao recarregar e ao restaurar a sessão
 const seenChips = new Set();
 const MAX_CHIPS = 60;      // sala de espera: só os 60 mais recentes (o resto vira "+N participantes")
 let joinHost = null, joinHostPending = false; // endereço público (PUBLIC_URL), o mesmo do QR Code
 
-// fmtCode (código agrupado 3+3 só na exibição) fica em common.js desde a 3.3 (usado também no Painel)
-const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1 });
+// fmtCode (código agrupado 3+3 só na exibição) fica em common.js desde a 3.3 (usado também no Painel); stepOf em live.js
 
-const goLogin = () => { Auth.token = null; setTimeout(() => location.href = '/admin?next=' + encodeURIComponent(location.pathname), 1200); };
-if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
-LiveStore.prune();
+const goLogin = () => { Auth.token = null; setTimeout(() => location.href = '/admin?next=' + encodeURIComponent(location.pathname + location.search), 1200); };
+// B6: só o modo simples vai para o login. O telão sem login (favorito, "Abrir telão" do Painel, servidor reiniciado)
+// nunca mostra a tela de login no projetor: mostra "Aguardando o apresentador" e volta sozinho quando alguém entra
+// no controle neste navegador (evento storage, live.js).
+if (!Auth.token && SIMPLE) location.href = '/admin?next=' + encodeURIComponent(location.pathname + location.search);
 
-const socket = io({ transports: ['websocket', 'polling'] });
-let restoreAttempts = 0;
-function watch() {
-  socket.emit('host:watch', { code, token: Auth.token }, async r => {
-    if (!r || !r.error) { restoreAttempts = 0; return; }
-    let msg = r.error;
-    // o servidor reiniciou ("dormiu" ou novo deploy): tenta restaurar com a cópia guardada neste navegador
-    if (r.notFound && restoreAttempts++ < 2) {
-      const out = await restoreSession();
-      if (out === true) return watch();
-      if (out) msg = `${r.error} ${out}`;
-    }
-    stage.classList.remove('is-lobby');
-    stage.innerHTML = `<div class="empty" style="margin:auto"><h2>${esc(msg)}</h2><a class="btn" href="/admin">Voltar ao painel</a></div>`;
-    if (/login/i.test(r.error)) goLogin();
+if (DISPLAY) {
+  // nada de operação na frente do público: barra, gaveta, aviso fixo e "☰" saem da página
+  ['#controls', '#drawer', '#notice', '#showCtl'].forEach(s => { const el = $(s); if (el) el.remove(); });
+  document.body.classList.add('ctl-hidden', 'role-display');
+}
+
+// Telão: só texto neutro, nas cores do palco, sem botão e sem citar servidor, cópia ou navegador (T03)
+const NEUTRAL_RECONNECT = 'Reconectando…';
+const NEUTRAL_UNAVAILABLE = 'Esta sala não está disponível.';
+function stageMessage(msg, withBack) {
+  stage.classList.remove('is-lobby');
+  stage.innerHTML = `<div class="empty" style="margin:auto"><h2>${esc(msg)}</h2>${withBack ? '<a class="btn" href="/admin">Voltar ao painel</a>' : ''}</div>`;
+  lastStageKey = '';
+  S = null;
+  clearInterval(tick);
+  $('#pausedBanner').classList.add('hidden');
+  conn(false); // a conexão voltou (a mensagem substitui o selo "Reconectando…")
+}
+// Telão sem login válido (B6 e M1): tela neutra do palco, com orientação discreta. "Abrir o controle" abre o
+// controle numa janela própria (a senha é digitada lá, fora do projetor); com pop-up bloqueado, segue o link.
+const AWAIT_PRESENTER = 'Aguardando o apresentador';
+function awaitPresenter() {
+  stageMessage(AWAIT_PRESENTER);
+  fsHintVisible(false); // O1: o aviso de tela cheia não cobre a orientação (volta quando a sala aparecer)
+  const box = stage.querySelector('.empty');
+  box.insertAdjacentHTML('beforeend', `<p class="await-hint">Para continuar, abra o controle neste computador e entre com a senha.</p>
+    <a class="await-link" id="awaitCtl" href="/controle/${encodeURIComponent(code)}">Abrir o controle</a>`);
+  $('#awaitCtl').addEventListener('click', e => {
+    const w = window.open('/controle/' + encodeURIComponent(code), 'quizhiro-controle-' + code, 'popup,width=1100,height=780');
+    if (w) e.preventDefault();
   });
 }
-socket.on('connect', watch);
-socket.on('disconnect', () => { $('#stat').textContent = 'Reconectando…'; });
-socket.on('host:state', s => {
-  const prevPhase = S && S.phase, prevIdx = S && S.question && S.question.index, prevPaused = S && S.paused;
-  if (stepOf(s).index !== (S ? stepOf(S).index : -1)) showGab = false; // pergunta mudou (pausar/retomar não desliga)
-  S = s;
-  // salva sempre que o telão vê uma sessão encerrada ainda não salva (inclusive ao abrir/recarregar depois do fim)
-  if (s.phase === 'ended') saveResult();
-  if (s.question && s.phase === 'question' && (prevPhase !== 'question' || prevIdx !== s.question.index || prevPaused !== s.paused || !endsAt)) {
-    endsAt = performance.now() + s.question.remainingMs;
-  }
-  if (s.phase !== 'question') endsAt = 0;
-  keepAwake(s.phase !== 'ended');
-  draw();
+// aviso de tela cheia (antes do primeiro clique): só existe enquanto não foi visto nesta janela
+const fsHintVisible = on => { const h = $('#fsHint'); if (h && DISPLAY) h.classList.toggle('hidden', !on); };
+const conn = on => { const c = $('#conn'); if (c) c.classList.toggle('hidden', !on); };
+
+const room = openLiveRoom({
+  code, role: SIMPLE ? 'simple' : 'display', interactive: SIMPLE,
+  onState: s => {
+    conn(false);
+    fsHintVisible(true);
+    const prevPhase = S && S.phase, prevIdx = S && S.question && S.question.index, prevPaused = S && S.paused;
+    if (stepOf(s).index !== (S ? stepOf(S).index : -1)) showGab = false; // pergunta mudou (pausar/retomar não desliga)
+    S = s;
+    if (s.question && s.phase === 'question' && (prevPhase !== 'question' || prevIdx !== s.question.index || prevPaused !== s.paused || !endsAt)) {
+      endsAt = performance.now() + s.question.remainingMs;
+    }
+    if (s.phase !== 'question') endsAt = 0;
+    draw();
+  },
+  onDisconnect: () => { if (DISPLAY) conn(true); else $('#stat').textContent = 'Reconectando…'; },
+  onWaiting: msg => { showGab = false; if (DISPLAY) stageMessage(NEUTRAL_RECONNECT); else stageMessage(msg); },
+  onRestoring: () => {
+    showGab = false;
+    if (DISPLAY) return stageMessage(NEUTRAL_RECONNECT);
+    stage.classList.remove('is-lobby');
+    stage.innerHTML = '<div class="empty" style="margin:auto"><h2>Restaurando a sessão…</h2><p>O servidor foi reiniciado. Usando a cópia guardada neste navegador.</p></div>';
+    lastStageKey = '';
+  },
+  onRestored: msg => { if (SIMPLE) toast(msg); },
+  onFatal: msg => { if (DISPLAY) stageMessage(NEUTRAL_UNAVAILABLE); else stageMessage(msg, true); },
+  // sem login ou login vencido (ex.: o servidor reiniciou e não conhece mais os logins, M1). O telão projetado nunca
+  // mostra o login: espera o apresentador entrar no controle (mesmo navegador) e volta sozinho, sem prazo.
+  onLoginError: () => {
+    if (SIMPLE) { stageMessage('Faça login novamente.', true); return goLogin(); }
+    awaitPresenter();
+  },
+  onRevoked: () => { if (DISPLAY) stageMessage(NEUTRAL_UNAVAILABLE); else { stageMessage('Faça login novamente.', true); goLogin(); } },
+  onNotice: (msg, retry) => { if (SIMPLE) showNotice(msg, retry); },
+  onNoticeClear: () => { if (SIMPLE) hideNotice(); },
+  onToast: (msg, bad) => { if (SIMPLE) toast(msg, bad); },
 });
+const act = (action, payload) => room.act(action, payload);
+const advance = () => room.advance();
 
-// X06 (3.3): enquanto a sessão não termina, uma requisição HTTP leve a cada 5 min para o Render Free não "dormir"
-// durante uma sala de espera longa. Silenciosa: falha não mostra nada (a restauração continua sendo a rede de segurança).
-// Usa /healthz (a rota da versão é só do /admin, regra do H10). Continua com a aba em segundo plano.
-let pingTimer = null;
-function keepAwake(on) {
-  if (on && !pingTimer) pingTimer = setInterval(() => { fetch('/healthz', { cache: 'no-store' }).catch(() => {}); }, 5 * 60e3);
-  if (!on && pingTimer) { clearInterval(pingTimer); pingTimer = null; }
-}
-
-// ações do apresentador; sem resposta do servidor em 10 s conta como erro (libera a trava de avanço)
-const act = (action, payload) => new Promise(res => socket.timeout(10000).emit('host:action', { action, payload }, (err, r) => {
-  if (err) r = { error: 'Sem resposta do servidor. Tente de novo.' };
-  if (r && r.error) { toast(r.error, true); if (/login/i.test(r.error)) goLogin(); }
-  res(r);
-}));
-
-// Avançar (teclado, passador de slides e botão): uma trava só, liberada 800 ms depois da confirmação do servidor.
-// O servidor também confere a etapa ("from"): um pedido repetido para a mesma etapa é ignorado.
-let advancing = false;
-async function advance() {
-  if (advancing || !S) return;
-  advancing = true;
-  const r = await act('next', { from: stepOf(S) });
-  if (!r || r.error) { advancing = false; return; } // erro: libera para nova tentativa
-  setTimeout(() => { advancing = false; }, 800);
-}
-
-// ---------- cópia de segurança da sessão (snapshot) e restauração após reinício do servidor
-let snapWarned = false;
-socket.on('host:snapshot', snap => {
-  if (!snap || snap.code !== code) return;
-  if (snap.phase === 'ended' && ResultStore.has(snap.sessionId)) return LiveStore.dropSnap(code); // resultado já guardado
-  if (!LiveStore.saveSnap(code, snap) && !snapWarned) {
-    snapWarned = true;
-    showNotice('Não foi possível guardar neste navegador a cópia de segurança da sessão (espaço cheio). Se o servidor reiniciar, a sessão pode não ser restaurada ou voltar desatualizada.');
-  }
-});
-
-// As imagens não vão na cópia (ocupariam muito espaço): vêm do quiz salvo neste navegador, pelo id da pergunta.
-function withLocalImages(snap) {
-  const rec = LiveStore.get(code);
-  const local = rec && rec.quizId ? QuizStore.get(rec.quizId) : null;
-  const byId = new Map((local && local.questions || []).map(q => [q.id, q.image]));
-  const s = JSON.parse(JSON.stringify(snap));
-  s.quiz.coverImage = s.quiz.coverImage && local ? local.coverImage || null : null;
-  s.quiz.questions.forEach(q => { q.image = q.image ? byId.get(q.id) || null : null; });
-  // logo e imagem de fundo da capa: também vêm do quiz local (os atuais; se foram removidos ou o quiz excluído,
-  // a capa volta só com a cor). Quiz local da 3.0.0 é normalizado (Branding.normalize) antes de ser usado.
-  const b = s.quiz.branding;
-  if (b && typeof b === 'object') {
-    const loc = local ? Branding.normalize(local.branding) : null;
-    const lb = b.logo && loc && loc.logo ? loc : null;
-    b.logo = lb ? lb.logo : null;
-    b.logoLum = lb ? lb.logoLum : null;
-    b.logoOpaque = lb ? lb.logoOpaque === true : false;
-    const ib = b.bgImage && loc && loc.bgImage ? loc : null;
-    b.bgImage = ib ? ib.bgImage : null;
-    b.bgImageLum = ib ? ib.bgImageLum : null;
-  }
-  return s;
-}
-
-// true = restaurou; texto = motivo da falha; null = não há cópia neste navegador
-async function restoreSession() {
-  const rec = LiveStore.get(code);
-  if (!rec || !rec.snap) return null;
-  showGab = false;
-  stage.classList.remove('is-lobby');
-  stage.innerHTML = '<div class="empty" style="margin:auto"><h2>Restaurando a sessão…</h2><p>O servidor foi reiniciado. Usando a cópia guardada neste navegador.</p></div>';
-  lastStageKey = '';
-  try {
-    await api('/api/sessions/restore', { method: 'POST', body: JSON.stringify({ snapshot: withLocalImages(rec.snap) }) });
-    toast(rec.snap.phase === 'question'
-      ? 'Sessão restaurada. A pergunta foi pausada: clique em Retomar quando os participantes voltarem.'
-      : 'Sessão restaurada após reinício do servidor. Os participantes estão voltando.');
-    return true;
-  } catch (e) {
-    return `Não foi possível restaurar a cópia deste navegador: ${e.message}`;
-  }
-}
-
-// ---------- aviso fixo (falhas que o apresentador não pode deixar passar)
+// ---------- aviso fixo (falhas que o apresentador não pode deixar passar) · só no modo simples
 function showNotice(msg, retry) {
   const n = $('#notice');
+  if (!n) return;
   n.innerHTML = `<span class="grow">${esc(msg)}</span>${retry ? '<button class="small" data-notice-retry>Tentar de novo</button>' : ''}<button class="small ghost" data-notice-close title="Fechar" aria-label="Fechar">✕</button>`;
   n.classList.remove('hidden');
   n._retry = retry || null;
 }
-const hideNotice = () => $('#notice').classList.add('hidden');
+const hideNotice = () => { const n = $('#notice'); if (n) n.classList.add('hidden'); };
 
 // ---------- faixa de entrada: endereço público vem de /info (joinUrl), não do host do navegador do telão
 function loadJoinHost() {
@@ -156,8 +123,7 @@ const joinBar = big => (!S || S.locked || S.phase === 'ended' || !joinHost ? '' 
 function draw() {
   document.title = `${S.quiz.title} · ${code}`;
   $('#pausedBanner').classList.toggle('hidden', !(S.phase === 'question' && S.paused));
-  renderControls();
-  renderDrawer();
+  if (SIMPLE) { renderControls(); renderDrawer(); }
   loadJoinHost();
   // capa personalizada: só na sala de espera (versão 3.1). Da primeira pergunta em diante, palco padrão branco e preto, sem logo.
   const brand = S.quiz.branding, branded = Branding.activeFor(brand, S.phase);
@@ -178,7 +144,7 @@ function draw() {
           <h1 class="title">${esc(S.quiz.title)}</h1>
           ${S.quiz.openingMessage ? `<div class="msg">${esc(S.quiz.openingMessage)}</div>` : S.quiz.description ? `<div class="msg">${esc(S.quiz.description)}</div>` : ''}
           <div class="count">👥 ${S.total} participante${S.total === 1 ? '' : 's'} ${S.locked ? '<span class="badge warn">entradas bloqueadas</span>' : ''}</div>
-          <div class="names">${shown.map(p => `<span class="chip ${p.connected ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}">${esc(p.name)}<button data-kick="${p.id}" title="Remover ${esc(p.name)}" aria-label="Remover ${esc(p.name)}">✕</button></span>`).join('')
+          <div class="names">${shown.map(p => `<span class="chip ${p.connected ? '' : 'off'} ${seenChips.has(p.id) ? '' : 'new'}">${esc(p.name)}${SIMPLE ? `<button data-kick="${p.id}" title="Remover ${esc(p.name)}" aria-label="Remover ${esc(p.name)}">✕</button>` : ''}</span>`).join('')
             || '<span class="wait">Aguardando participantes… Aponte a câmera do celular para o QR Code.</span>'}</div>
           <div class="more" data-extra="${extra}"></div>
         </div></div></div>`;
@@ -267,7 +233,7 @@ function fitStage() {
   if (stage.offsetHeight > innerHeight + 1) stage.classList.add('scrolling');
 }
 let resizeTimer;
-window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { syncBarHeight(); fitStage(); }, 150); });
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (SIMPLE) syncBarHeight(); fitStage(); }, 150); });
 if (document.fonts) document.fonts.addEventListener('loadingdone', () => fitStage()); // fonte da capa chegou: medidas mudam
 
 function updateTimer() {
@@ -349,7 +315,7 @@ document.addEventListener('click', async e => {
     const action = a.dataset.a;
     if (action === 'next') { a.disabled = true; await advance(); a.disabled = false; return; }
     if (action === 'end' && !await confirmDialog('Encerrar o quiz agora? Os participantes verão o resultado final.', 'Encerrar quiz', true, { icon: '■' })) return;
-    if (action === 'restart' && !await confirmRestart()) return;
+    if (action === 'restart' && !await room.confirmRestart()) return;
     a.disabled = true;
     await act(action, action === 'lock' ? { locked: !S.locked } : undefined);
     a.disabled = false;
@@ -379,28 +345,22 @@ function renderDrawer() {
     ${S.phase !== 'lobby' ? `<span class="small muted tnum" title="Posição · pontos">${ranks.get(p.name) || '–'}º · ${p.score}</span>` : ''}
     <button class="small ghost danger" data-kick="${p.id}">Remover</button></div>`).join('') || '<div class="empty">Ninguém por aqui ainda.</div>';
 }
-$('#peopleBtn').onclick = () => { $('#drawer').classList.toggle('open'); renderDrawer(); };
-$('#dClose').onclick = () => $('#drawer').classList.remove('open');
-$('#dSearch').oninput = renderDrawer;
+if (SIMPLE) {
+  $('#peopleBtn').onclick = () => { $('#drawer').classList.toggle('open'); renderDrawer(); };
+  $('#dClose').onclick = () => $('#drawer').classList.remove('open');
+  $('#dSearch').oninput = renderDrawer;
+}
 
-// ---------- tela cheia / ocultar controles / atalhos
+// ---------- tela cheia, atalhos e barra que some sozinha
 const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
-const toggleCtl = () => {
-  const hide = $('#controls').classList.toggle('hide');
-  $('#showCtl').classList.toggle('hidden', !hide);
-  document.body.classList.toggle('ctl-hidden', hide);
-  fitStage();
-};
-$('#fsBtn').onclick = toggleFs;
-$('#hideBtn').onclick = toggleCtl;
-$('#showCtl').onclick = toggleCtl;
 // Avançar: Espaço, →, PageDown e Enter (passadores de slides enviam PageDown). PageUp não faz nada (não há voltar).
-const ADVANCE_KEYS = [' ', 'ArrowRight', 'PageDown', 'Enter'];
+// Telão (T03, DT-02): só as reservas invisíveis Espaço, → e PageDown (passador), P e F; Enter e H não fazem nada.
+const ADVANCE_KEYS = DISPLAY ? [' ', 'ArrowRight', 'PageDown'] : [' ', 'ArrowRight', 'PageDown', 'Enter'];
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, textarea, select, [contenteditable]') || document.querySelector('.modal-bg')) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'f' || e.key === 'F') toggleFs();
-  if (e.key === 'h' || e.key === 'H') toggleCtl();
+  if (e.key === 'f' || e.key === 'F') { hideFsHint(); toggleFs(); }
+  if (SIMPLE && (e.key === 'h' || e.key === 'H')) toggleCtl();
   if (!S) return;
   if (ADVANCE_KEYS.includes(e.key)) {
     // Enter/Espaço sobre um botão ou link focado acionam o próprio botão e não avançam
@@ -410,49 +370,69 @@ document.addEventListener('keydown', e => {
     // durante a pergunta nada avança pelo teclado (encerrar continua só pelo botão)
     if (['lobby', 'reveal', 'leaderboard'].includes(S.phase) && (S.phase !== 'lobby' || !startBlocker())) advance();
   }
-  if ((e.key === 'p' || e.key === 'P') && S.phase === 'question') act(S.paused ? 'resume' : 'pause');
+  if ((e.key === 'p' || e.key === 'P') && S.phase === 'question' && !e.repeat) act(S.paused ? 'resume' : 'pause');
 });
 
-// guarda o resultado final neste navegador (o servidor gratuito pode apagar tudo ao "dormir").
-// Uma tentativa por sessão; falhas ficam num aviso fixo com "Tentar de novo" (nunca em silêncio).
-let savedFor = null;
-async function saveResult() {
-  if (!S || S.phase !== 'ended' || !S.startedAt) return; // encerrada sem ter começado: nada a salvar
-  const sid = S.sessionId;
-  if (savedFor === sid) return;
-  savedFor = sid;
-  if (ResultStore.has(sid)) { LiveStore.dropSnap(code); return; } // já salvo (ex.: pelo /admin ou antes de recarregar)
-  const retry = () => { savedFor = null; saveResult(); };
-  let r;
-  try {
-    r = await api(`/api/sessions/${code}/result`);
-  } catch (e) {
-    return showNotice(`Não foi possível buscar o resultado para salvar (${e.message}). Os botões Excel e CSV continuam disponíveis.`, retry);
+// Telão: aviso "Clique em qualquer lugar para tela cheia" (o navegador exige um clique). Some no primeiro clique ou F
+// e nunca mais aparece nesta janela. DT-01: traz também "Abrir o controle nesta janela" (quem abriu só o telão).
+const FS_KEY = 'quizhiro_fs_hint_' + code;
+function hideFsHint() {
+  const h = $('#fsHint');
+  if (!h) return;
+  h.remove();
+  try { sessionStorage.setItem(FS_KEY, '1'); } catch {}
+}
+if (DISPLAY) {
+  let seen = false;
+  try { seen = sessionStorage.getItem(FS_KEY) === '1'; } catch {}
+  const h = $('#fsHint');
+  if (seen) h.remove();
+  else {
+    $('#openCtlHere').href = '/controle/' + code;
+    h.classList.remove('hidden');
+    h.addEventListener('click', e => {
+      if (e.target.closest('#openCtlHere')) { hideFsHint(); return; } // segue o link: esta janela vira o controle
+      hideFsHint();
+      document.documentElement.requestFullscreen().catch(() => {});
+    });
   }
-  const out = await persistResult(r);
-  if (out.ok) {
-    hideNotice();
-    LiveStore.dropSnap(code);
-    if (!out.already) toast('Resultado salvo em Administração › Resultados.');
-  } else {
-    showNotice('O resultado NÃO foi salvo neste navegador. Exporte agora em Excel ou CSV enquanto a sessão está no servidor.', retry);
-  }
+} else {
+  const h = $('#fsHint'); if (h) h.remove();
 }
 
-// Reiniciar uma sessão encerrada apaga o resultado atual do servidor: protege o que não foi salvo
-async function confirmRestart() {
-  if (S.phase === 'ended' && S.startedAt && !ResultStore.has(S.sessionId)) {
-    const c = await choiceDialog(`<p style="margin-top:0"><b>O resultado desta sessão ainda não foi salvo neste navegador.</b></p>
-      <p>Ao reiniciar, pontuações e respostas são zeradas e o resultado atual será perdido.</p>`, [
-      { value: 'cancel', label: 'Cancelar' },
-      { value: 'nosave', label: 'Reiniciar sem salvar', danger: true, icon: '↻' },
-      { value: 'save', label: 'Salvar e reiniciar', primary: true },
-    ]);
-    if (c === 'nosave') return true;
-    if (c !== 'save') return false;
-    savedFor = null;
-    await saveResult();
-    return ResultStore.has(S.sessionId); // só reinicia se o resultado ficou salvo
-  }
-  return confirmDialog('Reiniciar a sessão? Pontuações e respostas serão zeradas; os participantes conectados voltam para a sala de espera. As perguntas são mantidas.', 'Reiniciar sessão', true, { icon: '↻' });
+// Modo simples (T08): a barra some sozinha depois de 3 s sem mexer o mouse/teclado e volta ao mexer, tocar ou apertar
+// Tab. Não some com o ponteiro ou o foco nela, com um diálogo ou a gaveta abertos. H fixa a barra escondida.
+let pinnedHidden = false, idleTimer = null;
+function setBarHidden(hide) {
+  const c = $('#controls');
+  if (!c || c.classList.contains('hide') === hide) return;
+  c.classList.toggle('hide', hide);
+  document.body.classList.toggle('ctl-hidden', hide);
+  fitStage();
+}
+const barBusy = () => { const c = $('#controls'); return c.matches(':hover') || c.contains(document.activeElement) || !!document.querySelector('.modal-bg') || $('#drawer').classList.contains('open'); };
+function autoHide() {
+  if (pinnedHidden) return;
+  if (barBusy()) { idleTimer = setTimeout(autoHide, 1000); return; }
+  setBarHidden(true);
+}
+function wakeBar() {
+  if (!SIMPLE || pinnedHidden) return;
+  setBarHidden(false);
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(autoHide, 3000);
+}
+function toggleCtl() {
+  pinnedHidden = !pinnedHidden;
+  $('#showCtl').classList.toggle('hidden', !pinnedHidden);
+  if (pinnedHidden) { clearTimeout(idleTimer); setBarHidden(true); } else wakeBar();
+}
+if (SIMPLE) {
+  $('#fsBtn').onclick = toggleFs;
+  $('#hideBtn').onclick = toggleCtl;
+  $('#showCtl').onclick = toggleCtl;
+  $('#qrBtn').onclick = () => showControlQr(code);
+  ['mousemove', 'pointerdown', 'touchstart'].forEach(ev => document.addEventListener(ev, wakeBar, { passive: true }));
+  document.addEventListener('keydown', e => { if (e.key === 'Tab') wakeBar(); });
+  wakeBar();
 }

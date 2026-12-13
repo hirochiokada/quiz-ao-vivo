@@ -47,11 +47,11 @@
       <summary>Como montar o quiz pela planilha durante a reunião</summary>
       <ol>
         <li><b>Abra a sala no dia da reunião.</b> Ela vale por 24 h a partir de quando é aberta. Crie o quiz (só o título basta) e clique em <b>Abrir sala</b>.</li>
-        <li><b>Deixe o telão aberto até o fim.</b> Ele guarda a cópia da sala e mantém o servidor acordado.</li>
+        <li><b>Deixe o telão ou o controle aberto no notebook até o fim.</b> Ele guarda a cópia da sala e mantém o servidor acordado.</li>
         <li>Baixe o <b>Modelo de planilha</b> e escreva uma pergunta por linha.</li>
         <li><b>Salve (Ctrl+S) antes de enviar.</b> Se o arquivo estiver no OneDrive, espere a sincronização terminar.</li>
         <li>Em <b>Sessões ao vivo</b>, clique em <b>Importar perguntas (planilha)</b>. Pode importar quantas vezes quiser: vale a última, e ninguém sai da sala.</li>
-        <li>Depois de <b>Iniciar quiz</b>, as perguntas não podem mais ser trocadas. Se precisar corrigir, no telão use <b>■ Encerrar quiz</b> e depois <b>↻ Reiniciar sessão</b>. As respostas são zeradas, todos continuam na sala e a importação volta a ser aceita.</li>
+        <li>Depois de <b>Iniciar quiz</b>, as perguntas não podem mais ser trocadas. Se precisar corrigir, no controle use <b>■ Encerrar quiz</b> e depois <b>↻ Reiniciar sessão</b>. As respostas são zeradas, todos continuam na sala e a importação volta a ser aceita.</li>
       </ol>
     </details>
     <div id="quizList" class="quiz-grid"></div>
@@ -136,15 +136,17 @@ function liveRow(s) {
     const busy = importing.has(s.code);
     btns.push(`<button class="small primary" data-import="${esc(s.code)}" aria-label="Importar perguntas (planilha) na sala ${esc(s.code)}" ${busy ? 'disabled' : ''}>${busy ? 'Lendo planilha…' : 'Importar perguntas (planilha)'}</button>`);
   }
-  btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/host/${esc(s.code)}" target="_blank">Abrir telão</a>`);
+  // 4.1 (T01): o controle é o principal (a importação continua principal na sala de espera); o telão abre ao lado
+  btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/controle/${esc(s.code)}" target="_blank" aria-label="Abrir controle da sala ${esc(fmtCode(s.code))} em nova aba">Abrir controle</a>`);
+  btns.push(`<a class="btn small" href="/host/${esc(s.code)}" target="_blank" aria-label="Abrir telão da sala ${esc(fmtCode(s.code))} em nova janela">Abrir telão</a>`);
   return `<tr><td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)}</td><td>${status}${note}</td><td>${s.participants}</td>
     <td><div class="row end" style="gap:.3rem">${btns.join('')}</div></td></tr>`;
 }
 // sessão que tem cópia de segurança neste navegador mas sumiu do servidor (reinício, "sono" ou novo deploy)
 const interruptedRow = r => `<tr><td><b style="letter-spacing:.08em">${esc(r.code)}</b></td><td>${esc(r.snap.quiz && r.snap.quiz.title)}</td>
-  <td><span class="badge warn">Interrompida</span><div class="small muted" style="margin-top:.3rem">O servidor reiniciou. Abra o telão para restaurar a sessão com a cópia guardada neste navegador (cópia de ${fmtDate(r.updatedAt ? new Date(r.updatedAt).toISOString() : null)}).</div></td>
+  <td><span class="badge warn">Interrompida</span><div class="small muted" style="margin-top:.3rem">O servidor reiniciou. Abra o controle (ou o telão) para restaurar a sessão com a cópia guardada neste navegador (cópia de ${fmtDate(r.updatedAt ? new Date(r.updatedAt).toISOString() : null)}).</div></td>
   <td>${(r.snap.participants || []).length}</td>
-  <td><div class="row end" style="gap:.3rem"><a class="btn small primary" href="/host/${esc(r.code)}" target="_blank">Abrir telão para restaurar</a><button class="small danger-outline" data-discard="${esc(r.code)}" aria-label="Descartar a cópia da sessão ${esc(fmtCode(r.code))}"><span aria-hidden="true">🗑</span> Descartar</button></div></td></tr>`;
+  <td><div class="row end" style="gap:.3rem"><a class="btn small primary" href="/controle/${esc(r.code)}" target="_blank">Abrir controle para restaurar</a><a class="btn small" href="/host/${esc(r.code)}" target="_blank" aria-label="Abrir telão da sala ${esc(fmtCode(r.code))} em nova janela">Abrir telão</a><button class="small danger-outline" data-discard="${esc(r.code)}" aria-label="Descartar a cópia da sessão ${esc(fmtCode(r.code))}"><span aria-hidden="true">🗑</span> Descartar</button></div></td></tr>`;
 
 async function load() {
   const quizzes = QuizStore.list();
@@ -172,7 +174,7 @@ async function load() {
         <div style="margin-top:.5rem">${badge}</div>
       </div>
       <div class="actions">
-        <button class="primary small" data-act="start" ${errors.length ? 'disabled title="Corrija as pendências no editor"' : 'title="Abre a sala de espera no telão com QR Code e código. As perguntas podem ser importadas depois."'}>▶ Abrir sala</button>
+        <button class="primary small" data-act="start" ${errors.length ? 'disabled title="Corrija as pendências no editor"' : 'title="Abre a sala e pergunta como você vai apresentar (duas telas ou uma). As perguntas podem ser importadas depois."'}>▶ Abrir sala</button>
         <a class="btn small" href="/admin/quiz/${esc(q.id)}">Editar</a>
         <div class="grow"></div>
         <button class="small ghost icon" data-menu aria-haspopup="menu" aria-expanded="false" aria-controls="qm-${esc(q.id)}" aria-label="Mais ações de ${esc(q.title || 'Sem título')}">⋯</button>

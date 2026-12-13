@@ -173,19 +173,25 @@ test('imagens: data URL enviada pelo telão é servida de novo; referência anti
   assert.strictEqual(r.questions[1].image, null);
 });
 
-test('snapshot é enviado ao telão só quando há telão conectado', async () => {
+// 4.1 (T09): a cópia vai só para a sala de quem a guarda (backupRoom = aba dona do notebook), não mais para hostRoom,
+// onde também fica o controle no celular, que nunca recebe a cópia.
+test('snapshot é enviado só quando há uma aba dona da cópia conectada', async () => {
   const io = fakeIo();
   const s = new SessionManager(io).create(makeQuiz());
   s.join(fakeSocket(), { name: 'Ana' });
   await sleep(1150);
   assert.ok(!io.emitted.some(e => e.ev === 'host:snapshot'));
-  io.sockets.adapter.rooms.set(s.hostRoom, new Set(['h1']));
+  io.sockets.adapter.rooms.set(s.hostRoom, new Set(['celular'])); // só o controle no celular: nada de cópia
+  s.join(fakeSocket(), { name: 'Caio' });
+  await sleep(1150);
+  assert.ok(!io.emitted.some(e => e.ev === 'host:snapshot'));
+  io.sockets.adapter.rooms.set(s.backupRoom, new Set(['h1']));
   s.join(fakeSocket(), { name: 'Bia' });
   await sleep(1150);
   const snaps = io.emitted.filter(e => e.ev === 'host:snapshot');
   assert.strictEqual(snaps.length, 1);
-  assert.strictEqual(snaps[0].room, s.hostRoom);
-  assert.strictEqual(snaps[0].data.participants.length, 2);
+  assert.strictEqual(snaps[0].room, s.backupRoom);
+  assert.strictEqual(snaps[0].data.participants.length, 3);
   assert.ok(snaps[0].data.participants.every(p => p.token)); // tokens necessários para a reconexão
 });
 

@@ -39,7 +39,7 @@ Valores inválidos nessas variáveis impedem o servidor de subir, com a explica�
 
 O app precisa de **um único processo Node com WebSocket**. Funciona em qualquer VPS, Render, Railway, Fly.io etc.
 
-**Render (gratuito):** New › Web Service › conectar o repositório › Build `npm install` › Start `npm start` › Instance type **Free** › variável `ADMIN_PASSWORD` (12+ caracteres; sem ela o deploy falha ao iniciar) e `NODE_ENV=production` (recomendada). `TRUST_PROXY` já vem com o valor certo para o Render (1). O endereço do QR Code é detectado sozinho. O serviço dorme após 15 min sem uso: abra o link 1–2 min antes do evento. Com o telão aberto, ele faz uma requisição leve (`/healthz`) a cada 5 min enquanto a sessão não termina, para o serviço não dormir durante uma sala de espera longa.
+**Render (gratuito):** New › Web Service › conectar o repositório › Build `npm install` › Start `npm start` › Instance type **Free** › variável `ADMIN_PASSWORD` (12+ caracteres; sem ela o deploy falha ao iniciar) e `NODE_ENV=production` (recomendada). `TRUST_PROXY` já vem com o valor certo para o Render (1). O endereço do QR Code é detectado sozinho. O serviço dorme após 15 min sem uso: abra o link 1–2 min antes do evento. Com o telão ou o controle aberto no notebook, uma aba (uma só por navegador) faz uma requisição leve (`/healthz`) a cada 5 min enquanto a sessão não termina, para o serviço não dormir durante uma sala de espera longa. O controle no celular não faz essa requisição.
 
 **Docker:**
 ```bash
@@ -56,21 +56,27 @@ docker run -d -p 3000:3000 -e ADMIN_PASSWORD=... -e PUBLIC_URL=https://... quiz-
 
 1. **/admin**: crie o quiz (ou carregue o quiz de exemplo) (título, descrição, capa, mensagens de abertura e encerramento, perguntas com 2 a 6 alternativas, tempo de 5 a 120 s, pontuação, imagens). Para reordenar as perguntas, arraste pelo ⠿. O editor salva sozinho. Perguntas novas vêm **sem alternativa correta marcada**: o editor mostra a pendência até você marcar.
 2. **Pré-visualizar**: simula o celular do participante, passo a passo.
-3. **Abrir sala**: abre a tela do apresentador (telão) com QR Code, código da sala e nomes de quem entrou. Ponha em tela cheia (F) no projetor. A sala pode ser aberta **sem perguntas** (só com o título): elas podem ser importadas depois pela planilha (veja abaixo). Enquanto a sala não tiver perguntas, o **▶ Iniciar quiz** do telão fica desabilitado com "Importe as perguntas para iniciar"; a barra mostra "Perguntas: n · conectados · inscritos".
+3. **Abrir sala**: leva à tela **"Como você vai apresentar?"** (`/admin/sala/{código}`). O navegador lembra a última escolha e oferece **"Abrir como da última vez"**. A sala pode ser aberta **sem perguntas** (só com o título): elas podem ser importadas depois pela planilha (veja abaixo). Enquanto a sala não tiver perguntas, o **▶ Iniciar quiz** fica desabilitado com "Importe as perguntas para iniciar".
+   - **Duas telas (recomendado, 4.1):**
+     - ① **Abrir telão ↗** abre o telão (`/host/{código}`) numa janela nova. Arraste a janela para o projetor e clique nela (ou aperte **F**) para tela cheia. O telão é **só exibição**: não tem botões, barra, avisos de operação, gabarito antecipado nem votos parciais (o servidor nem envia esses dados a ele). Antes do primeiro clique, o aviso de tela cheia traz um link pequeno "Abrir o controle nesta janela".
+     - ② **Abrir controle** abre o controle (`/controle/{código}`) nesta janela do notebook. Ele mostra só para você o gabarito, os votos parciais, quem ainda não respondeu, a situação do telão ("● Telão conectado" ou "⚠ O telão desconectou… [Reabrir telão ↗]") e os avisos de cópia de segurança e de resultado salvo.
+     - **ou controle no celular:** **📱 Mostrar QR do controle** (na tela de lançamento ou no controle) mostra um QR **exclusivo do apresentador, de uso único, que vale 10 min e pede a sua senha**. Leia com a câmera do celular e entre com a senha. Gerar outro QR invalida o anterior; QR usado, expirado ou de outra sala mostra "QR do controle recusado" (recarregar a página não abre o controle). O controle no celular tem o botão principal grande embaixo, mostra a etapa no cabeçalho ("Perg. 3/10") e o Top 5 na classificação. Ele não guarda cópia de segurança nem salva o resultado (isso fica no notebook); Excel e CSV baixam no próprio celular. "Sair" no celular tira o acesso dele; "Sair" no /admin do notebook não derruba o celular (cada aparelho tem o próprio login).
+     - Telão aberto sem login (favorito ou "Abrir telão" do Painel em outro navegador) mostra só "Aguardando o apresentador" e um link discreto "Abrir o controle". A senha é digitada no controle, nunca no projetor, e o telão entra sozinho quando você faz login no controle do mesmo navegador.
+   - **Uma tela só (modo simples):** abre o telão com a barra de controle na mesma janela (`/host/{código}?modo=simples`), como até a 4.0. A barra some sozinha depois de 3 s sem mexer o mouse e volta ao mexer. **H** fixa a barra escondida (aparece um ☰). Use quando só houver o notebook ou a tela estiver espelhada.
 4. Os participantes escaneiam o QR Code, digitam o nome e esperam. Também podem acessar `/join` e digitar o código (o telão mostra "ABC 123"; o espaço é aceito). Com as entradas liberadas, o telão mostra sempre a faixa "Entre em …/join · código", usando o endereço de `PUBLIC_URL`.
-5. Para conduzir o quiz, use os botões da barra inferior ou os atalhos: **Espaço/→/PageDown/Enter** avançam (funciona com passador de slides; toques repetidos em menos de 0,8 s avançam uma etapa só), **P** pausa ou retoma, **H** oculta os controles. Durante a pergunta, o teclado não encerra a pergunta. O botão **Mostrar gabarito (aparece no telão)** desliga sozinho a cada nova pergunta. Pelo painel 👥 você remove participantes. Também dá para bloquear novas entradas.
+5. Para conduzir o quiz, use os botões do controle (ou da barra, no modo simples) ou os atalhos: **Espaço/→/PageDown/Enter** avançam (funciona com passador de slides; toques repetidos em menos de 0,8 s avançam uma etapa só), **P** pausa ou retoma. Durante a pergunta, o teclado não encerra a pergunta (use **Encerrar pergunta**). No telão, só funcionam **Espaço/→/PageDown** (avançar fora da pergunta), **P** e **F**, sem nada visível. Vários controles ao mesmo tempo (notebook + celular) são seguros: vale o primeiro comando de cada etapa, e o repetido é ignorado. No modo simples, o botão **Mostrar gabarito (aparece no telão)** desliga sozinho a cada nova pergunta. Pelo controle (👥 Pessoas no celular) você remove participantes. Também dá para bloquear novas entradas.
 **Fonte:** Atkinson Hyperlegible Next (SIL OFL 1.1, licença em `fonts/OFL.txt`), servida pelo próprio servidor em `/fonts/`, sem CDN. O arquivo `fonts/atkinson-next-var.woff2` foi gerado do TTF variável oficial (repositório google/fonts) com `node tools/woff2.js <entrada.ttf> fonts/atkinson-next-var.woff2`. Se trocar a fonte, troque também o nome do arquivo (o cache é de 1 ano).
-6. No final, exporte para **Excel** ou **CSV**. O resultado também fica salvo no navegador, em /admin › Resultados. Ele é salvo quando o telão vê a sessão encerrada (também ao abrir ou recarregar o telão depois do fim) e, com o /admin aberto, automaticamente para sessões iniciadas neste navegador. Em /admin › Sessões ao vivo, sessões encerradas mostram "salvo / não salvo", com **Salvar resultado**, **Excel** e **CSV**. Se faltar espaço no navegador, nenhum resultado antigo é apagado sem você confirmar.
+6. No final, exporte para **Excel** ou **CSV**. O resultado também fica salvo no navegador, em /admin › Resultados. Ele é salvo no notebook quando a tela dona da cópia (controle, modo simples ou telão) vê a sessão encerrada (também ao abrir ou recarregar depois do fim), uma vez só por navegador; o controle mostra "✓ Resultado salvo em Resultados" e, com o /admin aberto, automaticamente para sessões iniciadas neste navegador. Em /admin › Sessões ao vivo, sessões encerradas mostram "salvo / não salvo", com **Salvar resultado**, **Excel** e **CSV**. Se faltar espaço no navegador, nenhum resultado antigo é apagado sem você confirmar.
 
 ## Perguntas pela planilha (Excel)
 
 Para montar o quiz durante a reunião, sem tirar ninguém da sala:
 
-1. No dia da reunião, crie o quiz (só o título basta) e clique em **Abrir sala**. A sala vale por 24 h a partir de quando é aberta. Deixe o telão aberto até o fim.
+1. No dia da reunião, crie o quiz (só o título basta) e clique em **Abrir sala**. A sala vale por 24 h a partir de quando é aberta. Deixe o telão (ou o controle no notebook) aberto até o fim.
 2. Em /admin, clique em **⬇ Modelo de planilha** (`modelo-quizhiro.xlsx`; o modelo antigo `modelo-quiz-ao-vivo.xlsx` continua aceito) e escreva uma pergunta por linha na aba **Perguntas**.
 3. Salve (Ctrl+S). Em **Sessões ao vivo**, na linha da sala, clique em **Importar perguntas (planilha)** e escolha o arquivo. O resumo mostra quantas perguntas entraram, as 3 primeiras para conferir e os avisos.
 4. Pode importar quantas vezes quiser antes de iniciar: cada importação **substitui todas** as perguntas da sessão (vale a última). Código, QR Code, participantes e configurações não mudam, e o público não vê nada.
-5. Depois de **Iniciar quiz**, a importação é recusada. Para corrigir, use no telão **■ Encerrar quiz** e depois **↻ Reiniciar sessão**: a sala volta à espera e a importação é aceita de novo.
+5. Depois de **Iniciar quiz**, a importação é recusada. Para corrigir, use no controle **■ Encerrar quiz** e depois **↻ Reiniciar sessão**: a sala volta à espera e a importação é aceita de novo.
 
 **Formato da aba Perguntas** (as colunas são achadas pelo cabeçalho da linha 1, sem diferenciar maiúsculas e acentos, em qualquer ordem):
 
@@ -86,7 +92,7 @@ Para montar o quiz durante a reunião, sem tirar ninguém da sala:
 - Se não houver aba chamada Perguntas, vale a primeira aba (com aviso). A aba **Configurações** do modelo só serve de ajuda: numa sala aberta ela é ignorada (com aviso).
 - **Tudo ou nada:** se qualquer linha tiver erro, nada é trocado e o /admin lista os erros com linha e coluna (ex.: "Linha 5, coluna H (Correta): a correta é D, mas a alternativa D está vazia.").
 - Limites: só `.xlsx` (o formato é reconhecido pelo conteúdo; `.xls`, `.csv` e `.ods` são recusados), até **1 MB**, até **200 perguntas**, sem imagens. São lidas no máximo as linhas 1 a 201 e as 20 primeiras colunas.
-- A planilha é lida **só em memória** no servidor; nada é gravado em disco. A importação também dispara na hora a cópia de segurança do telão, para a sala voltar com as perguntas importadas se o servidor reiniciar.
+- A planilha é lida **só em memória** no servidor; nada é gravado em disco. A importação também dispara na hora a cópia de segurança do notebook, para a sala voltar com as perguntas importadas se o servidor reiniciar.
 - Se a sala foi aberta neste navegador, as perguntas importadas também ficam no quiz salvo em Meus quizzes.
 
 Rotas (todas exigem o token do apresentador no cabeçalho):
@@ -128,21 +134,23 @@ npm run loadtest -- http://localhost:3000 250 "sua-senha" --sem-marca   # o mesm
 
 O teste de carga pelo navegador (`/teste-carga`) exige `ENABLE_LOAD_TEST=true` e login de administrador.
 
-Resultado do teste de carga com 250 clientes: entradas em p95 = 2 ms; respostas em p99 = 3 ms; 1.250/1.250 respostas registradas; 0 erros.
+Resultado do teste de carga com 250 clientes (4.1.0, com 1 telão e 2 controles conectados): entradas em p95 = 3 ms; respostas em p99 = 2 ms; 1.250/1.250 respostas registradas; 0 erros.
 
 ## Reconexão
 
 Se o participante recarregar a página ou perder o sinal, ele volta automaticamente com o mesmo nome e a mesma pontuação (o identificador fica salvo no navegador).
 
-**Servidor reiniciou durante a sessão** (o Render "dormiu", caiu ou recebeu um novo deploy): o servidor não grava nada em disco, mas o telão guarda no navegador do apresentador uma **cópia de segurança** da sessão (código da sala, participantes, pontuações, respostas e pergunta atual), atualizada a cada mudança. Quando o servidor volta:
+**Servidor reiniciou durante a sessão** (o Render "dormiu", caiu ou recebeu um novo deploy): o servidor não grava nada em disco, mas o navegador do notebook guarda uma **cópia de segurança** da sessão (código da sala, participantes, pontuações, respostas e pergunta atual), atualizada a cada mudança. Uma aba só por navegador guarda a cópia: o controle ou o modo simples, quando abertos; o telão só quando é a única tela do apresentador no notebook. O controle no celular nunca guarda. Quando o servidor volta:
 
-1. O telão reconecta. Como o servidor reiniciado não conhece mais os logins, o apresentador faz login de novo e volta direto ao telão.
-2. O telão envia a cópia e a sessão é recriada com o **mesmo código**. Se estava numa pergunta, ela volta **pausada e com o tempo cheio**: clique em Retomar quando o público reconectar.
-3. Os celulares ficam em "Reconectando… aguardando o apresentador" por até 10 minutos e voltam sozinhos, com o mesmo nome e pontuação.
+1. Como o servidor reiniciado não conhece mais os logins, o controle do notebook pede a senha de novo ("Sua sessão de apresentador expirou…"). O telão mostra "Reconectando…" e depois "Aguardando o apresentador", nunca a tela de login.
+2. Depois do login, a aba dona envia a cópia e a sessão é recriada com o **mesmo código**. O telão do mesmo navegador volta sozinho. Se estava numa pergunta, ela volta **pausada e com o tempo cheio**: clique em Retomar quando o público reconectar.
+3. O controle no celular também pede a senha de novo. Se o notebook ainda não entrou, ele mostra "O servidor reiniciou. A sala volta assim que o apresentador entrar de novo no notebook…" e volta sozinho quando a sala for restaurada.
+4. Os celulares dos participantes ficam em "Reconectando… aguardando o apresentador" por até 10 minutos e voltam sozinhos, com o mesmo nome e pontuação.
 
 Limitações:
-- A restauração depende da **aba do telão aberta** (ou de reabri-la depois, no **mesmo navegador**). Se ela estiver fechada, abra /admin: a sessão aparece como "Interrompida" com o botão **Abrir telão para restaurar**. Em outro computador não há cópia.
+- Os logins não sobrevivem ao reinício: é preciso entrar de novo com a senha no notebook (e no celular, se usar). Manter os logins depois do reinício está no backlog.
+- A restauração depende de uma **tela do notebook aberta** (controle, modo simples ou telão; ou de reabri-la depois, no **mesmo navegador**). Se estiverem fechadas, abra /admin: a sessão aparece como "Interrompida" com o botão **Abrir controle para restaurar**. Em outro computador não há cópia.
 - A cópia pode estar até ~1 s atrás (até ~5 s durante uma pergunta). Respostas dadas nesse intervalo se perdem e o participante pode responder de novo.
 - As imagens (e o logo da marca) não vão na cópia: são recuperadas do quiz salvo no navegador. Se o quiz foi excluído ou a imagem trocada, a sessão volta sem aquela imagem (a cor e as opções da marca voltam).
-- Se o navegador estiver sem espaço, a cópia não é gravada e o telão avisa.
+- Se o navegador estiver sem espaço, a cópia não é gravada e o controle avisa (o telão nunca mostra avisos).
 - Sessões com mais de 24 h não são restauradas.

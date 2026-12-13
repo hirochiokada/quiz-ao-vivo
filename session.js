@@ -18,6 +18,14 @@ const MAX_AGE_MS = 24 * 3600e3;   // qualquer sessão sai do servidor 24 h após
 const SNAPSHOT_DELAY_MS = 1000;
 const SNAPSHOT_DELAY_QUESTION_MS = 5000;
 const PHASES = ['lobby', 'question', 'reveal', 'leaderboard', 'ended'];
+// 4.1 (T02): papéis das telas do apresentador. Sem papel (ou desconhecido) = modo simples, como na 4.0.
+const ROLES = ['display', 'control', 'simple'];
+const roleOf = r => (ROLES.includes(r) ? r : 'simple');
+// o telão (só exibição) aceita apenas os atalhos de reserva; controle e modo simples, todas as ações
+const DISPLAY_ACTIONS = new Set(['next', 'pause', 'resume']);
+// N1: tempo sem guardião da cópia (com controle do notebook conectado) até o controle mostrar o aviso
+const BACKUP_STALL_MS = 3000;
+const BACKUP_ASK_DELAY_MS = 1000;
 
 const shuffle = arr => {
   const a = [...arr];
@@ -55,10 +63,16 @@ class LiveSession {
     this.tokens = new Map();       // token -> pid
     this.banned = new Set();       // tokens removidos
     this._hostTimer = null;
+    this.screens = new Map();      // socket.id -> { role, remote, wants, socket } das telas do apresentador
+    this._seq = 0;                 // número de sequência da cópia de segurança (T09: o navegador só grava a mais nova)
     this.reset();
   }
 
+  // h: visão completa (controle e modo simples) · d: visão do telão (sem gabarito e sem votos parciais)
+  // k: quem guarda a cópia de segurança (aba dona no notebook; o controle no celular nunca entra)
   get hostRoom() { return `h:${this.code}`; }
+  get displayRoom() { return `d:${this.code}`; }
+  get backupRoom() { return `k:${this.code}`; }
   get playRoom() { return `p:${this.code}`; }
   get settings() { return this.quiz.settings; }
   get question() { return this.questions[this.index] || null; }
@@ -73,6 +87,7 @@ class LiveSession {
     this.remainingMs = 0;
     this.startedAt = null;
     this.endedAt = null;
+    this.report = { snapFailed: false, result: null }; // situação informada pela aba dona (T09), vale por sessionId
     clearTimeout(this._qTimer);
     this.questions = this._prepareQuestions();
     for (const p of this.participants.values()) {
@@ -164,26 +179,149 @@ class LiveSession {
   }
 
   // ---------------- fluxo
+  // Executa uma ação do apresentador. Retorna false quando o pedido foi ignorado (etapa já mudou, ação repetida
+  // por outro controle) e true quando mudou algo. Ignorado não é erro (T05: "vale o primeiro comando").
   action(action, payload = {}) {
+    payload = payload && typeof payload === 'object' ? payload : {};
+    const from = payload.from;
+    // T05: toda ação que muda a fase confere a etapa de quem pediu
+    if (['next', 'closeQuestion', 'pause', 'resume', 'end', 'restart'].includes(action) && !this.isAt(from)) return false;
     switch (action) {
-      case 'next': return this.isAt(payload && payload.from) ? this.next() : undefined;
-      case 'closeQuestion': if (this.phase === 'question') this.closeQuestion(); return;
-      case 'pause': return this.pause();
-      case 'resume': return this.resume();
-      case 'end': return this.end();
-      case 'lock': this.locked = !!payload.locked; this.pushHost(); this.pushAll(); return;
-      case 'kick': return this.kick(String(payload.pid));
-      case 'restart': this.reset(); this.pushAll(); this.pushHost(); return;
-      default: return;
+      case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
+      case 'closeQuestion': if (this.phase !== 'question') return false; this.closeQuestion(); return true;
+      case 'pause': if (this.phase !== 'question' || this.paused) return false; this.pause(); return true;
+      case 'resume': if (this.phase !== 'question' || !this.paused) return false; this.resume(); return true;
+      case 'end': if (this.phase === 'ended') return false; this.end(); return true;
+      case 'lock': { // valor desejado (não "inverter"): dois controles bloqueando juntos bloqueiam uma vez
+        const v = !!payload.locked;
+        if (this.locked === v) return false;
+        this.locked = v; this.pushHost(); this.pushAll(); return true;
+      }
+      case 'kick': { const had = this.participants.has(String(payload.pid)); this.kick(String(payload.pid)); return had; }
+      case 'restart': this.reset(); this.pushAll(); this.pushHost(); return true;
+      default: return false;
     }
   }
+  _stepKey() { return `${this.sessionId}|${this.phase}|${this.index}`; }
 
-  // Trava contra avanço duplo: o telão informa em que etapa estava ao pedir "avançar" ({ phase, index }).
-  // Se a sessão já saiu dessa etapa (dois toques rápidos, passador repetindo a tecla, dois telões abertos),
-  // o pedido repetido é ignorado em vez de pular a revelação ou a classificação. Sem "from", avança como antes.
+  // Trava contra comando repetido: a tela informa em que etapa estava ({ phase, index, sessionId }).
+  // Se a sessão já saiu dessa etapa (dois toques rápidos, passador repetindo a tecla, dois controles abertos),
+  // o pedido repetido é ignorado em vez de pular a revelação ou a classificação. O sessionId muda ao reiniciar
+  // (dois "Reiniciar" juntos reiniciam uma vez). Sem "from", executa como antes (compatível com a 4.0).
   isAt(from) {
     if (!from || typeof from !== 'object') return true;
-    return from.phase === this.phase && Number(from.index) === this.index;
+    if (from.sessionId != null && String(from.sessionId) !== this.sessionId) return false;
+    if (from.phase !== this.phase) return false;
+    // sala de espera e encerramento não têm pergunta na visão (índice -1 na tela): vale a fase (e o sessionId)
+    return this.phase === 'lobby' || this.phase === 'ended' || Number(from.index) === this.index;
+  }
+
+  // ---------------- telas do apresentador (4.1, T02)
+  // role: display | control | simple · backup: pede a cópia de segurança (aba dona do notebook)
+  // remote: controle no celular (QR, T06/T07): nunca recebe a cópia, mesmo pedindo
+  addScreen(socket, role, backup, remote) {
+    this.removeScreen(socket, true);
+    role = roleOf(role);
+    remote = role === 'control' && !!remote;
+    socket.join(role === 'display' ? this.displayRoom : this.hostRoom);
+    this.screens.set(socket.id, { role, remote, wants: !!backup && !remote, socket });
+    this.syncBackup();
+    this.pushHost(); // a situação do telão (displays) mudou para os controles
+    return role;
+  }
+  removeScreen(socket, quiet) {
+    if (!this.screens.delete(socket.id)) return;
+    socket.leave(this.hostRoom); socket.leave(this.displayRoom); socket.leave(this.backupRoom);
+    this.syncBackup(); // o controle do notebook saiu: o telão que pediu a cópia volta a recebê-la
+    if (!quiet) this.pushHost();
+  }
+  setBackup(socket, on) {
+    const x = this.screens.get(socket.id);
+    if (!x || x.remote) return;
+    x.wants = !!on;
+    this.syncBackup();
+  }
+  // Quem recebe a cópia (B3 do QA 4.1): quem pediu, menos o telão quando há um controle do notebook ou um modo
+  // simples conectado (o telão só é dono da cópia quando é a única tela do apresentador no notebook; o controle no
+  // celular não conta). Recalculado a cada tela que entra, sai ou muda de dono; quem passa a receber ganha a cópia já.
+  syncBackup() {
+    let notebookPresenter = false, holders = 0;
+    for (const x of this.screens.values()) if (x.role !== 'display' && !x.remote) notebookPresenter = true;
+    for (const x of this.screens.values()) {
+      const should = x.wants && (x.role !== 'display' || !notebookPresenter);
+      const has = x.socket.rooms.has(this.backupRoom);
+      if (should && !has) { x.socket.join(this.backupRoom); x.socket.emit('host:snapshot', this.snapshot()); }
+      else if (!should && has) x.socket.leave(this.backupRoom);
+      if (should) holders++;
+    }
+    this.checkGuardian(notebookPresenter, holders);
+  }
+  // N1 (reconferência do QA 4.1): com um controle do notebook (ou modo simples) conectado, sempre tem de haver um
+  // guardião da cópia. Ex.: no mesmo navegador, telão + controles A e B; B (dono) fecha e a trava vai para o telão,
+  // que o servidor recusa. Sem guardião, o servidor pede a guarda a um controle do notebook (host:backup-needed:
+  // ele toma a trava do navegador e passa a guardar). Se continuar sem guardião por BACKUP_STALL_MS, o controle mostra
+  // "Cópia de segurança parada" com "Tentar de novo" (host:backup-retry pede de novo a todos).
+  checkGuardian(notebookPresenter, holders, all) {
+    if (!notebookPresenter || holders > 0) {
+      if (this._stallSince) { this._stallSince = 0; clearTimeout(this._stallTimer); clearTimeout(this._askTimer); this.pushHost(); }
+      return;
+    }
+    if (this._stallSince && !all) return; // já pedido; espera a resposta ou o "Tentar de novo"
+    if (!this._stallSince) this._stallSince = Date.now();
+    const ask = () => {
+      if (!this._stallSince) return; // um guardião apareceu nesse meio-tempo
+      for (const x of this.screens.values()) {
+        if (x.role === 'display' || x.remote) continue;
+        x.socket.emit('host:backup-needed');
+        if (!all) break; // um só (o mais antigo) evita troca de trava entre várias abas
+      }
+    };
+    // "Tentar de novo" pede já; a detecção automática espera 1 s (um controle que acabou de abrir ainda está pegando a
+    // trava e pedindo a cópia: pedir antes faria a trava trocar de aba à toa)
+    clearTimeout(this._askTimer);
+    if (all) ask(); else { this._askTimer = setTimeout(ask, BACKUP_ASK_DELAY_MS); if (this._askTimer.unref) this._askTimer.unref(); }
+    clearTimeout(this._stallTimer);
+    this._stallTimer = setTimeout(() => this.pushHost(), BACKUP_STALL_MS + 50);
+    if (this._stallTimer.unref) this._stallTimer.unref();
+  }
+  retryBackup() {
+    let notebookPresenter = false, holders = 0;
+    for (const x of this.screens.values()) {
+      if (x.role !== 'display' && !x.remote) notebookPresenter = true;
+      if (x.socket.rooms.has(this.backupRoom)) holders++;
+    }
+    this._stallSince = 0;
+    this.checkGuardian(notebookPresenter, holders, true);
+  }
+  backupStalled() { return !!this._stallSince && this.phase !== 'ended' && Date.now() - this._stallSince >= BACKUP_STALL_MS; }
+  holdsBackup(socket) { return !!socket.rooms && socket.rooms.has(this.backupRoom); }
+  roleFor(socket) { const x = this.screens.get(socket.id); return x ? x.role : null; }
+  // situação "cópia/resultado" (T09): controle e modo simples informam; o telão só quando é o dono da cópia (B3)
+  canReport(socket) {
+    const role = this.roleFor(socket);
+    return !!role && (role !== 'display' || this.holdsBackup(socket));
+  }
+  canDo(role, action, payload) {
+    if (role !== 'display') return true;
+    if (!DISPLAY_ACTIONS.has(action)) return false;
+    // reserva do telão: avançar só com a etapa informada e nunca encerra a pergunta (o teclado não encerra, PT-06).
+    // Pedido para uma etapa que já passou (o controle avançou primeiro) não é recusado: segue e volta "ignorado" (B1).
+    if (action === 'next') {
+      const from = payload && payload.from;
+      if (!from || typeof from !== 'object') return false;
+      return !(this.phase === 'question' && this.isAt(from));
+    }
+    return true;
+  }
+  // telões conectados (o modo simples também é palco)
+  displaysCount() { let n = 0; for (const x of this.screens.values()) if (x.role !== 'control') n++; return n; }
+  // situação informada pela aba dona (cópia gravada? resultado salvo?), para o controle mostrar (T09)
+  setReport(r) {
+    if (!r || typeof r !== 'object') return;
+    if (r.sessionId != null && String(r.sessionId) !== this.sessionId) return;
+    if (typeof r.snapFailed === 'boolean') this.report.snapFailed = r.snapFailed;
+    if (['saved', 'failed'].includes(r.result)) this.report.result = r.result;
+    this.pushHost();
   }
 
   next() {
@@ -422,6 +560,18 @@ class LiveSession {
     }
   }
 
+  // votos por alternativa até agora (só para o controle; o telão nunca recebe durante a pergunta)
+  liveCounts() {
+    const q = this.question;
+    const counts = Object.fromEntries(q.options.map(o => [o.id, 0]));
+    for (const p of this.participants.values()) {
+      const a = p.answers[q.id];
+      if (a) for (const id of a.ids) if (id in counts) counts[id]++;
+    }
+    return counts;
+  }
+
+  // Visão do controle e do modo simples (a mesma da 4.0, mais votos parciais, telões conectados e situação da cópia)
   hostView() {
     const base = this.baseView('host');
     const q = this.question;
@@ -444,7 +594,37 @@ class LiveSession {
       leaderboard: this.phase === 'leaderboard' || this.phase === 'ended' ? this.leaderboard() : null,
       fullRanking: this.leaderboard(0),
       maxParticipants: MAX_PARTICIPANTS,
+      liveCounts: this.phase === 'question' && q ? this.liveCounts() : null,
+      displays: this.displaysCount(),
+      expiresAt: this.expiresAt(),
+      backup: { holders: this.roomSize(this.backupRoom), snapFailed: this.report.snapFailed, result: this.report.result, stalled: this.backupStalled() },
     };
+  }
+
+  // Visão do telão (T02): só o que o palco desenha. Durante a pergunta, sem gabarito (correctIds) e sem votos
+  // parciais; na revelação, as contagens finais e a correta seguem "Mostrar a resposta correta", como na 4.0.
+  displayView() {
+    const base = this.baseView('host');
+    const lobby = this.phase === 'lobby';
+    return {
+      ...base,
+      settings: { rankingMode: this.settings.rankingMode },
+      sessionId: this.sessionId,
+      startedAt: this.startedAt,
+      // nomes só na sala de espera (o palco não lista participantes nas outras fases)
+      participants: lobby ? [...this.participants.values()].sort((a, b) => a.joinedAt - b.joinedAt)
+        .map(p => ({ id: p.id, name: p.name, connected: p.sockets.size > 0 })) : [],
+      connected: this.connectedCount(),
+      total: this.participants.size,
+      answered: this.answeredCount(),
+      leaderboard: this.phase === 'leaderboard' || this.phase === 'ended' ? this.leaderboard() : null,
+    };
+  }
+  viewForRole(role) { return role === 'display' ? this.displayView() : this.hostView(); }
+
+  roomSize(room) {
+    const r = this.io.sockets && this.io.sockets.adapter && this.io.sockets.adapter.rooms.get(room);
+    return r ? r.size : 0;
   }
 
   pushHost() {
@@ -453,6 +633,7 @@ class LiveSession {
     this._hostTimer = setTimeout(() => {
       this._hostTimer = null;
       this.io.to(this.hostRoom).emit('host:state', this.hostView());
+      if (this.roomSize(this.displayRoom)) this.io.to(this.displayRoom).emit('host:state', this.displayView());
     }, HOST_THROTTLE_MS);
   }
 
@@ -465,8 +646,7 @@ class LiveSession {
     this._snapDue = due;
     this._snapTimer = setTimeout(() => {
       this._snapTimer = null;
-      const room = this.io.sockets && this.io.sockets.adapter && this.io.sockets.adapter.rooms.get(this.hostRoom);
-      if (room && room.size) this.io.to(this.hostRoom).emit('host:snapshot', this.snapshot());
+      if (this.roomSize(this.backupRoom)) this.io.to(this.backupRoom).emit('host:snapshot', this.snapshot());
     }, delay);
     if (this._snapTimer.unref) this._snapTimer.unref();
   }
@@ -475,15 +655,18 @@ class LiveSession {
   snapshotNow() {
     clearTimeout(this._snapTimer);
     this._snapTimer = null;
-    const room = this.io.sockets && this.io.sockets.adapter && this.io.sockets.adapter.rooms.get(this.hostRoom);
-    if (room && room.size) this.io.to(this.hostRoom).emit('host:snapshot', this.snapshot());
+    if (this.roomSize(this.backupRoom)) this.io.to(this.backupRoom).emit('host:snapshot', this.snapshot());
   }
 
-  // Estado completo da sessão (inclui gabarito e tokens dos participantes: vai só para o telão autenticado).
-  // As imagens não entram: o telão as recupera do quiz salvo no navegador ao restaurar.
+  // Estado completo da sessão (inclui gabarito e tokens dos participantes: vai só para a aba dona autenticada).
+  // As imagens não entram: a aba dona as recupera do quiz salvo no navegador ao restaurar.
+  // seq (T09): cresce sempre, inclusive depois de uma restauração (continua da cópia e acompanha o relógio);
+  // o navegador só grava uma cópia com seq maior que a guardada.
   snapshot() {
+    this._seq = Math.max(this._seq + 1, Date.now());
     return {
       v: 1,
+      seq: this._seq,
       code: this.code,
       sessionId: this.sessionId,
       quizId: this.quizId,
@@ -506,6 +689,7 @@ class LiveSession {
   // Aplica uma cópia já validada por sanitizeSnapshot (usado só na restauração).
   applySnapshot(d) {
     clearTimeout(this._qTimer);
+    this._seq = Math.max(this._seq, d.seq || 0);
     this.sessionId = d.sessionId;
     this.createdAt = d.createdAt;
     this.questions = this.quiz.questions.map(q => ({ ...q, options: q.options.map(o => ({ ...o })) }));
@@ -635,6 +819,7 @@ function sanitizeSnapshot(snap) {
   const startedAt = phase === 'lobby' ? time(snap.startedAt) : (time(snap.startedAt) || Date.now());
   return {
     code, quiz, phase, index, participants,
+    seq: Number.isSafeInteger(snap.seq) && snap.seq > 0 ? snap.seq : 0,
     sessionId: shortStr(snap.sessionId, 40) || nanoid(12),
     createdAt: Math.min(time(snap.createdAt) || Date.now(), Date.now()),
     locked: !!snap.locked,
@@ -683,4 +868,4 @@ class SessionManager {
   list() { return [...this.sessions.values()]; }
 }
 
-module.exports = { SessionManager, LiveSession, MAX_PARTICIPANTS, sanitizeSnapshot, ENDED_TTL_MS, MAX_AGE_MS };
+module.exports = { SessionManager, LiveSession, MAX_PARTICIPANTS, sanitizeSnapshot, ENDED_TTL_MS, MAX_AGE_MS, roleOf };

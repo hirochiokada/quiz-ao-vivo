@@ -116,6 +116,7 @@
   /* barra de controles e gaveta: área do apresentador (não segue a marca do cliente) */
   .controls { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bar-bg); color: var(--bar-ink); border-top: 1px solid var(--bar-border); padding: .6rem 1rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; z-index: 20; transition: transform var(--dur-base); }
   .controls.hide { transform: translateY(100%); }
+  @media (prefers-reduced-motion: reduce) { .controls { transition: none; } }
   .controls button, .controls .btn { background: var(--bar-surface); color: var(--bar-ink); border-color: var(--bar-border); }
   .controls button:hover, .controls .btn:hover { background: var(--bar-border); }
   .controls .primary { background: var(--surface); color: var(--color-primary); border-color: var(--surface); }
@@ -144,6 +145,15 @@
   .notice { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: min(760px, 94vw); z-index: 25; display: flex; align-items: center; gap: .6rem; background: var(--danger-soft); color: var(--danger-ink); border-radius: var(--radius-md); padding: .7rem .9rem; font-weight: var(--fw-bold); box-shadow: var(--shadow-2); }
   .notice button { color: var(--danger-ink); }
   .modal { text-align: left; }
+  /* 4.1 telão (T03): aviso de tela cheia antes do primeiro clique e "Reconectando…" neutro, só com as cores do palco */
+  .fs-hint { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: var(--stage-overlay); color: var(--stage-ink); cursor: pointer; }
+  .fs-hint .fs-card { background: var(--stage-surface); border-radius: var(--radius-xl); padding: 2.5vh 3vw; text-align: center; max-width: 90vw; }
+  .fs-hint p { margin: 0; font-size: var(--tv-body); font-weight: var(--fw-black); }
+  .fs-hint a { display: inline-block; margin-top: 1.5vh; font-size: var(--tv-caption); color: var(--stage-ink-2); }
+  /* telão sem login (B6/M1): orientação discreta, nas cores do palco (a senha é digitada no controle, não aqui) */
+  .await-hint { margin: 1.5vh 0 0; font-size: var(--tv-caption); color: var(--stage-ink-2); }
+  .await-link { display: inline-block; margin-top: 1vh; font-size: var(--tv-caption); color: var(--stage-ink-2); }
+  .conn { position: fixed; top: 1.5vh; left: 50%; transform: translateX(-50%); z-index: 16; background: var(--stage-surface); color: var(--stage-ink); border-radius: var(--radius-pill); padding: .2em .9em; font-size: var(--tv-caption); font-weight: var(--fw-bold); }
   @media (max-width: 800px) { .lobby-grid { grid-template-columns: 1fr; } .hopts { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -151,6 +161,8 @@
 <div class="stage" id="stage"><div class="empty">Conectando…</div></div>
 <div id="pausedBanner" class="paused-banner hidden">⏸ Pausado</div>
 <div id="notice" class="notice hidden" role="alert"></div>
+<div id="conn" class="conn hidden" role="status">Reconectando…</div>
+<div id="fsHint" class="fs-hint hidden"><div class="fs-card"><p>Clique em qualquer lugar para tela cheia · ou aperte F</p><a id="openCtlHere" href="/admin">Abrir o controle nesta janela</a></div></div>
 
 <button class="showctl icon hidden" id="showCtl" title="Mostrar controles (H)" aria-label="Mostrar controles">☰</button>
 <div class="controls" id="controls">
@@ -160,6 +172,7 @@
   <div class="grow"></div>
   <span id="ctlButtons" class="row" style="gap:.5rem"></span>
   <button class="small" id="peopleBtn">👥 Participantes</button>
+  <button class="small" id="qrBtn" title="QR exclusivo do apresentador · vale 10 min · pede sua senha">📱 Controle no celular</button>
   <button class="small icon" id="fsBtn" title="Tela cheia (F)" aria-label="Tela cheia">⛶</button>
   <button class="small icon" id="hideBtn" title="Ocultar controles (H)" aria-label="Ocultar controles">▾</button>
 </div>
@@ -175,6 +188,7 @@
 <script src="/js/contrast.js"></script>
 <script src="/js/branding.js"></script>
 <script src="/js/common.js"></script>
+<script src="/js/live.js"></script>
 <script src="/js/host.js"></script>
 </body>
 </html>

@@ -554,22 +554,711 @@ Em 10 min: abrir /admin, criar um quiz, editar, tentar excluir (conferir que o f
 
 # ETAPA 2 · Versão 4.1.0 "Telão só exibição + controle separado" (resumo)
 
-**Objetivo:** o público vê só o telão (sem botões); o apresentador comanda por um controle no notebook ou no celular. O modo de uma tela continua como "modo simples". Referência: CX §C, §F e §G; itens 1 a 4 da CX §H.
+**Status:** detalhada em 11/12/2026, depois da publicação da 4.0 (commit 7a3cde3, `docs/qa-v4.0.md`). Base: produção 4.0.0.
+**Objetivo:** o público vê só o telão, sem botões; o apresentador comanda por um controle no notebook ou no celular. O modo de uma tela continua como "modo simples". Referência: CX §C (fluxo e matriz de estados), §F (estados 1 a 5, telão e controle) e §G (lançamento, modo simples, regras e microcopy); itens 1 a 4 da CX §H.
 
-| ID | História (resumo) | Estim. | MoSCoW |
-|---|---|---|---|
-| T01 | **Tela "Como você vai apresentar?"** ao clicar em "▶ Abrir sala": cartões "Duas telas" (Abrir telão ↗, Abrir controle aqui, QR do controle) e "Uma tela só (modo simples)"; o navegador lembra a última escolha ("Abrir como da última vez"). Em vermelho (área do apresentador). | M | Must |
-| T02 | **Telão só exibição:** sem botões nem barra; aviso "Clique em qualquer lugar para tela cheia · ou aperte F", que some no primeiro clique; atalhos invisíveis de reserva (Espaço, P, F); se o controle cair, o telão fica no estado atual (nada muda sozinho). Gabarito, distribuição parcial e situação do telão nunca aparecem nele. | G | Must |
-| T03 | **Controle no notebook:** todos os estados (sala de espera com moderação e importação, prepare-se com prévia e gabarito, pergunta com timer, respostas recebidas, **distribuição parcial só aqui**, pausar/+10 s/encerrar tempo, resultado, ranking top 10 + busca, pódio, encerramento com salvar/exportar/reiniciar); "Telão conectado" / "⚠ O telão desconectou. Os participantes continuam na sala. [Reabrir telão]". | G | Must |
-| T04 | **Vários controles ao mesmo tempo:** vale o primeiro comando; o servidor ignora comandos repetidos para a mesma fase/pergunta; os outros controles atualizam na hora (sem avançar duas vezes). | M | Must |
-| T05 | **QR do controle no celular:** token de uso único, válido por 10 min, que exige o login do admin; QR usado ou expirado mostra "Este QR do controle expirou. Gere outro no notebook, em Sala aberta."; token nunca vai para log nem para a URL depois do uso. | M | Must |
-| T06 | **Layout do controle no celular:** botão principal com 56 px; logo QuizHiro menor; dados da sala em texto menor cortados com "…"; uso com uma mão. | M | Must |
-| T07 | **Modo simples:** telão com barra de controle discreta que some após 3 s sem mexer o mouse (comportamento atual reorganizado). | M | Must |
-| T08 | **Faixa "Ao vivo agora" no /admin** com "Abrir telão" e "Abrir controle" para a sala em andamento. | P | Should |
-| T09 | **Restauração e ping com telas separadas:** hoje a cópia de segurança (`LiveStore`) e o ping de 5 min (X06) ficam no `host.js`. Definir e testar quem guarda a cópia e quem faz o ping quando há telão + controle (os dois? o controle?), sem perder a restauração da 3.3. | M | Must |
-| T10 | Versão 4.1.0, regressão, E2E de reinício com telão + controle, loadtest 250. | P | Must |
+**Decisões do investidor/PM já tomadas (não reabrir):**
+- telão sem botões, em tela cheia, com atalhos invisíveis de reserva (Espaço, P, F);
+- controle no notebook ou no celular, com a identidade QuizHiro vermelha;
+- gabarito e distribuição parcial dos votos **só no controle**;
+- controle no celular = login do admin + QR de uso único válido por 10 min;
+- ao "Abrir sala", a tela "Como você vai apresentar?" (Duas telas, recomendado: Abrir telão / Abrir controle aqui / QR do controle; Uma tela só = modo simples, com barra que some sozinha); o navegador lembra a última escolha.
 
-**Dúvidas para o detalhamento:** (Dev) viabilidade de abrir o telão direto na segunda tela (Window Management API) e fallback; (Dev) modelo do token de uso único sem gravar em disco (memória do servidor, perde no reinício: o QR precisa ser gerado de novo); (CX) textos e estados completos do controle no celular.
+**Código lido para esta etapa:**
+- `host.js`: `watch`/`host:watch`, `restoreSession` e `withLocalImages`, `host:snapshot` → `LiveStore.saveSnap`, `keepAwake` (ping X06), `act`/`advance` (trava + `from`), `renderControls`, `startBlocker`, gabarito (`showGab`, "aparece no telão"), gaveta de participantes, chips com "✕" na sala de espera, `showNotice`, `toggleFs`/`toggleCtl` e atalhos (`ADVANCE_KEYS`, F, H, P), `saveResult`, `confirmRestart`;
+- `host.html`: barra `.controls`, `#showCtl`, `.drawer`, `.notice`, `#pausedBanner`;
+- `server.js`: `checkToken`/`requireAdmin` (token só no cabeçalho), `revokeHostSockets`, `host:watch`, `host:action`, `/api/sessions/restore`, rotas de página (`/host/:code`), `/healthz`;
+- `session.js`: `action` (só `next` confere `from`), `isAt`, `hostView` (sempre com `correctIds`; `participants[].answered`; `fullRanking`), `pushHost` (com atraso de `HOST_THROTTLE_MS`), `scheduleSnapshot`/`snapshotNow` (vão para a sala `h:{código}`), `snapshot` (com gabarito e tokens dos participantes), `SessionManager.restore` (idempotente: a mesma `sessionId` devolve `restored: false`);
+- `common.js`: `startSession` (abre `about:blank` antes do `await` para fugir do bloqueador de pop-up e depois vai para `/host/{código}`), `LiveStore` (`claim`, `saveSnap`, `dropSnap`), `Auth`, `confirmDialog`/`choiceDialog`;
+- `admin.html`: `liveRow` e `interruptedRow` (links "Abrir telão" e "Abrir telão para restaurar");
+- testes que usam `host:watch`: `server.test.js` (linhas 79, 190 e 237) e `loadtest.js:59`.
+
+**Achados no código que moldam a 4.1:**
+1. **Hoje o telão recebe o gabarito.** `hostView()` manda `correctIds` durante a pergunta para todo socket da sala `h:{código}`. Com o telão só de exibição, o servidor precisa mandar ao telão uma visão **sem** gabarito e sem distribuição parcial (proteção no servidor, não só na tela).
+2. **A distribuição parcial não existe durante a pergunta.** As contagens por alternativa só são calculadas na revelação (`session.js:346`). O controle precisa de um campo novo.
+3. **Só o `next` é protegido contra repetição** (`from` + `isAt`). Com vários controles, `restart`, `pause`/`resume` e `end` também precisam ser idempotentes.
+4. **Cópia de segurança, ping e salvamento do resultado moram no `host.js`.** Com telão e controle no mesmo navegador, os dois compartilham o mesmo `localStorage` (`LiveStore`, `ResultStore`): sem regra, gravariam a mesma cópia duas vezes e poderiam salvar o resultado em duplicidade.
+5. **As imagens da restauração vêm do quiz salvo no navegador** (`withLocalImages`). O celular do apresentador não tem esse quiz, então não serve como fonte de restauração.
+6. **No telão há elementos interativos para o público ver:** "✕" de remover em cada nome da sala de espera, `.notice` (avisos de falha de salvamento), toasts de erro e a tela de erro com "Voltar ao painel".
+
+## Premissas do PO (4.1)
+
+- **PT-01. Três papéis de tela para a mesma sala.** Nomes técnicos ficam com o Dev; neste backlog:
+  - **telão** (`display`): só exibição;
+  - **controle** (`control`): notebook ou celular, sem palco;
+  - **modo simples** (`simple`): palco + barra de controle na mesma janela, como hoje.
+
+  O `host:watch` **sem papel** continua valendo como modo simples. Assim os testes atuais (`server.test.js`, `loadtest.js`) e links antigos `/host/{código}` não quebram.
+- **PT-02. Rotas.** Sugestões (o Dev registra os nomes finais na revisão):
+  - lançamento em `/admin/sala/{código}` (URL da CX §G);
+  - telão em `/host/{código}`;
+  - controle em `/controle/{código}`;
+  - modo simples em `/host/{código}?modo=simples`.
+
+  Ver a dúvida DT-01 sobre o que `/host/{código}` aberto sozinho deve mostrar.
+- **PT-03. Sem mudança de cores no palco e no celular.** O palco do telão (inclusive no modo simples) e o celular do participante ficam **visualmente iguais à 4.0**. O tema no jogo inteiro é da 4.2. O telão só **perde** elementos de controle; não ganha layout novo.
+  - O controle é área do apresentador: usa o escopo vermelho da 4.0 (K03). Os testes K03/H07 tratam o arquivo do controle como área do apresentador, não como palco.
+  - A barra do modo simples continua com as cores `--bar-*` atuais.
+- **PT-04. Só funcionalidades que já existem.** Os mockups da CX §F mostram recursos de jogo novos que **não entram na 4.1** (ver "Fora do escopo"). A 4.1 reorganiza as telas com as ações e os dados de hoje, mais o que a separação exige: distribuição parcial, situação do telão e QR do controle.
+- **PT-05. Rótulos existentes.** Os botões do controle mantêm os textos atuais do telão ("▶ Iniciar quiz", "Encerrar pergunta", "Próxima pergunta →", "Classificação →", "Resultado final →", "⏸ Pausar", "▶ Retomar", "■ Encerrar quiz", "↻ Reiniciar sessão", "⬇ Excel", "⬇ CSV", "🔒 Bloquear entradas"). Os textos novos vêm da CX §G (microcopy) ou são listados em DT-05 para a CX revisar.
+- **PT-06. Teclado.**
+  - No controle do notebook: os mesmos atalhos do telão de hoje (Espaço, →, PageDown e Enter avançam; P pausa/retoma). Durante a pergunta, o teclado **não** encerra a pergunta, como hoje; ver a dúvida DT-03 sobre o "Espaço" no "Encerrar tempo" do mockup.
+  - No telão: só as reservas decididas, Espaço, P e F (sem H, porque não há barra). O passador de slides (PageDown/→) vai no telão? Ver DT-02.
+- **PT-07. Token do QR fora do caminho da URL.** O token de uso único vai no **fragmento** (`#…`) do link do QR. O fragmento não é enviado ao servidor nem aparece em log ou Referer. A página lê o fragmento, apaga da barra de endereço (`history.replaceState`) e envia o token no corpo de uma requisição autenticada. A regra "token só no cabeçalho, nunca na URL" (`server.js:67`) continua valendo para o token de login.
+- **PT-08. QR gerado no servidor, sem dependência nova.** O SVG do QR do controle é gerado pelo `qrcode`, que já existe, e devolvido no corpo de uma requisição autenticada (POST). Nunca existe uma URL GET pública com o token.
+
+## Decisão do PM registrada (T09): dono da cópia de segurança, do ping e do salvamento do resultado
+
+*Recomendação do PO, aceita pelo PM conforme a orientação de 11/12/2026. Não vejo risco que impeça; os riscos residuais estão no fim.*
+
+1. **A cópia de segurança, o ping de 5 min e o salvamento automático do resultado ficam no navegador do notebook**, onde está o quiz com as imagens. Podem fazer isso a aba do **telão**, a do **controle aqui** e a do **modo simples**. O **controle no celular nunca** guarda cópia, nunca faz ping e nunca restaura; ele declara isso ao conectar (`remote: true`) e o servidor não manda `host:snapshot` para ele (economiza dados no celular), mesmo que peça.
+   - **Ajuste após o QA da 4.1 (B3):** o telão só é dono da cópia quando é a **única tela do apresentador no notebook** (o controle no celular não conta). Com um controle do notebook ou um modo simples conectado, o servidor não manda a cópia ao telão, mesmo que ele peça, e não aceita do telão a situação "cópia/resultado" mostrada no controle. Quando o controle do notebook fecha, o telão que pediu a cópia volta a recebê-la na hora.
+   - **Ajuste após a reconferência do QA 4.1 (N1):** com controle do notebook (ou modo simples) conectado, sempre há um guardião da cópia. Se ficar sem guardião (ex.: a trava do navegador foi para o telão, que o servidor recusa), o servidor pede a guarda depois de 1 s ao controle do notebook mais antigo (`host:backup-needed`), que toma a trava do navegador. Se ainda faltar guardião depois de 3 s (fora do encerramento), o controle mostra "Cópia de segurança parada" com "Tentar de novo", que pede de novo a todos os controles do notebook.
+   - **Ajuste após o QA da 4.1 (B2):** a aba que chegou por um QR fica marcada como celular (sessionStorage) antes de usar o token. Recarregar depois de um QR recusado mostra de novo "QR do controle recusado" e nunca abre o controle completo de notebook.
+2. **Um único "dono" por navegador, eleito automaticamente** com a Web Locks API (`navigator.locks.request('quizhiro-sala-{código}')`; Chrome, Edge, Firefox ≥ 96 e Safari ≥ 15.4):
+   - a aba que tem o lock grava a cópia no `LiveStore`, faz o ping e salva o resultado ao encerrar;
+   - as outras abas do mesmo navegador ficam de **reserva**; se a aba dona fechar ou cair, o navegador passa o lock para a reserva **na hora**, sem buraco e sem gravação dupla;
+   - qualquer papel pode ser o dono (o primeiro a abrir); não há preferência, porque a cópia é a mesma.
+3. **Rede de proteção contra gravação dupla** (se o navegador não tiver Web Locks): a cópia leva um número de sequência crescente, gerado pelo servidor, e o `LiveStore` só grava se o número for **maior** que o guardado. Gravar duas vezes vira um no-op; uma cópia mais velha nunca sobrescreve uma mais nova. O salvamento do resultado continua protegido por `ResultStore.has(sessionId)`.
+4. **Restauração após reinício do servidor:**
+   - só a aba dona chama `/api/sessions/restore`; as outras esperam e tentam o `watch` de novo (a cada 2 s, por até 60 s);
+   - se mesmo assim duas abas ou dois navegadores restaurarem ao mesmo tempo, o servidor já é idempotente (`restored: false` para a mesma `sessionId`);
+   - o controle no celular, ao receber "sessão não encontrada", mostra "O servidor reiniciou. A sala volta assim que o telão ou o controle do notebook se reconectar." e tenta o `watch` de novo a cada 5 s, sem restaurar.
+5. **Situação no controle:** o dono informa ao servidor se a última cópia foi gravada (ok/falhou). O controle mostra a falha de espaço, que hoje aparece no `.notice` do telão, onde o público veria.
+
+**Riscos residuais (aceitos; nenhum bloqueia):**
+- **R-01.** Se o apresentador fechar o telão **e** usar só o controle no celular, não sobra aba no notebook: sem cópia nova e sem ping. Mitigação: o controle mostra "⚠ O telão desconectou. Os participantes continuam na sala. [Reabrir telão]" (CX §G) e, no celular, "Reabra o telão no notebook". O Render dorme só após 15 min sem tráfego, e o próprio controle conectado gera tráfego por WebSocket (hipótese a medir no QA, como na X06).
+- **R-02.** A cópia de segurança, que contém o gabarito, continua indo para a aba do telão quando ela é a dona. É o navegador autenticado do próprio apresentador e nada disso é **desenhado** no telão. A visão de estado do telão (o que ele desenha) não leva o gabarito (T02).
+
+## Definição de Pronto (vale para todas as histórias da 4.1)
+
+- Os critérios Gherkin da história passam, de forma manual ou automatizada.
+- `npm test` passa. Os testes existentes só mudam com motivo registrado na revisão:
+  - H10 vai para 4.1.0;
+  - as listas de arquivos do palco em `design.test.js` e `server.test.js` (linhas 288 e 292) ganham ou perdem arquivos se o Dev separar `host.js` em telão e controle.
+- Testes automatizados novos cobrem, no mínimo:
+  - (a) a visão do telão sem `correctIds` e sem contagens durante a pergunta (T02);
+  - (b) o telão recusando ações que não são de reserva (T02);
+  - (c) as ações repetidas por dois controles sendo ignoradas (T05);
+  - (d) o QR de uso único: válido, usado, expirado, sala errada, sem login e o QR anterior invalidado (T06);
+  - (e) o controle no celular sem receber `host:snapshot` (T09);
+  - (f) a gravação da cópia "só se mais nova" (T09);
+  - (g) o `host:watch` sem papel funcionando como na 4.0 (T02).
+- **O público nunca vê:** gabarito, distribuição parcial, situação do telão, avisos de salvamento, nomes de botões ou "Voltar ao painel". Isso é conferido pelo QA com o telão projetado.
+- Palco do telão, modo simples e celular do participante **visualmente iguais à 4.0** (comparação lado a lado), exceto os elementos de controle removidos do telão.
+- Acessibilidade do controle: foco visível (anel duplo da 4.0), teclado em tudo, `role="status"` na situação do telão e nas mudanças de fase, alvos ≥ 44 px no notebook e **56 px no botão principal do controle no celular**, `prefers-reduced-motion`.
+- E2E de reinício com **telão + controle aqui + controle no celular** restaurando a sala; loadtest de 250 participantes com 1 telão e 2 controles conectados, com **0 erros**. Nenhuma dependência nova no `package.json`. A pasta `archive/` não é tocada.
+
+## Ordem de implementação (4.1)
+
+| Ordem | História | Estim. | MoSCoW | Depende de |
+|---|---|---|---|---|
+| 1 | T02 Papéis no servidor: telão, controle e modo simples (visões e permissões) | G | Must | — |
+| 2 | T05 Vários controles ao mesmo tempo (vale o primeiro comando) e situação do telão | M | Must | T02 |
+| 3 | T09 Cópia de segurança, ping, resultado e restauração com telas separadas | M | Must | T02 |
+| 4 | T03 Telão só exibição | G | Must | T02, T09 |
+| 5 | T04 Controle no notebook | G | Must | T02, T05, T09 |
+| 6 | T01 Tela "Como você vai apresentar?" e links do Painel | M | Must | T03, T04, T08 |
+| 7 | T06 QR do controle: token de uso único (10 min) + login | M | Must | T02 |
+| 8 | T07 Controle no celular | M | Must | T04, T06 |
+| 9 | T08 Modo simples (barra que some sozinha) | M | Must | T02, T09 |
+| 10 | T10 Versão 4.1.0 e regressão | P | Must | todas |
+
+- T02, T05 e T09 são a base de servidor e de dados: andam juntas e primeiro.
+- T06 pode andar em paralelo com T03/T04 depois de T02.
+- Itens marcados como **Should** *dentro* das histórias (importar planilha no controle, prévia da próxima pergunta, abrir direto na segunda tela) podem ficar para uma 4.1.x sem bloquear a publicação.
+
+---
+
+## T01 Tela "Como você vai apresentar?" e links do Painel — M (Must)
+*Como apresentador, quero escolher, ao abrir a sala, se vou usar duas telas ou uma, para que o público veja só o telão e os botões fiquem comigo.*
+
+Arquivos prováveis:
+- `common.js:465-477` (`startSession`: deixa de abrir `/host/{código}` em janela nova e passa a ir para a tela de lançamento na mesma aba; não precisa mais do `about:blank`);
+- página nova de lançamento (ex.: `launch.html` ou uma seção nova) e a rota nova em `server.js` (perto das linhas 291-294);
+- `admin.html:139` e `:147` (`liveRow`, `interruptedRow`), `editor.js` (botão "▶ Iniciar sessão", que usa `startSession`);
+- `app.css` (escopo vermelho da 4.0).
+
+Referência: CX §G (mockup e microcopy).
+
+```gherkin
+Cenário: abrir sala leva à tela de lançamento
+  Dado um quiz pronto em Meus quizzes
+  Quando clico em "▶ Abrir sala" (ou em "▶ Iniciar sessão" no editor)
+  Então a sala é criada como hoje e, na mesma aba, abre a tela "Como você vai apresentar?" (em /admin/sala/{código})
+  E o cabeçalho vermelho mostra o logo QuizHiro e "Sala aberta · {título}"
+  E aparece o selo "Sala {código formatado} pronta · {n} perguntas" (ou "Sala {código} pronta · sem perguntas" com 0)
+  E o texto "Com um projetor ou TV ligado ao notebook, use duas telas: o público vê só o telão, e os botões ficam com você."
+
+Cenário: cartão "Duas telas" (recomendado)
+  Então o cartão "Duas telas" tem o selo "Recomendado" e três blocos:
+    | bloco                  | conteúdo                                                                                        |
+    | ① Telão                | "Abre numa janela nova. Arraste para o projetor e clique nela para tela cheia." + "Abrir telão ↗" |
+    | ② Controle aqui        | "Nesta janela, no notebook. Atalhos: Espaço avança, P pausa." + "Abrir controle"                 |
+    | ou Controle no celular | botão "Mostrar QR do controle" (T06) + "QR exclusivo do apresentador · vale 10 min · pede sua senha" |
+  E abaixo de "Abrir telão ↗" aparece a situação do telão: "● conectado" (verde, com o ponto e o texto) ou "Telão ainda não aberto"
+
+Cenário: abrir as duas telas
+  Quando clico em "Abrir telão ↗"
+  Então o telão abre numa janela nova (o clique do usuário evita o bloqueador de pop-up)
+  E a situação muda para "● conectado" em até 2 s
+  Quando clico em "Abrir controle"
+  Então esta aba vira o controle da sala (T04)
+
+Cenário: cartão "Uma tela só (modo simples)"
+  Então o cartão explica "Para quem só tem o notebook ou espelha a tela. O telão ganha uma barra de controle discreta, que some sozinha depois de 3 s sem mexer o mouse."
+  E o botão "Abrir em uma tela" abre o modo simples (T08) nesta aba
+
+Cenário: o navegador lembra a última escolha
+  Dado que da última vez escolhi "Duas telas" com telão + controle aqui
+  Quando abro outra sala
+  Então a tela mostra no topo o botão principal "Abrir como da última vez"
+  E com um clique ele abre o telão numa janela nova e transforma esta aba no controle
+  Dado que da última vez escolhi o modo simples
+  Então "Abrir como da última vez" abre o modo simples
+  E a escolha fica guardada só neste navegador (sem dados pessoais)
+
+Cenário: pop-up bloqueado
+  Dado o navegador bloqueando a janela do telão
+  Quando clico em "Abrir telão ↗" ou em "Abrir como da última vez"
+  Então aparece "O navegador bloqueou a janela do telão. Permita pop-ups para este site e clique de novo." com ícone (padrão de erro da 4.0)
+  E o controle não é aberto sozinho sem o telão
+
+Cenário: voltar à tela de lançamento
+  Dado a sala aberta e o controle ativo
+  Então o controle tem o link "Como apresentar…", que volta para esta tela sem fechar a sala
+
+Cenário: Painel › Sessões ao vivo
+  Dado uma sala aberta em Sessões ao vivo
+  Então a linha mostra "Abrir controle" (principal) e "Abrir telão"
+  E as linhas da sala de espera mantêm "Importar perguntas (planilha)" da 3.3 como principal
+  Dado uma sessão "Interrompida" (servidor reiniciou)
+  Então o botão principal se chama "Abrir controle para restaurar" e também restaura (T09)
+  E "Abrir telão" continua disponível
+
+Cenário: acessibilidade
+  Então os cartões são navegáveis por Tab, cada botão tem nome que diz o destino ("Abrir telão em nova janela")
+  E a situação do telão é anunciada (role="status") quando muda
+```
+- **Should (pode ir para 4.1.x):** com a permissão de "gerenciar janelas" (Window Management API, Chrome/Edge), "Abrir telão ↗" já abre na segunda tela. Sem a permissão, vale o comportamento acima (CX §G, regras).
+
+---
+
+## T02 Papéis no servidor: telão, controle e modo simples (visões e permissões) — G (Must)
+*Como apresentador, quero que o servidor mande a cada tela só o que ela pode mostrar, para que o gabarito e os votos parciais nunca cheguem ao telão, nem por engano.*
+
+Arquivos prováveis:
+- `server.js:323-345` (`host:watch` ganha o papel; `host:action` passa a conferir o papel) e `:85-96` (`revokeHostSockets` vale para todos os papéis);
+- `session.js:425-457` (`hostView` dividida em visão do controle e visão do telão; `pushHost` para as duas salas) e `:459-480` (cópia só para quem pediu, ver T09);
+- `session.js:346-356`: contagem por alternativa reaproveitada durante a pergunta.
+
+```gherkin
+Cenário: papel na conexão
+  Quando uma tela faz host:watch com { code, token, role }
+  Então role pode ser "display" (telão), "control" (controle) ou "simple" (modo simples)
+  E sem role, ou com role desconhecido, vale "simple" (compatível com a 4.0, com os testes atuais e com o loadtest)
+  E token inválido continua respondendo "Faça login novamente." para qualquer papel
+
+Cenário: visão do controle
+  Dado uma pergunta aberta com 38 participantes e 27 respostas
+  Então o controle recebe o estado atual (como o hostView de hoje) e mais:
+    | campo novo     | conteúdo                                                         |
+    | liveCounts     | votos por alternativa até agora (ex.: A 2, B 6, C 16, D 3)       |
+    | displays       | quantos telões estão conectados à sala                           |
+  E correctIds da pergunta atual
+  E a lista de participantes com "respondeu/aguardando"
+
+Cenário: visão do telão sem gabarito e sem votos parciais
+  Dado uma pergunta aberta
+  Então o estado enviado ao telão NÃO contém correctIds nem liveCounts (verificado no payload, não só na tela)
+  Quando a pergunta é revelada
+  Então o telão recebe as contagens finais e os correctIds, seguindo "Mostrar a resposta correta" (igual ao que o telão mostra hoje)
+  E o telão recebe os nomes da sala de espera, o ranking e o pódio como hoje
+
+Cenário: visão do modo simples
+  Então o modo simples recebe a visão do controle (é palco + controle na mesma janela, como na 4.0)
+  E o gabarito continua escondido até o apresentador clicar em "👁 Mostrar gabarito (aparece no telão)", como hoje
+
+Esquema do Cenário: permissões por papel
+  Dado uma tela com papel <papel>
+  Quando ela envia a ação <ação>
+  Então o servidor <resultado>
+  Exemplos:
+    | papel   | ação                                             | resultado                                |
+    | display | next (com from), pause, resume                   | executa (atalhos de reserva)             |
+    | display | closeQuestion, end, restart, lock, kick          | recusa com "Não autorizado." e não muda nada |
+    | control | todas as ações de hoje                           | executa                                  |
+    | simple  | todas as ações de hoje                           | executa                                  |
+
+Cenário: logout derruba todas as telas
+  Quando o apresentador clica em "Sair" no /admin
+  Então telão, controles e modo simples com aquele token saem da sala do apresentador, como hoje (revokeHostSockets)
+  E o telão mostra só a mensagem neutra de T03, sem dados da sala
+
+Cenário: custo com 250 participantes
+  Dado 250 participantes respondendo ao mesmo tempo
+  Então o estado do controle e do telão continua limitado pelo HOST_THROTTLE_MS atual (sem um envio por resposta)
+  E o cálculo de liveCounts não aumenta o tempo de resposta do loadtest (comparar com a 4.0)
+```
+- A técnica (duas salas Socket.IO, uma por papel, ou um filtro por socket) é do Dev. O critério é o conteúdo recebido por cada papel.
+
+---
+
+## T03 Telão só exibição — G (Must)
+*Como apresentador, quero um telão sem nenhum botão nem aviso de operação, para projetar só o quiz, com a cara de um produto profissional.*
+
+Arquivos prováveis:
+- `host.html:116-172` (barra `.controls`, `#showCtl`, `.drawer`, `.notice`), que saem no papel telão;
+- `host.js`: `draw` (chips com "✕" nas linhas 181), `renderControls`, `renderDrawer`, `showNotice`, `toast`, tela de erro das linhas 30-31, atalhos das linhas 397-414, `toggleFs`, `fitStage` (sem `--bar-h`);
+- o Dev decide se separa em arquivos (`display.js`/`control.js`) ou usa o papel dentro de `host.js`. Se separar, atualiza as listas de arquivos do palco nos testes.
+
+Referência: CX §F (colunas "Telão") e §G (regras).
+
+```gherkin
+Cenário: palco sem controles
+  Dado o telão aberto em duas telas
+  Então não há barra de controles, botão "☰", gaveta de participantes, botão de tela cheia nem link "Voltar ao painel"
+  E os nomes da sala de espera aparecem sem o "✕ Remover"
+  E nenhum elemento do palco é focável por Tab (só o aviso de tela cheia, antes do primeiro clique)
+  E o palco ocupa a altura toda (sem o espaço reservado da barra)
+  E o restante do palco (QR, código, faixa de entrada, pergunta, timer, "n de m responderam", revelação, classificação, pódio, pausa) fica idêntico à 4.0
+
+Cenário: aviso de tela cheia
+  Quando o telão abre
+  Então aparece por cima "Clique em qualquer lugar para tela cheia · ou aperte F"
+  Quando clico em qualquer lugar ou aperto F
+  Então o telão entra em tela cheia e o aviso some
+  E o aviso nunca mais aparece nesta janela, mesmo saindo da tela cheia com Esc
+
+Esquema do Cenário: atalhos invisíveis de reserva
+  Dado o telão em foco
+  Quando aperto <tecla>
+  Então <efeito>
+  Exemplos:
+    | tecla  | efeito                                                                                      |
+    | F      | entra ou sai da tela cheia                                                                  |
+    | Espaço | avança com as mesmas regras da 4.0 (sala de espera só com perguntas e participantes; revelação e classificação avançam; durante a pergunta, nada) |
+    | P      | pausa ou retoma a pergunta aberta                                                           |
+    | H      | nada (não há barra)                                                                         |
+  E tecla mantida pressionada avança uma vez só (trava e from, como hoje)
+  E nenhum atalho mostra dica ou texto na tela
+
+Cenário: controle caiu, telão parado
+  Dado o telão numa pergunta e o único controle desconectado
+  Então o telão continua mostrando o estado atual, e o timer segue como no servidor
+  E nada muda sozinho além do que o servidor já faz hoje (ex.: encerrar quando todos responderam)
+
+Cenário: nada de operação na frente do público
+  Dado uma falha ao gravar a cópia de segurança ou ao salvar o resultado
+  Então nenhum aviso aparece no telão; o aviso vai para o controle (T04 e T09)
+  E erros de ação (toast) não aparecem no telão
+
+Cenário: reinício do servidor visto pelo público
+  Dado o servidor reiniciando
+  Então o telão mostra só "Reconectando…" em texto neutro, nas cores do palco, sem citar cópia, servidor ou navegador
+  E volta sozinho quando a sala é restaurada (T09)
+
+Cenário: sessão inexistente ou login expirado
+  Quando o telão não consegue entrar na sala
+  Então o palco mostra só "Esta sala não está disponível." (texto a revisar pela CX, DT-05), sem botão
+  E o motivo detalhado aparece no controle ou no /admin
+```
+
+---
+
+## T04 Controle no notebook — G (Must)
+*Como apresentador, quero um painel de controle no notebook com tudo o que preciso em cada momento (respostas, votos parciais, gabarito, participantes), para conduzir o quiz sem que o público veja nada disso.*
+
+Arquivos prováveis: página nova do controle (HTML + JS; ou `host.js` com papel `control`), `session.js` (`liveCounts`, T02), `common.js` (`confirmDialog`, `downloadSessionExport`, `persistResult`), `app.css` (escopo vermelho da 4.0 e layout do controle). Pode reaproveitar a importação da 3.3 (`admin.html:383-470`, `renderImportPanel`) se ela for movida para `common.js`. Referência: CX §F (colunas "Controle · notebook").
+
+```gherkin
+Cenário: cabeçalho e situação do telão
+  Dado o controle aberto no notebook
+  Então o cabeçalho vermelho mostra o logo QuizHiro, "{título} · {código formatado}" e a situação do telão
+  E a situação é "● Telão conectado" quando há telão (ou modo simples) na sala
+  Quando o último telão desconecta
+  Então aparece a faixa "⚠ O telão desconectou. Os participantes continuam na sala. [Reabrir telão]" (role="status")
+  E "Reabrir telão" abre /host/{código} numa janela nova
+  E a situação aparece só no controle, nunca no telão
+
+Cenário: sala de espera
+  Então o controle mostra o número de participantes, "{n} perguntas prontas ✓" (ou "⚠ Sem perguntas") e "Vale até {dd/mm às hh:mm}"
+  E os botões "🔒 Bloquear entradas"/"🔓 Liberar entradas" e "⧉ Copiar link de entrada"
+  E a lista de participantes com busca, ponto de conectado/desconectado e "Remover" (com o diálogo de perigo da 4.0)
+  E o principal "▶ Iniciar quiz" com o motivo visível quando bloqueado (regras X03: "Importe as perguntas para iniciar" / "Aguardando participantes")
+  E [Should] "⬆ Importar planilha", com o mesmo resultado, as mesmas mensagens e as mesmas regras da 3.3 (X04 a X08)
+
+Cenário: pergunta aberta
+  Então o controle mostra o número e o texto da pergunta, o timer (sincronizado com o telão), "{x} de {y} responderam" com barra de progresso
+  E "Votos parciais · só você vê", com uma linha por alternativa: letra com a cor da alternativa, barra e número (letra + número, não só cor)
+  E "Gabarito", sempre visível no controle: "✓ {letras} · {texto}"
+  E "Ainda sem resposta · {n}", com até 3 nomes e "+{resto}"
+  E os botões "⏸ Pausar"/"▶ Retomar", "■ Encerrar quiz" e o principal "Encerrar pergunta"
+  E os números se atualizam em até 1 s depois de cada resposta (limite do throttle)
+
+Cenário: revelação
+  Então o controle mostra o resumo: "{p}% acertaram", "{n} sem resposta" e a distribuição final, com ✓ na correta
+  E o principal segue a regra de hoje: "Classificação →", "Próxima pergunta →" ou "Resultado final →"
+
+Cenário: classificação
+  Então o controle mostra o Top 10 (o telão mostra o tamanho configurado no quiz) e a busca de qualquer participante com posição e pontos (fullRanking)
+  E [Should] "Próxima": número, texto e gabarito da próxima pergunta
+  E o principal "Próxima pergunta →" ou "Resultado final →"
+
+Cenário: encerramento
+  Então o controle mostra "✓ Resultado salvo em Resultados" quando o dono da cópia salvou (T09)
+  Ou "⚠ O resultado NÃO foi salvo neste navegador. Exporte agora em Excel ou CSV." com "Tentar de novo"
+  E os botões "⬇ Excel", "⬇ CSV", "↻ Reiniciar sessão" (com o diálogo atual de salvar antes) e "Voltar aos quizzes"
+
+Cenário: atalhos no controle (PT-06)
+  Então Espaço, →, PageDown e Enter avançam com as regras de hoje; P pausa/retoma
+  E Enter/Espaço sobre um botão focado acionam só o botão
+  E atalhos não funcionam com um diálogo aberto ou com o foco num campo de texto (busca)
+
+Cenário: avisos de operação vêm para o controle
+  Dado uma falha ao gravar a cópia de segurança no navegador do notebook (espaço cheio)
+  Então o controle mostra a faixa de erro da 4.0 com o texto atual do .notice do telão
+  E o telão não mostra nada (T03)
+
+Cenário: identidade
+  Então o controle usa o escopo vermelho da 4.0 (cabeçalho, botão principal, foco duplo)
+  E as cores das alternativas (A, B, C, D) nas barras são os tokens --opt-* de sempre
+```
+
+---
+
+## T05 Vários controles ao mesmo tempo (vale o primeiro comando) — M (Must)
+*Como apresentador com o controle aberto no notebook e no celular, quero que um toque nos dois ao mesmo tempo conte uma vez só, para nunca pular uma pergunta nem reiniciar a sessão duas vezes.*
+
+Arquivos prováveis: `session.js:167-187` (`action` e `isAt`), `host.js:60-76` (`act`/`advance` enviam `from` em todas as ações), `server.js:337-345`.
+
+```gherkin
+Cenário: dois avanços quase juntos
+  Dado o controle do notebook e o do celular na revelação da pergunta 3
+  Quando os dois enviam "avançar" com from = { reveal, 2 } com 100 ms de diferença
+  Então só o primeiro é executado (vai para a classificação ou para a pergunta 4)
+  E o segundo é ignorado sem erro e sem toast ("ignorado", não "falha")
+  E os dois controles mostram o novo estado em até 1 s
+
+Esquema do Cenário: todas as ações que mudam a fase conferem a etapa
+  Dado dois controles na mesma etapa
+  Quando os dois enviam <ação> para a mesma etapa
+  Então a ação acontece uma vez só
+  Exemplos:
+    | ação                |
+    | next                |
+    | closeQuestion       |
+    | end                 |
+    | restart             |
+    | pause               |
+    | resume              |
+
+Cenário: ações idempotentes por natureza
+  Quando os dois enviam "Bloquear entradas" (com o valor desejado, não "inverter")
+  Então as entradas ficam bloqueadas, sem alternar duas vezes
+  Quando os dois removem o mesmo participante
+  Então ele é removido uma vez e o segundo pedido é ignorado sem erro
+
+Cenário: controle desatualizado
+  Dado um controle que perdeu a conexão por 20 s
+  Quando ele reconecta
+  Então recebe o estado atual antes de permitir nova ação
+  E um comando enviado com a etapa antiga é ignorado
+
+Cenário: telão também respeita
+  Quando o telão (atalho de reserva) e um controle avançam juntos
+  Então vale o primeiro, igual entre controles
+```
+
+---
+
+## T06 QR do controle: token de uso único (10 min) + login — M (Must)
+*Como apresentador, quero abrir o controle no meu celular lendo um QR no notebook, com segurança, para conduzir o quiz andando pela sala sem que alguém que fotografe o QR consiga entrar.*
+
+Arquivos prováveis:
+- `server.js`: rota autenticada nova para gerar o QR, com o SVG do `qrcode` no corpo da resposta (PT-08); rota autenticada nova para usar o token; mapa em memória `{ token → código, validade, usado }`, limpo no `setInterval` que já existe nas linhas 81-84;
+- página do controle (lê o fragmento, PT-07); login reaproveitado de `admin.html:19-27`;
+- tela de lançamento (T01) e controle do notebook (T04), com o botão "Mostrar QR do controle".
+
+```gherkin
+Cenário: gerar o QR
+  Dado o apresentador logado no notebook, na tela de lançamento ou no controle
+  Quando clica em "Mostrar QR do controle"
+  Então aparece o QR e "QR exclusivo do apresentador · vale 10 min · pede sua senha", com a contagem regressiva "vale por mais mm:ss"
+  E o token tem pelo menos 128 bits aleatórios, fica só na memória do servidor e vai no fragmento do link (/controle/{código}#c=...)
+  E gerar um QR novo invalida o anterior da mesma sala
+
+Cenário: celular sem login
+  Dado um celular sem login de admin
+  Quando leio o QR
+  Então a página tira o token da barra de endereço na hora
+  E pede a senha ("Área do apresentador", mesmo formulário e mesmo limite de tentativas do /admin)
+  Quando acerto a senha
+  Então o token de uso único é enviado no corpo de uma requisição autenticada e marcado como usado
+  E o celular abre o controle da sala (T07)
+
+Cenário: celular já logado
+  Dado um celular com login de admin ainda válido
+  Quando leio o QR
+  Então o controle abre direto, sem pedir a senha de novo, e o token é marcado como usado
+
+Esquema do Cenário: token recusado
+  Dado <situação>
+  Quando leio o QR e faço login
+  Então aparece "<mensagem>" e o controle não abre
+  E nada é revelado sobre a sala
+  Exemplos:
+    | situação                                   | mensagem                                                                   |
+    | QR gerado há mais de 10 min                 | Este QR do controle expirou. Gere outro no notebook, em Sala aberta.       |
+    | QR já usado (ex.: foto lida depois)         | Este QR do controle expirou. Gere outro no notebook, em Sala aberta.       |
+    | QR substituído por um mais novo             | Este QR do controle expirou. Gere outro no notebook, em Sala aberta.       |
+    | servidor reiniciou depois de gerar o QR     | Este QR do controle expirou. Gere outro no notebook, em Sala aberta.       |
+    | token de outra sala no link                 | Este QR do controle expirou. Gere outro no notebook, em Sala aberta.       |
+    | senha errada                                | Senha incorreta. (mensagem atual do login; o token continua válido até expirar) |
+
+Cenário: o token não vaza
+  Então o token nunca aparece no log do servidor, no histórico do navegador depois de lido, nem em Referer
+  E o token de login continua só no cabeçalho Authorization
+
+Cenário: sair
+  Quando o apresentador clica em "Sair" no controle do celular (ou no /admin aberto no próprio celular)
+  Então o controle do celular perde o acesso na hora (revokeHostSockets)
+
+Cenário: sair no notebook não derruba o celular (B4 do QA 4.1, aceito pelo PM)
+  Dado o controle no celular com o login feito no celular
+  Quando o apresentador clica em "Sair" no /admin do notebook
+  Então só as telas do notebook (mesmo login) perdem o acesso
+  E o celular continua comandando, porque cada aparelho tem o próprio login (logins independentes, válidos por até 24 h)
+  E para tirar o celular, use "Sair" no próprio celular
+```
+- Sem PIN de 6 dígitos (decisão 5: fica para depois).
+
+---
+
+## T07 Controle no celular — M (Must)
+*Como apresentador em pé, segurando o microfone, quero um controle no celular operável com o polegar, para avançar o quiz sem voltar ao notebook.*
+
+Arquivos prováveis: a mesma página do controle (T04), com layout responsivo; `app.css` (escopo vermelho). Referência: CX §F (colunas "Controle · celular") e §H (56 px).
+
+```gherkin
+Cenário: layout com uma mão
+  Dado o controle aberto num celular de 360 px
+  Então o cabeçalho vermelho mostra o logo QuizHiro menor (sem quebrar) e, em texto menor, o código e a etapa ("Perg. 3/10"), cortados com "…" se faltar espaço
+  E o botão principal fica fixo na parte de baixo, com pelo menos 56 px de altura e largura total
+  E os outros botões têm pelo menos 44 px
+
+Esquema do Cenário: conteúdo por etapa
+  Dado a etapa <etapa>
+  Então o controle no celular mostra <conteúdo> e o principal "<principal>"
+  Exemplos:
+    | etapa            | conteúdo                                                                   | principal                         |
+    | sala de espera   | "Na sala: {n}", "{n} perguntas prontas ✓", situação do telão, 👥 Pessoas, 🔒 Bloquear | ▶ Iniciar quiz                    |
+    | pergunta         | tempo, respostas x/y, votos parciais, "✓ Correta: {letras}", ⏸ Pausar     | Encerrar pergunta                 |
+    | revelação        | % de acertos, "{c} de {r} · {n} sem resposta", correta                    | Classificação → / Próxima pergunta → / Resultado final → |
+    | classificação    | Top 5 e a busca em 👥 Pessoas                                              | Próxima pergunta → / Resultado final → |
+    | encerramento     | situação do resultado salvo (vinda do notebook), ⬇ Excel, ⬇ CSV            | (nenhum; "↻ Reiniciar sessão" como secundário) |
+
+Cenário: o celular não guarda nada da sala
+  Então o controle no celular não grava cópia de segurança, não faz ping e não restaura (T09)
+  E "⬇ Excel"/"⬇ CSV" baixam no próprio celular, pelo servidor, com o token no cabeçalho
+  E "Salvar resultado" não existe no celular (o resultado é salvo no notebook)
+
+Cenário: telão caiu, visto do celular
+  Quando o telão desconecta
+  Então aparece "⚠ O telão desconectou. Os participantes continuam na sala. Reabra o telão no notebook."
+
+Cenário: rede instável
+  Dado o celular sem rede por alguns segundos
+  Então o controle mostra "Reconectando…", desabilita os botões de ação e volta sozinho com o estado atual
+
+Cenário: confirmações
+  Então "■ Encerrar quiz", "Remover" e "↻ Reiniciar sessão" usam o diálogo de perigo da 4.0 (foco em Cancelar), com botões de pelo menos 44 px
+```
+- **Moderação no celular:** só "Remover" e "Bloquear entradas". A importação de planilha fica só no notebook.
+
+---
+
+## T08 Modo simples (uma tela, barra que some sozinha) — M (Must)
+*Como apresentador que só tem o notebook ou espelha a tela, quero continuar usando uma tela só, com a barra de controle discreta, para apresentar sem precisar de duas telas.*
+
+Arquivos prováveis: `host.html` (barra `.controls`, `#showCtl`) e `host.js` (`toggleCtl`, atalhos, `syncBarHeight`, `fitStage`), com o papel `simple` (T02).
+
+```gherkin
+Cenário: igual à 4.0, com a barra que se esconde
+  Dado o modo simples aberto
+  Então o palco e a barra de controles têm o conteúdo e as cores da 4.0 (botões, gabarito sob demanda, participantes, tela cheia)
+  E as cores da barra continuam as --bar-* atuais
+
+Cenário: barra some sozinha
+  Dado o modo simples sem mexer o mouse nem o teclado por 3 s
+  Então a barra desliza para fora (sem animação com prefers-reduced-motion) e o palco ocupa a altura toda
+  Quando mexo o mouse, toco na tela ou aperto Tab
+  Então a barra volta na hora
+  E a barra não some enquanto o ponteiro está sobre ela, enquanto um botão dela tem o foco ou com um diálogo ou a gaveta abertos
+
+Cenário: atalhos de sempre
+  Então Espaço, →, PageDown, Enter, P, F e H funcionam como na 4.0
+  E H fixa a barra escondida até apertar H de novo
+
+Cenário: avisos
+  Dado o modo simples (o apresentador já projeta a própria tela)
+  Então os avisos de operação (.notice, toasts) continuam aparecendo como na 4.0
+
+Cenário: misturar com controle no celular
+  Dado o modo simples aberto no notebook
+  Quando abro também o controle no celular (QR mostrado pelo botão "📱 Controle no celular" da barra)
+  Então os dois comandam a sala com a regra de T05
+```
+
+---
+
+## T09 Cópia de segurança, ping, resultado e restauração com telas separadas — M (Must)
+*Como apresentador no Render Free, quero que a sala continue sendo protegida e restaurada depois de um reinício do servidor, mesmo com telão e controle em janelas ou aparelhos diferentes, para não perder a sala nem o resultado na frente do público.*
+
+Arquivos prováveis:
+- `common.js:267-287` (`LiveStore.saveSnap` com a regra "só se mais nova");
+- `host.js:51-58` (ping), `:78-130` (`host:snapshot`, `restoreSession`), `:416-440` (`saveResult`): trechos que vão para um módulo comum às telas do notebook (telão, controle aqui, modo simples), com a eleição do dono por Web Locks;
+- `session.js:459-509` (número de sequência na cópia; envio só para quem pediu);
+- `server.js:324-335` (`host:watch` com `snapshot: false` vindo do celular).
+
+Ver a "Decisão do PM registrada (T09)" acima.
+
+```gherkin
+Cenário: um dono por navegador
+  Dado o telão e o controle aqui abertos no mesmo notebook
+  Então só uma das duas abas grava a cópia de segurança, faz o ping de 5 min e salva o resultado
+  Quando fecho a aba dona
+  Então a outra assume em até 2 s, sem perder nenhuma cópia nova
+
+Cenário: cópia nunca regride
+  Dado a cópia guardada com a sequência 41
+  Quando chega uma cópia com a sequência 40 (atrasada) ou 41 (repetida)
+  Então o LiveStore não grava
+  Quando chega a 42
+  Então grava
+
+Cenário: o controle no celular não recebe cópia
+  Dado o controle no celular conectado
+  Então ele não recebe host:snapshot e não grava nada no celular
+  E não faz ping
+
+Cenário: reinício do servidor com telão + controle aqui + controle no celular
+  # Ajustado após o QA da 4.1 (M1, aceito pelo PM como limitação herdada da 4.0): os logins do apresentador ficam só
+  # na memória do servidor e se perdem no reinício. Sessões de login persistentes ficam para o backlog futuro.
+  Dado uma pergunta aberta e o servidor reiniciando
+  Então o controle do notebook mostra o formulário de login com "Sua sessão de apresentador expirou (por exemplo, o servidor reiniciou). Entre de novo com a senha: se o servidor reiniciou, a sala é restaurada com a cópia guardada neste navegador."
+  E o telão mostra "Reconectando…" enquanto o servidor está fora e depois "Aguardando o apresentador", com a orientação discreta "Para continuar, abra o controle neste computador e entre com a senha." (nunca o formulário de login, B6)
+  E o controle no celular mostra o formulário de login com "Seu login neste celular expirou (por exemplo, o servidor reiniciou). Entre de novo com a senha. Se o servidor reiniciou, a sala volta quando o apresentador também entrar de novo no notebook."
+  Quando o apresentador entra de novo com a senha no controle do notebook
+  Então a aba dona restaura a sala com a cópia (perguntas, participantes, pontuação, imagens do quiz local), uma vez só
+  E o telão do mesmo navegador volta sozinho, sem pedir login (o login feito no controle vale para as abas do navegador)
+  E a pergunta volta pausada, como hoje, e o controle mostra "Sessão restaurada. A pergunta foi pausada: clique em Retomar quando os participantes voltarem." (some sozinho em alguns segundos)
+  Quando o apresentador entra de novo com a senha no celular
+  Então o celular volta para a sala restaurada; se o notebook ainda não entrou, mostra "O servidor reiniciou. A sala volta assim que o apresentador entrar de novo no notebook (controle ou telão), com a senha." e tenta de novo a cada 5 s
+  E login e mensagem de espera nunca aparecem juntos na mesma tela
+  E os participantes voltam como na 4.0
+
+Cenário: só o telão e o controle no celular (sem controle no notebook)
+  Dado o servidor reiniciando
+  Então o telão (dono da cópia) mostra "Aguardando o apresentador" e o link "Abrir o controle"
+  Quando o apresentador abre o controle no notebook e entra com a senha
+  Então a sala é restaurada e o telão volta sozinho
+
+Cenário: restauração só pelo controle aqui
+  Dado o telão fechado e só o controle aqui aberto no notebook
+  Quando o servidor reinicia
+  Então o controle restaura a sala com a cópia deste navegador
+
+Cenário: duas restaurações ao mesmo tempo
+  Dado dois navegadores com cópia da mesma sala
+  Quando os dois pedem a restauração juntos
+  Então a sala é restaurada uma vez (o segundo recebe restored = false) e ninguém recebe erro
+
+Cenário: ping
+  Dado a sala aberta e nenhuma fase "ended"
+  Então existe exatamente um ping de 5 min por navegador do notebook (o da aba dona), mesmo com telão e controle abertos
+  E o ping para ao encerrar, como na X06
+
+Cenário: resultado salvo uma vez
+  Quando a sessão é encerrada com telão e controle aqui abertos
+  Então o resultado aparece uma vez só em Resultados
+  E o controle (notebook e celular) mostra "✓ Resultado salvo em Resultados"
+
+Cenário: navegador sem Web Locks
+  Dado um navegador sem navigator.locks
+  Então cada aba do notebook grava a cópia pela regra "só se mais nova" e o resultado pela regra ResultStore.has
+  E o ping pode ser feito por mais de uma aba (aceito; é uma requisição leve)
+```
+
+---
+
+## T10 Versão 4.1.0 e regressão — P (Must)
+*Como investidor, quero a 4.1.0 publicada sem perder nada do que já funcionava, para apresentar com telão e controle separados com segurança.*
+
+Arquivos prováveis: `package.json:3`, `server.test.js` (H10), `loadtest.js` (1 telão e 2 controles), roteiro E2E do QA.
+
+```gherkin
+Cenário: versão
+  Então package.json = 4.1.0, /api/version responde { "version": "4.1.0" } e o rodapé do /admin mostra "QuizHiro 4.1.0"
+
+Cenário: compatibilidade
+  Dado links antigos /host/{código} e o host:watch sem papel
+  Então eles funcionam (o link conforme a decisão de DT-01; o socket como modo simples)
+  E quizzes, resultados e cópias da 4.0 continuam no navegador
+
+Cenário: regressão do jogo
+  Dado um quiz com imagens e capa personalizada
+  Quando rodo do começo ao fim em duas telas, depois em modo simples
+  Então fluxo, pontuação, ranking, importação pela planilha, exportação e restauração funcionam como na 4.0
+  E telão e celular ficam visualmente iguais à 4.0 (menos os controles retirados do telão)
+
+Cenário: carga
+  Então o loadtest de 250 participantes com 1 telão e 2 controles conectados termina com 0 erros
+  E o tempo de resposta não piora mais de 10% em relação à 4.0
+
+Cenário: regressão automatizada
+  Então npm test passa e nenhuma dependência nova foi adicionada
+```
+
+## Fora do escopo da 4.1 (aparecem nos mockups da CX §F; candidatos a 4.1.x ou depois, decisão do PM)
+- **Sessões de login persistentes após reinício do servidor** (M1 do QA 4.1, aceito pelo PM como limitação herdada da 4.0): hoje os logins do apresentador ficam só na memória do servidor; depois de um reinício (deploy ou Render Free "acordando"), notebook e celular precisam entrar de novo com a senha para a sala ser restaurada. Backlog futuro: manter os logins válidos depois do reinício, sem guardar segredo em texto claro.
+- Estado "Prepare-se" (contagem 3·2·1) e o botão "Pular contagem".
+- "+10 s" durante a pergunta.
+- "⏭ Pular ranking" e "🏆 Mostrar ranking" escolhidos na hora (hoje vale a regra do quiz).
+- Pódio revelado em sequência (3º → 2º → 1º) com "Revelar próximo lugar" e "Mostrar encerramento →".
+- "Mais rápidos", tempo médio e "% de acertos no geral".
+- Avatares com a inicial, setas de subida/descida no ranking, faixa "58% acertaram" no telão (mudam o palco; combinam com o tema da 4.2).
+- Faixa "Ao vivo agora" no /admin (fica com E07).
+
+## Critérios de homologação da 4.1 (bloqueiam a publicação)
+
+| # | Critério | Histórias |
+|---|---|---|
+| 1 | "Abrir sala" leva a "Como você vai apresentar?"; duas telas e modo simples abrem; o navegador lembra a última escolha | T01, T08 |
+| 2 | Telão projetado sem nenhum botão, aviso ou dado de operação; tela cheia pelo clique ou F; Espaço/P/F funcionam invisíveis | T03 |
+| 3 | Gabarito e votos parciais só no controle, **conferidos no payload** do telão | T02, T04 |
+| 4 | Notebook + celular comandando juntos: 20 toques duplos sem pular etapa nem reiniciar duas vezes | T05, T07 |
+| 5 | QR do controle: entra com login; recusado depois de usado, depois de 10 min e depois de gerar outro | T06 |
+| 6 | Reinício do servidor com telão + controle aqui + controle no celular: tudo volta; uma cópia, um ping e um resultado por navegador | T09 |
+| 7 | Telão, modo simples e celular do participante visualmente iguais à 4.0; `npm test`, E2E e loadtest 250 (1 telão + 2 controles) com 0 erros; `/api/version` = 4.1.0 | T08, T10 |
+
+## Verificação do investidor (pós-publicação; não bloqueia)
+Em 15 min, com o notebook ligado a uma TV e 2 celulares:
+1. Abrir a sala em duas telas.
+2. Pôr o telão em tela cheia.
+3. Abrir o controle no celular pelo QR.
+4. Rodar 3 perguntas alternando notebook e celular.
+5. Conferir que a TV nunca mostrou o gabarito nem os votos parciais.
+6. Repetir uma pergunta em modo simples.
+
+## Dúvidas em aberto da 4.1
+- **DT-01 (PM/CX), `/host/{código}` aberto sozinho:** quem abrir só o telão (link antigo, favorito, "Abrir telão" do Painel) fica sem botões. O PO propõe que, **antes do primeiro clique**, o aviso de tela cheia traga também um link pequeno "Abrir o controle nesta janela"; depois do clique ele some como o resto. A alternativa é abrir o modo simples quando não houver nenhum controle conectado. **PM/CX decidem.**
+- **DT-02 (PM), passador de slides no telão:** a decisão fala em Espaço, P e F. Passadores enviam PageDown/→ para a janela em foco, que costuma ser o telão (em tela cheia). O PO recomenda aceitar também PageDown e → no telão, com a mesma regra do Espaço.
+- **DT-03 (CX/PM), Espaço durante a pergunta:** o mockup do controle mostra "■ Encerrar tempo [Espaço]". Hoje o teclado não encerra a pergunta, para evitar encerramento por engano (regra de produto da 3.x). O PO manteve a regra de hoje (PT-06). Mudar exige decisão.
+- **DT-04 (CX), rótulos:** "Encerrar pergunta" (hoje) × "■ Encerrar tempo" (mockup). O PO manteve o atual (PT-05).
+- **DT-05 (CX), textos novos sem microcopy:** "Telão ainda não aberto", "Mostrar QR do controle", "vale por mais mm:ss", "O navegador bloqueou a janela do telão…", "O servidor reiniciou. A sala volta assim que…", "Esta sala não está disponível.", "Reabra o telão no notebook", "Como apresentar…". O PO propôs textos nos cenários; a CX revisa antes do Dev fechar as telas.
+- **DT-06 (Dev), medir R-01:** com só o controle no celular conectado por WebSocket (sem telão e sem ping), o Render Free dorme? Medir como na X06; se dormir, o controle no celular passa a fazer o ping (mudança pequena).
+- **Dependências:** T02/T05/T09 antes das telas. T01 precisa de T03, T04 e T08 prontos. T07 precisa de T04 e T06. Nada da 4.1 depende da 4.2.
 
 ---
 
@@ -601,10 +1290,11 @@ Em 10 min: abrir /admin, criar um quiz, editar, tentar excluir (conferir que o f
 | E01 | **4 abas numeradas com status** (Informações · Perguntas · Aparência · Regras; ✓ completa, ⚠ pendências), `role="tablist"` com setas; quiz novo abre em Informações, quiz existente em Perguntas. | M | Must |
 | E02 | **Barra de ações fixa e salvamento automático:** cabeçalho, abas e barra fixos; "✓ Salvo automaticamente às hh:mm"; Ctrl+S; pendências e "Abrir sala" na barra. | M | Must |
 | E03 | **Aba Perguntas em duas colunas:** lista à esquerda (arrastar para reordenar, ponto âmbar na incompleta) e pergunta aberta à direita; teclado e leitor de tela. | G | Must |
-| E04 | **Aba Aparência em duas colunas:** temas prontos (C02), logo, cores com selo de contraste, fonte; opções avançadas recolhidas; prévia ao vivo fixa do telão e do celular com os estados Sala, Pergunta e Resultado. | G | Must |
+| E04 | **Aba Aparência em duas colunas:** temas prontos (C02) no topo; abaixo, um **seletor de abas internas "Fundo · Logo · Texto"** que mostra **um grupo de opções por vez**; selo de contraste nas cores; opções avançadas recolhidas; à direita, prévia ao vivo **fixa** do telão e do celular, com os estados Sala, Pergunta e Resultado. **Decisão do investidor + PM (11/12/2026):** abas internas, não carrossel. O carrossel foi descartado porque esconde opções e é ruim por teclado e leitor de tela. Critérios para o detalhamento: as abas internas seguem o padrão acessível `role="tablist"` (setas, Home/End, `aria-selected`, painel com `aria-labelledby`); trocar de aba interna não perde o que foi preenchido; a prévia continua visível e atualizada ao trocar de grupo; um grupo com problema mostra ⚠ no próprio rótulo da aba (ex.: contraste baixo em "Texto"). | G | Must |
 | E05 | **Aba Regras:** configurações atuais (pontuação, resposta correta, pontuação individual, ranking, embaralhar) + "Mostrar pergunta e alternativas no celular" (C03). | P | Must |
 | E06 | **Layout responsivo das abas** em notebook (1280 px) e tablet; em 360 px as colunas viram uma só. | M | Should |
 | E07 | **Lista de quizzes:** busca, "Backup ▾" agrupando backup/restaurar e "⬇ Exportar" por quiz no menu "⋯". | M | Could |
 | E08 | Versão 4.3.0 e regressão (quizzes da 3.x e 4.x abrem e salvam iguais). | P | Must |
 
-**Dúvidas para o detalhamento:** (CX) texto e regra do status de cada aba; (Dev) salvamento automático sem botão "Salvar" (manter o botão como reserva?); (PM) E07 entra na 4.3 ou vira 4.3.x.
+**Ordem de entrega mantida:** 4.1 → 4.2 → 4.3.
+**Dúvidas para o detalhamento:** (CX) em qual grupo interno da Aparência fica cada campo atual (ex.: "Escurecer/clarear" em Fundo; "Fundo do logo" em Logo; cor do texto, fonte e tamanho em Texto) e onde ficam as "opções avançadas"; (CX) texto e regra do status de cada aba; (Dev) salvamento automático sem botão "Salvar" (manter o botão como reserva?); (PM) E07 entra na 4.3 ou vira 4.3.x.

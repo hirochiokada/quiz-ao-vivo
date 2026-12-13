@@ -278,18 +278,19 @@ test('H06: as 4 fontes servidas pelo próprio servidor como font/woff2, no teto 
   }
 });
 
-test('H10/X15/K10: versão 4.0.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
+test('H10/X15/K10/T10: versão 4.1.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
   const pkg = require('./package.json');
-  assert.strictEqual(pkg.version, '4.0.0');
+  assert.strictEqual(pkg.version, '4.1.0');
   const r = await fetch(`${base}/api/version`);
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { version: '4.0.0' });
+  assert.deepStrictEqual(await r.json(), { version: '4.1.0' });
   const fs = require('fs');
-  for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js']) {
+  for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js',
+    'live.js', 'control.html', 'control.js', 'launch.html']) { // + 4.1
     assert.ok(!fs.readFileSync(require('path').join(__dirname, f), 'utf8').includes(pkg.version), `${f} não pode ter a versão escrita à mão`);
   }
   // só o /admin busca a versão; telão, celular e prévia não
-  for (const f of ['host.html', 'host.js', 'play.html', 'play-ui.js', 'preview.html']) {
+  for (const f of ['host.html', 'host.js', 'live.js', 'control.html', 'control.js', 'launch.html', 'play.html', 'play-ui.js', 'preview.html']) {
     assert.ok(!fs.readFileSync(require('path').join(__dirname, f), 'utf8').includes('/api/version'), f);
   }
   assert.match(fs.readFileSync(require('path').join(__dirname, 'admin.html'), 'utf8'), /fetch\('\/api\/version'\)/);

@@ -81,18 +81,24 @@ const loginLimiter = createLoginLimiter({ maxAttempts: config.loginMaxAttempts, 
 setInterval(() => {
   loginLimiter.sweep();
   for (const [t, exp] of adminTokens) if (exp < Date.now()) { adminTokens.delete(t); revokeHostSockets(t); }
+  for (const [code, q] of controlQrs) if (q.exp < Date.now()) controlQrs.delete(code);
 }, 60e3).unref();
-// Telões autenticados com um token que deixou de valer (logout ou expirado) saem da sala do apresentador:
-// host:state e host:snapshot (com tokens e respostas dos participantes) só vão a quem tem token válido.
+// Telas do apresentador (telão, controles, modo simples) autenticadas com um token que deixou de valer (logout ou
+// expirado) saem da sala: host:state e host:snapshot (com tokens e respostas dos participantes) só vão a quem tem
+// token válido. A tela recebe "host:revoked" (o telão mostra só a mensagem neutra; o controle pede login).
 function revokeHostSockets(token) {
   for (const socket of io.sockets.sockets.values()) {
     if (!socket.data.host || socket.data.token !== token) continue;
-    const s = sessions.get(socket.data.hostCode);
-    if (s) socket.leave(s.hostRoom);
-    socket.data.host = false;
-    socket.data.hostCode = null;
-    socket.data.token = null;
+    leaveHostRoom(socket);
+    socket.emit('host:revoked');
   }
+}
+function leaveHostRoom(socket) {
+  const s = sessions.get(socket.data.hostCode);
+  if (s) s.removeScreen(socket);
+  socket.data.host = false;
+  socket.data.hostCode = null;
+  socket.data.token = null;
 }
 const tooManyAttempts = (res, retryAfterSec) => {
   const min = Math.max(1, Math.ceil(retryAfterSec / 60));
@@ -138,6 +144,7 @@ app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
 const iso = t => (t ? new Date(t).toISOString() : null);
 app.get('/api/sessions', requireAdmin, (req, res) => res.json(sessions.list().map(s => ({
   code: s.code, title: s.quiz.title, phase: s.phase, participants: s.participants.size,
+  displays: s.displaysCount(), // telões (ou modo simples) conectados: situação na tela de lançamento (T01)
   questions: s.questions.length, // total de perguntas da sessão (3.3.0, Painel: selo e importação)
   sessionId: s.sessionId,
   createdAt: iso(s.createdAt), startedAt: iso(s.startedAt), endedAt: iso(s.endedAt),
@@ -154,6 +161,36 @@ app.post('/api/sessions/restore', requireAdmin, bigJson, (req, res) => {
     res.status(e.status || 400).json({ error: e.status ? e.message : 'Não foi possível restaurar a sessão.' });
   }
 });
+// ---------------- QR do controle no celular (4.1, T06)
+// Token de uso único (192 bits), só na memória do servidor, válido por 10 min, um por sala (gerar outro invalida o
+// anterior). Vai no FRAGMENTO do link do QR (#c=...), que o navegador não envia ao servidor nem põe no Referer;
+// a página do controle lê, apaga da barra de endereço e envia no corpo de um POST autenticado (login do admin).
+// Nunca há uma URL GET pública com o token, e ele nunca é escrito no log.
+const CONTROL_QR_TTL = 10 * 60e3;
+const QR_EXPIRED_MSG = 'Este QR do controle expirou. Gere outro no notebook, em Sala aberta.';
+const controlQrs = new Map(); // código da sala -> { token, exp }
+const publicBase = req => PUBLIC_URL || `${req.protocol}://${req.get('host')}`;
+app.post('/api/sessions/:code/control-qr', requireAdmin, async (req, res) => {
+  const s = sessions.get(req.params.code);
+  if (!s) return res.status(404).json({ error: 'Sala não encontrada.', notFound: true });
+  const token = crypto.randomBytes(24).toString('base64url');
+  const exp = Date.now() + CONTROL_QR_TTL;
+  controlQrs.set(s.code, { token, exp });
+  const svg = await QRCode.toString(`${publicBase(req)}/controle/${s.code}#c=${token}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  res.set('Cache-Control', 'no-store').json({ svg, expiresAt: new Date(exp).toISOString(), ttlMs: CONTROL_QR_TTL });
+});
+app.post('/api/control-qr/redeem', requireAdmin, smallJson, (req, res) => {
+  const code = String((req.body && req.body.code) || '').toUpperCase();
+  const token = String((req.body && req.body.token) || '');
+  const q = controlQrs.get(code);
+  // usado, substituído, expirado, de outra sala ou anterior a um reinício: a mesma mensagem, sem revelar nada da sala
+  if (!q || !token || q.exp < Date.now() || !safeEqual(token, q.token) || !sessions.get(code)) {
+    return res.set('Cache-Control', 'no-store').status(410).json({ error: QR_EXPIRED_MSG, expired: true });
+  }
+  controlQrs.delete(code); // uso único
+  res.set('Cache-Control', 'no-store').json({ ok: true, code });
+});
+
 // ---------------- perguntas pela planilha (3.3.0)
 // Importa a aba Perguntas de um .xlsx na sessão em sala de espera. O arquivo vem como corpo binário (até 1 MB),
 // é lido só em memória e nunca gravado em disco. Tudo ou nada: com qualquer erro, a sessão não muda.
@@ -269,6 +306,7 @@ const page = f => (req, res) => res.sendFile(path.join(pub, f));
 const STATIC = {
   '/css/app.css': 'app.css', '/css/play.css': 'play.css',
   '/js/common.js': 'common.js', '/js/play-ui.js': 'play-ui.js', '/js/editor.js': 'editor.js', '/js/host.js': 'host.js',
+  '/js/live.js': 'live.js', '/js/control.js': 'control.js',
   '/js/contrast.js': 'contrast.js', '/js/branding.js': 'branding.js',
   '/exemplo.json': 'exemplo.json', '/favicon.svg': 'favicon.svg',
   // licenças das fontes (SIL OFL 1.1), distribuídas junto
@@ -291,7 +329,10 @@ app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', page('admin.html'));
 app.get('/admin/quiz/:id', page('editor.html'));
 app.get('/admin/preview/:id', page('preview.html'));
+// 4.1: "Como você vai apresentar?" (T01), telão (T03; ?modo=simples = uma tela só, T08) e controle (T04/T07)
+app.get('/admin/sala/:code', page('launch.html'));
 app.get('/host/:code', page('host.html'));
+app.get('/controle/:code', page('control.html'));
 // teste de carga: desligado por padrão (ENABLE_LOAD_TEST). A página é só uma casca; o código dos robôs
 // vem de uma rota que exige token de administrador válido, conferido no servidor.
 if (config.enableLoadTest) {
@@ -321,17 +362,42 @@ app.use((err, req, res, next) => {
 
 // ---------------- tempo real
 io.on('connection', socket => {
-  socket.on('host:watch', ({ code, token } = {}, ack) => {
+  // role (4.1, T02): "display" (telão, só exibição), "control" (controle) ou "simple" (modo simples, como a 4.0).
+  // Sem role ou desconhecido = "simple". snapshot: false = não recebe a cópia de segurança (controle no celular e
+  // abas de reserva do notebook, T09); sem o campo, recebe (compatível com a 4.0). remote: true = controle no celular
+  // (nunca recebe a cópia). O telão só recebe a cópia quando não há controle do notebook nem modo simples (B3).
+  socket.on('host:watch', ({ code, token, role, snapshot, remote } = {}, ack) => {
     if (!checkToken(token)) return ack && ack({ error: 'Faça login novamente.' });
     const s = sessions.get(code);
     if (!s) return ack && ack({ error: 'Sessão não encontrada (o servidor pode ter sido reiniciado).', notFound: true });
+    if (socket.data.host && socket.data.hostCode !== s.code) leaveHostRoom(socket);
     socket.data.host = true;
     socket.data.hostCode = s.code;
     socket.data.token = token;
-    socket.join(s.hostRoom);
-    socket.emit('host:state', s.hostView());
-    socket.emit('host:snapshot', s.snapshot()); // cópia de segurança imediata para o navegador do telão
+    // a cópia de segurança imediata para a aba dona sai de addScreen (syncBackup), só para quem pode recebê-la
+    const r = s.addScreen(socket, role, snapshot !== false, remote === true);
+    socket.emit('host:state', s.viewForRole(r));
     ack && ack({ ok: true });
+  });
+
+  // a aba dona da cópia mudou (Web Locks, T09): passa a receber (ou deixa de receber) a cópia de segurança
+  socket.on('host:backup', ({ on } = {}) => {
+    if (!socket.data.host || !checkToken(socket.data.token)) return;
+    const s = sessions.get(socket.data.hostCode);
+    if (s) s.setBackup(socket, !!on);
+  });
+  // N1: "Tentar de novo" do aviso "Cópia de segurança parada" (qualquer controle, inclusive o do celular)
+  socket.on('host:backup-retry', () => {
+    if (!socket.data.host || !checkToken(socket.data.token)) return;
+    const s = sessions.get(socket.data.hostCode);
+    if (s && s.roleFor(socket) && s.roleFor(socket) !== 'display') s.retryBackup();
+  });
+  // a aba dona informa se gravou a cópia e se salvou o resultado; o controle mostra (o telão nunca mostra).
+  // O telão só informa quando é ele quem guarda a cópia (B3): não muda a situação mostrada por um controle do notebook.
+  socket.on('host:report', (r = {}) => {
+    if (!socket.data.host || !checkToken(socket.data.token)) return;
+    const s = sessions.get(socket.data.hostCode);
+    if (s && s.canReport(socket)) s.setReport(r);
   });
 
   socket.on('host:action', ({ action, payload } = {}, ack) => {
@@ -339,10 +405,17 @@ io.on('connection', socket => {
     if (!checkToken(socket.data.token)) return ack && ack({ error: 'Faça login novamente.' }); // ex.: saiu no /admin
     const s = sessions.get(socket.data.hostCode);
     if (!s) return ack && ack({ error: 'Sessão não encontrada.' });
-    try { s.action(action, payload); ack && ack({ ok: true }); } catch (e) {
+    // T02: o telão só executa os atalhos de reserva (avançar com a etapa, pausar e retomar)
+    if (!s.canDo(s.roleFor(socket), action, payload)) return ack && ack({ error: 'Não autorizado.' });
+    try {
+      const done = s.action(action, payload);
+      // T05: repetido por outro controle (etapa já mudou) = ignorado, sem erro
+      ack && ack(done === false ? { ok: true, ignored: true } : { ok: true });
+    } catch (e) {
       console.error(e); ack && ack({ error: 'Falha ao executar a ação.' });
     }
   });
+
 
   socket.on('join', ({ code, name, token } = {}, ack) => {
     if (typeof ack !== 'function') return;
@@ -362,6 +435,7 @@ io.on('connection', socket => {
   socket.on('disconnect', () => {
     const s = socket.data.code && sessions.get(socket.data.code);
     if (s) s.detach(socket);
+    if (socket.data.host) leaveHostRoom(socket); // a situação do telão muda na hora para os controles
   });
 });
 
@@ -370,4 +444,5 @@ if (require.main === module) {
   server.listen(PORT, () => console.log(`QuizHiro ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
     (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
 }
-module.exports = { app, server, io };
+// controlQrsForTest: o mapa dos QR do controle, só para os testes conferirem uso único e validade (roles.test.js)
+module.exports = { app, server, io, controlQrsForTest: controlQrs };

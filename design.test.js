@@ -83,7 +83,9 @@ test('fórmula de contraste: valores conhecidos da WCAG', () => {
 });
 
 // Arquivos do palco (telão, celular, prévia) + app.css fora do :root
-const STAGE_FILES = ['host.html', 'host.js', 'play.css', 'play-ui.js', 'play.html', 'preview.html'];
+// 4.1: live.js (conexão comum ao telão, ao modo simples e ao controle) é carregado pelo telão: entra na lista do palco.
+// control.html/control.js e launch.html são área do apresentador (PT-03), com o escopo vermelho: não entram.
+const STAGE_FILES = ['host.html', 'host.js', 'live.js', 'play.css', 'play-ui.js', 'play.html', 'preview.html'];
 const COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\(/;
 const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
@@ -117,7 +119,8 @@ test('H07 e DoD 12: nenhum texto do palco com opacity (exceções listadas)', ()
 });
 
 test('DoD 15: nenhuma referência a domínio externo nas páginas, estilos e scripts do navegador', () => {
-  const files = ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'app.css', 'play.css', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'contrast.js', 'branding.js'];
+  const files = ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'app.css', 'play.css', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'contrast.js', 'branding.js',
+    'live.js', 'control.html', 'control.js', 'launch.html']; // 4.1
   const bad = [];
   for (const f of files) {
     stripComments(read(f)).split('\n').forEach((line, i) => {
@@ -212,8 +215,8 @@ test('H06: só a fonte escolhida é usada no palco (por variável da capa); nenh
   assert.match(appCss, /\.pv-card, \.mini-card \{ font-family: var\(--font-sans\); \}/); // cartão branco do celular fica na Atkinson
 });
 // ---------------- 3.2.0: logo novo (Conceito B, "Q de votos"), docs/backlog-v3.2.md
-const PAGES_6 = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'host.html', 'play.html'];
-const HEADER_PAGES = ['admin.html', 'editor.html', 'preview.html', 'stress.html'];
+const PAGES_6 = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'host.html', 'play.html', 'control.html', 'launch.html']; // + 4.1
+const HEADER_PAGES = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'control.html', 'launch.html']; // + 4.1 (controle e lançamento)
 const LOGO_COLORS = { '--logo-1': '#3b3fd8', '--logo-2': '#c8303a', '--logo-3': '#e9a100', '--logo-4': '#8e4ec6', '--logo-ink': '#14142b' };
 const logoLink = f => { const m = /<a class="logo" href="\/admin">([\s\S]*?)<\/a>/.exec(read(f)); assert.ok(m, `${f}: link .logo`); return m[1]; };
 const textOf = html => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
@@ -349,7 +352,8 @@ test('K03: tokens da marca no :root com os valores da CX §D; palco e --color-pr
 });
 
 test('K03: escopo da área do apresentador só em admin.html e editor.html; palco não cita os tokens novos', () => {
-  for (const f of ['admin.html', 'editor.html']) assert.match(read(f), /<body class="presenter-area">/, f);
+  for (const f of ['admin.html', 'editor.html', 'launch.html']) assert.match(read(f), /<body class="presenter-area">/, f);
+  assert.match(read('control.html'), /<body class="presenter-area ctl-page">/, 'controle: área do apresentador (4.1, PT-03)');
   for (const f of ['host.html', 'play.html', 'preview.html', 'stress.html']) assert.doesNotMatch(read(f), /presenter-area/, f);
   for (const f of STAGE_FILES) assert.doesNotMatch(read(f), QH_TOKEN_RE, `${f} não pode citar os tokens --qh-*`);
   const scope = /body\.presenter-area \{([^}]*)\}/.exec(appCss);
@@ -390,14 +394,16 @@ test('K05: diálogos de perigo abrem com foco em "Cancelar", alertdialog, Esc fe
   assert.match(common, /danger-solid"><span aria-hidden="true">🗑<\/span> Excluir selecionados/);
   assert.doesNotMatch(common, /style="background:var\(--danger\)/, 'o sólido de perigo vem da classe .danger-solid');
   // todas as chamadas de perigo usam "verbo + objeto" (nunca "OK", "Confirmar" ou só o verbo)
-  const calls = ['admin.html', 'editor.js', 'host.js'].flatMap(f => [...read(f).matchAll(/confirmDialog\((?:(?!confirmDialog\()[\s\S]){0,400}?'([^']+)', true[,)]/g)].map(m => [f, m[1]]));
+  const calls = ['admin.html', 'editor.js', 'host.js', 'control.js', 'live.js'].flatMap(f => [...read(f).matchAll(/confirmDialog\((?:(?!confirmDialog\()[\s\S]){0,400}?'([^']+)', true[,)]/g)].map(m => [f, m[1]]));
   assert.ok(calls.length >= 7, `chamadas de perigo encontradas: ${calls.length}`);
   for (const [f, label] of calls) {
     assert.ok(label && /^\S+ \S+/.test(label) && !/^(OK|Confirmar)$/.test(label), `${f}: botão "${label}"`);
   }
   for (const v of ['Excluir quiz', 'Excluir resultado', 'Descartar cópia']) assert.ok(read('admin.html').includes(`'${v}', true`), v);
   assert.ok(read('editor.js').includes("'Excluir pergunta', true"));
-  for (const v of ['Encerrar quiz', 'Remover participante', 'Reiniciar sessão']) assert.ok(read('host.js').includes(`'${v}', true`), v);
+  // 4.1: o modo simples (host.js) e o controle (control.js) pedem confirmação; "Reiniciar sessão" fica em live.js (comum aos dois)
+  for (const f of ['host.js', 'control.js']) for (const v of ['Encerrar quiz', 'Remover participante']) assert.ok(read(f).includes(`'${v}', true`), `${f}: ${v}`);
+  assert.ok(read('live.js').includes("'Reiniciar sessão', true"), 'Reiniciar sessão');
   // texto da CX para "Excluir quiz"
   assert.match(read('admin.html'), /`As \$\{n\} perguntas e a aparência serão apagadas`/);
   assert.match(read('admin.html'), /\$\{what\} deste navegador\. Não dá para desfazer\. Os resultados já salvos continuam em Resultados\./);
@@ -511,7 +517,7 @@ test('QA 4.0 D4/D5: faixa de erro sempre visível na barra inferior, foco volta 
   for (const m of ed.matchAll(/(?<!function |await )save\(\)(.{0,60})/g)) assert.match(m[1], /\.catch\(|\.then\(.*/, `save() sem tratamento: ${m[0]}`);
 });
 
-test('QA 4.0 D6: "Reiniciar sem salvar" (telão) com ícone, como os demais botões de perigo', () => {
-  assert.match(read('host.js'), /\{ value: 'nosave', label: 'Reiniciar sem salvar', danger: true, icon: '↻' \}/);
+test('QA 4.0 D6: "Reiniciar sem salvar" (modo simples e controle, em live.js desde a 4.1) com ícone, como os demais botões de perigo', () => {
+  assert.match(read('live.js'), /\{ value: 'nosave', label: 'Reiniciar sem salvar', danger: true, icon: '↻' \}/);
   assert.match(read('common.js'), /\$\{c\.icon \? `<span aria-hidden="true">\$\{esc\(c\.icon\)\}<\/span> ` : ''\}/);
 });
