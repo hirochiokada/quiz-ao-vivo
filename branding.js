@@ -22,12 +22,13 @@
   });
   const SCALE_MIN = 80, SCALE_MAX = 200, OVERLAY_MAX = 60;
   // 4.2 (C02): temas prontos, como DADOS (do mesmo jeito que SUGGESTIONS). Cores sólidas (DC-02); "custom" = Minha cor.
-  // Claro = o palco padrão da 4.1 (--stage-*). QuizHiro é só uma paleta (vinho): não põe o logo do produto no palco (PC-07).
+  // Claro = o palco padrão da 4.1 (--stage-*). KaHiro é só uma paleta (vinho): não põe o logo do produto no palco (PC-07).
+  // Rebranding: o produto virou KaHiro, mas a CHAVE interna do tema segue `quizhiro` (quizzes já salvos guardam essa chave); só o nome exibido mudou.
   const THEMES = Object.freeze({
     claro: Object.freeze({ name: 'Claro', bg: DEFAULT_BG, textColor: DEFAULT_INK }),
     noite: Object.freeze({ name: 'Noite', bg: '#1a1240', textColor: '#ffffff' }),
     oceano: Object.freeze({ name: 'Oceano', bg: '#0e4d64', textColor: '#ffffff' }),
-    quizhiro: Object.freeze({ name: 'QuizHiro', bg: '#7a0f24', textColor: '#ffffff' }),
+    quizhiro: Object.freeze({ name: 'KaHiro', bg: '#7a0f24', textColor: '#ffffff' }),
   });
   const CUSTOM = 'custom', CUSTOM_NAME = 'Minha cor';
   const THEME_IDS = Object.freeze([...Object.keys(THEMES), CUSTOM]);

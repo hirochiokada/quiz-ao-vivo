@@ -32,7 +32,7 @@ function toCsv(result) {
 
 async function toXlsx(result) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'QuizHiro';
+  wb.creator = 'KaHiro';
   const bold = { bold: true, color: { argb: 'FFFFFFFF' } };
   const fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F46E5' } };
 

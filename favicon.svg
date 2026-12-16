@@ -1,19 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
-  <title id="t">QuizHiro</title>
+  <title id="t">KaHiro</title>
+  <defs>
+    <!-- faixas horizontais duras: azul, vermelho, amarelo, roxo (as 4 cores do logo) -->
+    <linearGradient id="q" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="58">
+      <stop offset="0" class="c1"/><stop offset=".25" class="c1"/>
+      <stop offset=".25" class="c2"/><stop offset=".5" class="c2"/>
+      <stop offset=".5" class="c3"/><stop offset=".75" class="c3"/>
+      <stop offset=".75" class="c4"/><stop offset="1" class="c4"/>
+    </linearGradient>
+  </defs>
   <style>
-    .s { fill: none; stroke-width: 10; }
-    .s1 { stroke: #3b3fd8; } .s2 { stroke: #c8303a; } .s3 { stroke: #e9a100; } .s4 { stroke: #8e4ec6; }
-    .tail { stroke: #14142b; }
+    .bg { fill: #ffffff; stroke: #e4e4ee; stroke-width: 1; }
+    .c1 { stop-color: #3b3fd8; } .c2 { stop-color: #c8303a; } .c3 { stop-color: #e9a100; } .c4 { stop-color: #8e4ec6; }
     @media (prefers-color-scheme: dark) {
-      .s1 { stroke: #a9abff; }
-      .tail { stroke: #ffffff; }
+      .bg { fill: #14142b; stroke: #14142b; }
+      .c1 { stop-color: #a9abff; }
     }
   </style>
-  <g transform="rotate(-90 28 28)">
-    <circle class="s s1" cx="28" cy="28" r="19" stroke-dasharray="44.25 200"/>
-    <circle class="s s2" cx="28" cy="28" r="19" stroke-dasharray="26.35 200" stroke-dashoffset="-47.75"/>
-    <circle class="s s3" cx="28" cy="28" r="19" stroke-dasharray="20.38 200" stroke-dashoffset="-77.60"/>
-    <circle class="s s4" cx="28" cy="28" r="19" stroke-dasharray="14.41 200" stroke-dashoffset="-101.48"/>
-  </g>
-  <line class="tail" x1="38.5" y1="38.5" x2="55" y2="55" stroke-width="9" stroke-linecap="round"/>
+  <rect class="bg" x="1" y="1" width="62" height="62" rx="14"/>
+  <path d="M21 22.5C21 15 26 11 32 11C38.5 11 43 15 43 21C43 28 32 29.5 32 39" fill="none" stroke="url(#q)" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="32" cy="52" r="5" fill="url(#q)"/>
 </svg>

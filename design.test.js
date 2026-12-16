@@ -234,47 +234,49 @@ test('L01: as 6 páginas têm o <link rel="icon"> do favicon SVG', () => {
   for (const f of PAGES_6) assert.match(read(f), /<head>[\s\S]*<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">[\s\S]*<\/head>/, f);
 });
 
-test('L01: favicon.svg é o ícone do Conceito B, com troca de cor em aba escura e sem URL externa nem fonte', () => {
+test('L01/K4: favicon.svg é um "?" em 4 cores (faixas duras), path (sem <text>), com troca de cor em aba escura e sem URL externa nem fonte', () => {
   const svg = read('favicon.svg');
   assert.match(svg, /viewBox="0 0 64 64"/);
-  for (const c of ['#3b3fd8', '#c8303a', '#e9a100', '#8e4ec6', '#14142b']) assert.ok(svg.includes(c), c);
-  assert.match(svg, /@media \(prefers-color-scheme: dark\)[\s\S]*#a9abff[\s\S]*#ffffff/);
-  assert.doesNotMatch(svg, /url\(|href=|@import|@font-face|font-family|<text/);
+  assert.match(svg, /<title id="t">KaHiro<\/title>/);
+  for (const c of ['#3b3fd8', '#c8303a', '#e9a100', '#8e4ec6']) assert.ok(svg.includes(c), c);
+  assert.match(svg, /<path /);
+  assert.match(svg, /<linearGradient[\s\S]*<\/linearGradient>/);
+  assert.match(svg, /@media \(prefers-color-scheme: dark\)[\s\S]*#a9abff/);
+  assert.doesNotMatch(svg, /url\((?!#)|href=|@import|@font-face|font-family|<text/);
   assert.doesNotMatch(svg, /#0b7f3e|--opt-4/); // sem verde
 });
 
-test('L02/K02: header das 4 telas com o "Q" (símbolo de 28 px) seguido de "uiz" e "Hiro" em texto; bolinha antiga removida', () => {
+test('L02/K02 (4.4): header das telas só com o wordmark "Ka" + "Hiro" + "?" (sem símbolo Q); bolinha antiga removida', () => {
   for (const f of HEADER_PAGES) {
-    assert.doesNotMatch(read(f), /class="dot"/, f);
+    assert.doesNotMatch(read(f), /class="dot"|logo-mark/, f);
     const inner = logoLink(f);
-    const svg = (/<svg[\s\S]*?<\/svg>/.exec(inner) || [''])[0];
-    assertMark(svg, 28, f);
-    assert.ok(inner.indexOf('<svg') < inner.indexOf('wm-uiz'), `${f}: símbolo antes do wordmark`);
-    // "uiz" e "Hiro" sem espaço entre eles (lidos como "QuizHiro"); o wordmark visível é aria-hidden (nome vem do sr-only)
-    assert.match(inner, /<span class="wm" aria-hidden="true"><span class="wm-uiz">uiz<\/span><span class="wm-hiro">Hiro<\/span><\/span>/, f);
-    assert.doesNotMatch(inner, /<img|®|™|wm-ao/, f);
+    assert.doesNotMatch(inner, /<svg/, f);
+    // "Ka", "Hiro" e "?" sem espaço entre eles; o wordmark visível é aria-hidden (nome vem do sr-only)
+    assert.match(inner, /<span class="wm" aria-hidden="true"><span class="wm-ka">Ka<\/span><span class="wm-hiro">Hiro<\/span><span class="wm-q">\?<\/span><\/span>/, f);
+    assert.doesNotMatch(inner, /<img|®|™|wm-ao|wm-uiz/, f);
   }
-  assert.doesNotMatch(appCss, /\.wm-ao/, 'a classe .wm-ao deixou de existir');
+  assert.doesNotMatch(appCss, /\.wm-ao|\.wm-uiz|\.logo-mark/, 'classes antigas deixaram de existir');
   assert.doesNotMatch(appCss, /\.logo \.dot/);
   // tokens próprios do logo, em hexadecimal fixo (não seguem --opt-* nem a marca do cliente)
   for (const [k, v] of Object.entries(LOGO_COLORS)) assert.strictEqual(tokens[k], v, k);
-  for (let i = 0; i <= 4; i++) assert.ok(appCss.includes(`.logo-mark .m${i} { stroke: var(${i ? '--logo-' + i : '--logo-ink'}); }`), `regra .logo-mark .m${i}`);
-  // wordmark (4.0, K02): estilo só em app.css, Montserrat; "uiz" 700 e "Hiro" 900; 1,5 rem; sem caixa alta
+  // wordmark: estilo só em app.css, Montserrat; "Ka" 700 e "Hiro" 900; "?" 900 com as 4 cores em faixas duras; sem caixa alta
   assert.match(appCss, /\.logo \.wm \{[^}]*font-family: "Montserrat", var\(--font-sans\);[^}]*\}/);
-  assert.match(appCss, /\.logo \.wm-uiz \{[^}]*font-weight: 700;[^}]*color: var\(--ink\);[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-ka \{[^}]*font-weight: 700;[^}]*color: var\(--ink\);[^}]*\}/);
   assert.match(appCss, /\.logo \.wm-hiro \{[^}]*font-weight: 900;[^}]*color: var\(--qh-red\);[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-q \{[^}]*font-weight: 900;[^}]*color: var\(--logo-1\);[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-q \{[^}]*linear-gradient\(180deg, var\(--logo-1\) 0 25%, var\(--logo-2\) 25% 50%, var\(--logo-3\) 50% 75%, var\(--logo-4\) 75% 100%\);[^}]*background-clip: text;/);
   assert.match(appCss, /\.logo \{[^}]*font-size: 1\.5rem;[^}]*\}/);
   for (const m of appCss.matchAll(/\.logo[^{]*\{[^}]*\}/g)) assert.doesNotMatch(m[0], /text-transform/);
 });
 
 // nome acessível: texto do link sem o que está em aria-hidden (símbolo e wordmark visível)
 const accName = html => textOf(html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<span class="wm" aria-hidden="true">[\s\S]*<\/span>/, ''));
-test('L03/K02: link do logo com nome acessível "QuizHiro", sem aria-label, símbolo aria-hidden e 44 px de toque', () => {
+test('L03/K02: link do logo com nome acessível "KaHiro", sem aria-label, wordmark aria-hidden e 44 px de toque', () => {
   for (const f of HEADER_PAGES) {
-    assert.strictEqual(accName(logoLink(f)), 'QuizHiro', f);
-    assert.match(logoLink(f), /<span class="sr-only">QuizHiro<\/span>/, f);
+    assert.strictEqual(accName(logoLink(f)), 'KaHiro', f);
+    assert.match(logoLink(f), /<span class="sr-only">KaHiro<\/span>/, f);
     assert.doesNotMatch(read(f), /<a class="logo"[^>]*aria-label/, f);
-    assert.match(logoLink(f), /<svg[^>]*aria-hidden="true"/, f);
+    assert.match(logoLink(f), /<span class="wm" aria-hidden="true">/, f);
   }
   assert.match(appCss, /\.logo \{[^}]*min-height: var\(--tap-min\);[^}]*\}/);
 });
@@ -285,51 +287,47 @@ test('L04: barra do topo pode ir para a segunda linha e itens não quebram', () 
   assert.match(appCss, /\.badge \{[^}]*white-space: nowrap;[^}]*\}/);
 });
 
-test('L05: símbolo de 32 px, aria-hidden, acima de "Entrar no quiz" só na tela de código do celular', () => {
+test('L05 (4.4): tela de código do celular mostra o wordmark "KaHiro?" acima de "Entrar no quiz"; nenhuma outra tela do celular/telão', () => {
   const play = read('play.html');
   const code = /function screenCode\(err\) \{([\s\S]*?)\n\}/.exec(play)[1];
-  const svg = (/<svg[\s\S]*?<\/svg>/.exec(code) || [''])[0];
-  assertMark(svg, 32, 'play.html (screenCode)');
-  assert.ok(code.indexOf('<svg') < code.indexOf('<h1>Entrar no quiz</h1>'), 'símbolo acima do título');
-  assert.ok(Buffer.byteLength(svg) <= 1024, `SVG inline com ${Buffer.byteLength(svg)} bytes`);
-  assert.doesNotMatch(code, /Quiz ao Vivo|class="wm/, 'sem wordmark no celular');
-  // só na tela de código: nenhuma outra tela do celular nem do telão leva o símbolo do produto
-  assert.strictEqual((play.match(/<svg class="logo-mark/g) || []).length, 1, 'play.html');
+  assert.match(code, /<div class="logo pv-brand"><span class="sr-only">KaHiro<\/span><span class="wm" aria-hidden="true"><span class="wm-ka">Ka<\/span><span class="wm-hiro">Hiro<\/span><span class="wm-q">\?<\/span><\/span><\/div>/);
+  assert.ok(code.indexOf('class="wm"') < code.indexOf('<h1>Entrar no quiz</h1>'), 'wordmark acima do título');
+  assert.doesNotMatch(play, /logo-mark|<svg/, 'sem símbolo Q');
+  assert.strictEqual((play.match(/class="wm"/g) || []).length, 1, 'play.html');
   for (const f of ['play-ui.js', 'host.html', 'host.js', 'branding.js']) assert.doesNotMatch(read(f), /logo-mark|class="wm/, f);
 });
 
-// ---------------- 4.0.0 "QuizHiro + vermelho" (docs/backlog-v4.md, K01 a K10)
+// ---------------- 4.0.0 "identidade vermelha" (docs/backlog-v4.md, K01 a K10)
 const QH = { '--qh-red': '#c8102e', '--qh-red-hover': '#a30d25', '--qh-red-soft': '#fdecee', '--qh-on-red': '#ffffff', '--qh-on-red-2': '#ffd9de' };
 const QH_TOKEN_RE = /--qh-/;
 
-test('K01: títulos das abas e favicon com o nome QuizHiro; celular continua "Participar do quiz"', () => {
+test('K01: títulos das abas e favicon com o nome KaHiro; celular continua "Participar do quiz"', () => {
   const titles = {
-    'admin.html': 'QuizHiro · Administração', 'editor.html': 'Editar quiz · QuizHiro', 'host.html': 'Apresentação · QuizHiro',
-    'preview.html': 'Pré-visualização · QuizHiro', 'stress.html': 'Teste de carga · QuizHiro', 'play.html': 'Participar do quiz',
+    'admin.html': 'KaHiro · Administração', 'editor.html': 'Editar quiz · KaHiro', 'host.html': 'Apresentação · KaHiro',
+    'preview.html': 'Pré-visualização · KaHiro', 'stress.html': 'Teste de carga · KaHiro', 'play.html': 'Participar do quiz',
   };
   for (const [f, t] of Object.entries(titles)) assert.strictEqual((/<title>([^<]*)<\/title>/.exec(read(f)) || [])[1], t, f);
-  assert.match(read('favicon.svg'), /<title id="t">QuizHiro<\/title>/);
-  assert.match(read('admin.html'), /textContent = `QuizHiro \$\{v\.version\}`/, 'rodapé do /admin');
-  assert.match(read('server.js'), /`QuizHiro \$\{APP_VERSION\} rodando em/, 'log de inicialização');
+  assert.match(read('favicon.svg'), /<title id="t">KaHiro<\/title>/);
+  assert.match(read('admin.html'), /textContent = `KaHiro \$\{v\.version\}`/, 'rodapé do /admin');
+  assert.match(read('server.js'), /`KaHiro \$\{APP_VERSION\} rodando em/, 'log de inicialização');
   assert.match(read('server.js'), /res\.attachment\('modelo-quizhiro\.xlsx'\)/);
-  for (const f of ['export.js', 'sheet.js']) assert.match(read(f), /wb\.creator = 'QuizHiro';/, f);
-  assert.match(read('sheet.js'), /crie o quiz no QuizHiro/);
+  for (const f of ['export.js', 'sheet.js']) assert.match(read(f), /wb\.creator = 'KaHiro';/, f);
+  assert.match(read('sheet.js'), /crie o quiz no KaHiro/);
   const pkg = require('./package.json');
   assert.strictEqual(pkg.name, 'quiz-ao-vivo', 'nome técnico do pacote não muda (PK-04)');
-  assert.match(pkg.description, /^QuizHiro/);
-  assert.match(read('README.md'), /^# QuizHiro\n/);
+  assert.match(pkg.description, /^KaHiro/);
+  assert.match(read('README.md'), /^# KaHiro\n/);
   assert.match(read('README.md'), /modelo-quizhiro\.xlsx/);
   // backup continua compatível (PK-04)
   assert.match(read('admin.html'), /app: 'quiz-ao-vivo'/);
 });
 
-test('K01: nenhum "Quiz ao Vivo" nos arquivos do produto (fora as exceções da PK-04/PK-07) e nenhum "KaHiro"', () => {
+test('K01: nenhum "Quiz ao Vivo" nos arquivos do produto (fora as exceções da PK-04/PK-07)', () => {
   const files = fs.readdirSync(__dirname).filter(f => /\.(html|js|css|json|md|svg)$|^Dockerfile$/.test(f) && !/\.test\.js$|^package-lock\.json$/.test(f));
   files.push(...fs.readdirSync(path.join(__dirname, 'tools')).map(f => 'tools/' + f).filter(f => /\.js$/.test(f)));
   const bad = [];
   for (const f of files) {
     read(f).split('\n').forEach((line, i) => {
-      if (/kahiro/i.test(line)) bad.push(`${f}:${i + 1}: KaHiro`);
       if (!/quiz ao vivo/i.test(line)) return;
       if (f === 'admin.html' && /quando um quiz ao vivo é encerrado/.test(line)) return; // frase descritiva (PK-07)
       if (f === 'README.md' && /se chamava "Quiz ao Vivo"/.test(line)) return;       // menção histórica
@@ -375,9 +373,9 @@ test('K03 (PK-03): miniatura do celular no editor usa o botão do palco, não o 
 
 test('K04: cabeçalho vermelho, logo negativo com placa branca, anel de foco duplo, selos neutros e capa padrão clara', () => {
   assert.match(appCss, /\.presenter-area \.topbar \{[^}]*background: var\(--qh-red\);/);
-  assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-uiz \{ color: var\(--qh-on-red-2\); \}/);
+  assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-ka \{ color: var\(--qh-on-red-2\); \}/);
   assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-hiro \{ color: var\(--qh-on-red\); \}/);
-  assert.match(appCss, /\.presenter-area \.topbar \.logo-mark \{[^}]*background: var\(--surface\);[^}]*border-radius: 30%;/);
+  assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-q \{[^}]*, var\(--surface\);[^}]*border-radius: 30%;/); // "?" colorido em placa branca
   assert.match(appCss, /body\.presenter-area :focus-visible \{ outline: 2px solid var\(--focus-ring\); outline-offset: 2px; box-shadow: 0 0 0 2px var\(--surface\); \}/);
   assert.match(appCss, /\.presenter-area \.badge:not\(\.ok\):not\(\.warn\):not\(\.bad\) \{ background: var\(--surface-2\); color: var\(--ink-2\); \}/);
   assert.match(appCss, /\.quiz-card \.cover \{[^}]*background: linear-gradient\(135deg, var\(--surface-2\), var\(--surface\)\);/);

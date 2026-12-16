@@ -1,5 +1,5 @@
 'use strict';
-// Servidor do QuizHiro.
+// Servidor do KaHiro.
 // Não grava nada em disco: os quizzes ficam no navegador do apresentador e são enviados
 // ao iniciar uma sessão. Assim funciona em hospedagens gratuitas (ex.: Render), cujo disco é apagado.
 const fs = require('fs');
@@ -441,7 +441,7 @@ io.on('connection', socket => {
 
 // os testes importam o módulo e sobem o servidor numa porta livre
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`QuizHiro ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
+  server.listen(PORT, () => console.log(`KaHiro ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
     (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
 }
 // controlQrsForTest: o mapa dos QR do controle, só para os testes conferirem uso único e validade (roles.test.js)

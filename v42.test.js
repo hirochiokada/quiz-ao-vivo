@@ -40,11 +40,11 @@ const end = s => { if (s.phase !== 'ended') s.action('end'); };
 test('C02 (a): temas prontos com os valores do PM (DC-02, cor sólida); Claro = palco padrão da 4.1', () => {
   assert.deepStrictEqual(B.THEME_IDS, ['claro', 'noite', 'oceano', 'quizhiro', 'custom']);
   assert.deepStrictEqual(Object.fromEntries(Object.entries(B.THEMES).map(([k, t]) => [k, [t.name, t.bg, t.textColor]])), {
-    claro: ['Claro', '#ffffff', '#14142b'], noite: ['Noite', '#1a1240', '#ffffff'], oceano: ['Oceano', '#0e4d64', '#ffffff'], quizhiro: ['QuizHiro', '#7a0f24', '#ffffff'],
+    claro: ['Claro', '#ffffff', '#14142b'], noite: ['Noite', '#1a1240', '#ffffff'], oceano: ['Oceano', '#0e4d64', '#ffffff'], quizhiro: ['KaHiro', '#7a0f24', '#ffffff'],
   });
   assert.strictEqual(B.THEMES.claro.bg, token('--stage-bg'));
   assert.strictEqual(B.THEMES.claro.textColor, token('--stage-ink'));
-  assert.notStrictEqual(B.THEMES.quizhiro.bg, token('--qh-red'), 'QuizHiro em vinho, não no vermelho da marca');
+  assert.notStrictEqual(B.THEMES.quizhiro.bg, token('--qh-red'), 'KaHiro em vinho, não no vermelho da marca');
   assert.strictEqual(B.CUSTOM_NAME, 'Minha cor');
   // quiz novo começa no Claro
   assert.strictEqual(B.DEFAULTS.theme, 'claro');
@@ -74,7 +74,7 @@ test('C02 (a): em cada tema, texto ≥ 4,5:1; cada alternativa ≥ 3:1 contra o 
       }
     });
   }
-  // os casos que o PO calculou: A no QuizHiro; A e D no Oceano
+  // os casos que o PO calculou: A no KaHiro (chave quizhiro); A e D no Oceano
   assert.ok(B.optionRings('#7a0f24', OPT).includes(1));
   assert.ok(B.optionRings('#0e4d64', OPT).includes(1) && B.optionRings('#0e4d64', OPT).includes(4));
   // o contorno existe no CSS para as 6 alternativas, na cor do texto do tema
@@ -95,7 +95,7 @@ test('C02: tema pronto força as cores; "Minha cor" guarda as cores; imagem só 
   // Claro com logo e fonte: o tema é Claro (cores do palco padrão), com logo e fonte
   const claro = B.publicView({ enabled: true, theme: 'claro', logo: img, font: 'oswald' }, 'player');
   assert.deepStrictEqual([claro.theme, claro.bg, claro.font, claro.logo], ['claro', '#ffffff', 'oswald', img]);
-  // QuizHiro é só uma paleta (PC-07): nenhum campo de logo do produto
+  // KaHiro é só uma paleta (PC-07): nenhum campo de logo do produto
   assert.strictEqual(B.publicView({ enabled: true, theme: 'quizhiro' }, 'player').logo, null);
 });
 
@@ -436,15 +436,15 @@ test('C08 (f): celular nunca recebe gabarito antes da revelação; com a regra d
 });
 
 // ---------- (g) C07: logo do produto só na tela de código
-test('C07 (g): o símbolo do produto só aparece em screenCode; nada de "QuizHiro" dentro do quiz no celular', () => {
+test('C07 (g): o wordmark do produto só aparece em screenCode; nada de "KaHiro" dentro do quiz no celular', () => {
   const play = read('play.html'), ui = read('play-ui.js');
-  assert.strictEqual((play.match(/class="logo-mark"/g) || []).length, 1);
+  assert.strictEqual((play.match(/class="wm"/g) || []).length, 1);
   const codeFn = play.slice(play.indexOf('function screenCode'), play.indexOf('async function screenName'));
-  assert.match(codeFn, /class="logo-mark"[^>]*aria-hidden="true"/);
-  assert.doesNotMatch(play.replace(codeFn, ''), /logo-mark|QuizHiro|class="wm/);
-  assert.doesNotMatch(ui, /logo-mark|QuizHiro|class="wm/);
+  assert.match(codeFn, /class="logo pv-brand"><span class="sr-only">KaHiro<\/span><span class="wm" aria-hidden="true">/);
+  assert.doesNotMatch(play.replace(codeFn, ''), /logo-mark|KaHiro|class="wm/);
+  assert.doesNotMatch(ui, /logo-mark|KaHiro|class="wm/);
   assert.match(play, /<title>Participar do quiz<\/title>/);
-  // o tema pronto "QuizHiro" é só paleta: nenhum código especial no palco
+  // o tema pronto "KaHiro" é só paleta: nenhum código especial no palco
   for (const f of ['play-ui.js', 'play.css']) assert.doesNotMatch(read(f), /quizhiro/i, f);
   assert.doesNotMatch(read('host.js'), /'quizhiro'|theme === /, 'nenhum caso especial de tema no telão');
 });

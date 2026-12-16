@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sala aberta · QuizHiro</title>
+<title>Sala aberta · KaHiro</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="presenter-area">
 <header class="topbar"><div class="inner">
-  <a class="logo" href="/admin"><svg class="logo-mark" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true" focusable="false"><g transform="rotate(-90 28 28)" fill="none" stroke-width="10"><circle class="m1" cx="28" cy="28" r="19" stroke-dasharray="44.25 200"/><circle class="m2" cx="28" cy="28" r="19" stroke-dasharray="26.35 200" stroke-dashoffset="-47.75"/><circle class="m3" cx="28" cy="28" r="19" stroke-dasharray="20.38 200" stroke-dashoffset="-77.60"/><circle class="m4" cx="28" cy="28" r="19" stroke-dasharray="14.41 200" stroke-dashoffset="-101.48"/></g><line class="m0" x1="38.5" y1="38.5" x2="55" y2="55" stroke-width="9" stroke-linecap="round"/></svg><span class="sr-only">QuizHiro</span><span class="wm" aria-hidden="true"><span class="wm-uiz">uiz</span><span class="wm-hiro">Hiro</span></span></a>
+  <a class="logo" href="/admin"><span class="sr-only">KaHiro</span><span class="wm" aria-hidden="true"><span class="wm-ka">Ka</span><span class="wm-hiro">Hiro</span><span class="wm-q">?</span></span></a>
   <span class="ctl-title" id="lHead">Sala aberta</span>
   <div class="grow"></div>
   <a class="btn ghost small" href="/admin">Voltar ao painel</a>
@@ -113,7 +113,7 @@ async function refresh() {
     }
   }
   $('#lHead').textContent = `Sala aberta · ${s.title}`;
-  document.title = `Sala aberta · ${s.title} · QuizHiro`;
+  document.title = `Sala aberta · ${s.title} · KaHiro`;
   $('#lBadge').textContent = `Sala ${fmtCode(code)} pronta · ${s.questions ? plural(s.questions, 'pergunta', 'perguntas') : 'sem perguntas'}`;
   const on = s.displays > 0;
   if (on !== lastDisp) {

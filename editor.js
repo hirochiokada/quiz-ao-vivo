@@ -610,7 +610,7 @@ async function init() {
   quiz = QuizStore.get(quizId);
   if (!quiz) { $('#edTabs').hidden = true; document.getElementById('app').innerHTML = '<div class="card empty">Quiz não encontrado neste navegador. <a href="/admin">Voltar</a></div>'; return; }
   quiz.errors = validateQuiz(quiz);
-  document.title = `${quiz.title || 'Quiz'} · Editar quiz · QuizHiro`;
+  document.title = `${quiz.title || 'Quiz'} · Editar quiz · KaHiro`;
   $$('[data-k]').forEach(inp => {
     inp.value = quiz[inp.dataset.k] || '';
     inp.addEventListener('input', () => {
