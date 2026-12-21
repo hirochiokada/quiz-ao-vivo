@@ -477,3 +477,29 @@ test('5.1 nuvem sem aprovação: entra direto, menos o que o filtro segura', () 
   assert.deepStrictEqual(h.pending, [['merda', 1, true]]);
   assert.deepStrictEqual(s.displayView().ev.step.words, [['feliz', 1]]);
 });
+
+test('5.1 intervalo: relógio começa ao entrar, +1/−1 min, continua ao voltar e com a cópia de segurança', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evb', title: 'Pausa', steps: [{ id: 'b1', type: 'break', title: '', min: 10 }, { id: 's2', type: 'slide', kind: 'texto', title: 'Volta' }] }));
+  assert.deepStrictEqual(s.ev.steps[0], { id: 'b1', type: 'break', title: 'Intervalo', min: 10 });
+  assert.strictEqual(normalizeEvent({ title: 'X', steps: [{ type: 'break', min: 999 }] }).steps[0].min, 15);
+  const a = fakeSocket(); s.join(a, { name: 'Ana' });
+  s.action('next');
+  assert.strictEqual(s.phase, 'break');
+  const left = () => s.hostView().ev.step.endsIn;
+  assert.ok(left() > 599e3 && left() <= 600e3);
+  assert.ok(s.viewFor(s.participants.get(a.data.pid)).ev.step.endsIn > 599e3, 'o celular também conta');
+  assert.strictEqual(s.action('breakAdd', { min: 1 }), true);
+  assert.ok(left() > 659e3);
+  assert.strictEqual(s.action('breakAdd', { min: 7 }), false);
+  s.action('breakAdd', { min: -5 }); s.action('breakAdd', { min: -5 }); s.action('breakAdd', { min: -5 });
+  assert.strictEqual(left(), 0, 'nunca negativo');
+  s.action('breakAdd', { min: 1 });
+  assert.ok(left() > 59e3 && left() <= 60e3, 'depois de acabar, +1 min conta a partir de agora');
+  const end = s.stepState.b1.endsAt;
+  s.action('next'); s.action('prev');
+  assert.strictEqual(s.stepState.b1.endsAt, end, 'voltar ao intervalo não reinicia o relógio');
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.strictEqual(r.stepState.b1.endsAt, end);
+  assert.deepStrictEqual(s.toResult().steps[0].breakMin, 10);
+});

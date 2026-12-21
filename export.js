@@ -21,7 +21,7 @@ function rows(result) {
 }
 
 // 5.0: resultado de um evento do Hirozilla (resumo por dinâmica, quizzes e ganhadores)
-const STEP_NAMES = { slide: 'Slide', opinion: 'Opinião', cloud: 'Nuvem de palavras', quiz: 'Quiz', wheel: 'Roleta' };
+const STEP_NAMES = { slide: 'Slide', opinion: 'Opinião', cloud: 'Nuvem de palavras', quiz: 'Quiz', wheel: 'Roleta', break: 'Intervalo' };
 const isEvent = r => r && r.kind === 'event';
 function eventSummaryRows(result) {
   const out = [];
@@ -31,6 +31,8 @@ function eventSummaryRows(result) {
       const total = s.opinion.counts.reduce((a, b) => a + b, 0);
       s.opinion.options.forEach((o, j) => out.push([i + 1, kind, s.title, o, s.opinion.counts[j], total ? Math.round(s.opinion.counts[j] * 1000 / total) / 10 : 0]));
       if (!s.opinion.options.length) out.push([i + 1, kind, s.title, '', '', '']);
+    } else if (s.type === 'break') {
+      out.push([i + 1, kind, s.title, s.ran ? `${s.breakMin} min` : '(não foi ao ar)', '', '']);
     } else if (s.type === 'cloud') {
       const c = s.cloud;
       const total = c ? c.words.reduce((a, w) => a + w[1], 0) : 0;

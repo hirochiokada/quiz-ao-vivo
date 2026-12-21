@@ -9,7 +9,7 @@ const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_
 const { normalizeQuiz, dropBlankQuestions, validateForLive } = require('./quiz');
 const { rank } = require('./scoring');
 
-const STEP_TYPES = ['slide', 'opinion', 'cloud', 'quiz', 'wheel'];
+const STEP_TYPES = ['slide', 'opinion', 'cloud', 'quiz', 'wheel', 'break'];
 const SLIDE_KINDS = ['capa', 'texto', 'imagem', 'video'];
 const MAX_STEPS = 200;
 const WHEEL_SOURCES = ['sala', 'lista', 'brindes'];
@@ -18,7 +18,7 @@ const SPIN_MS = 5000;       // duração da animação da roleta (o resultado j�
 const MAX_WINNERS = 1000;
 const WHEEL_LABELS = 60;    // até quantos nomes o telão recebe (acima disso a roleta mostra só as cores)
 const QUIZ_PHASES = new Set(['question', 'reveal', 'leaderboard', 'podium']);
-const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'cloud', 'wheel', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
+const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'cloud', 'wheel', 'break', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
 
 const str = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
 const id = v => (typeof v === 'string' && /^[\w-]{1,24}$/.test(v) ? v : nanoid(10));
@@ -37,6 +37,7 @@ function normalizeStep(s) {
     return { ...base, title: base.title || q.title, quizRef: str(s.quizRef, 40), quiz: q };
   }
   if (type === 'opinion') return { ...base, mode: s.mode === 'sn' ? 'sn' : 'cd', doubt: !!s.doubt, live: s.live !== false };
+  if (type === 'break') { const m = Math.round(Number(s.min)); return { ...base, title: base.title || 'Intervalo', min: m >= 1 && m <= 120 ? m : 15 }; }
   if (type === 'cloud') return { ...base, max: [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3, mod: s.mod !== false };
   if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes) };
   return base;
@@ -170,6 +171,7 @@ class EventSession extends LiveSession {
       case 'cloudOk': return this.cloudModerate('ok', payload.w);
       case 'cloudNo': return this.cloudModerate('no', payload.w);
       case 'cloudAll': return this.cloudModerate('all');
+      case 'breakAdd': return this.breakAdd(Number(payload.min));
       case 'showJoin': { const on = !!payload.on; if (on === this.showJoin) return false; this.showJoin = on; this.pushHost(); return true; }
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
@@ -236,6 +238,7 @@ class EventSession extends LiveSession {
     this.phase = s.type;
     if (s.type === 'opinion') this._op(s);
     if (s.type === 'cloud') this._cl(s);
+    if (s.type === 'break') this._br(s);
     if (s.type === 'wheel') this._wh(s);
   }
 
@@ -361,6 +364,24 @@ class EventSession extends LiveSession {
   cloudTop(s, max = CLOUD_STAGE) {
     const st = this.stepState[s.id];
     return st ? Object.entries(st.words).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, max) : [];
+  }
+
+  // ---------------- intervalo (5.1): relógio regressivo. Começa na primeira vez que a etapa vai ao ar;
+  // voltar a ela continua o mesmo relógio. Cada tela conta sozinha a partir de "endsIn" (sem mensagem por segundo).
+  _br(s) {
+    if (!this.stepState[s.id]) this.stepState[s.id] = { endsAt: Date.now() + s.min * 60e3, startedAt: Date.now() };
+    return this.stepState[s.id];
+  }
+
+  breakAdd(min) {
+    const s = this.step;
+    if (!s || s.type !== 'break' || this.phase !== 'break' || ![1, -1, 5, -5].includes(min)) return false;
+    const st = this._br(s), now = Date.now();
+    // depois de acabar, +1 min conta a partir de agora; o relógio nunca passa de 2 horas
+    st.endsAt = Math.min(now + 120 * 60e3, Math.max(now, st.endsAt) + min * 60e3);
+    if (st.endsAt < now) st.endsAt = now;
+    this.pushAll(); this.pushHost();
+    return true;
   }
 
   // ---------------- roleta (o servidor sorteia antes da animação; o telão só revela)
@@ -554,7 +575,7 @@ class EventSession extends LiveSession {
     const by = t => this.ev.steps.filter(s => s.type === t).length;
     return {
       metrica: 'evento_encerrado', data: new Date(this.endedAt || Date.now()).toISOString(), participantes: this.participants.size,
-      etapas: this.ev.steps.length, slides: by('slide'), opinioes: by('opinion'), nuvens: by('cloud'), quizzes: by('quiz'), roletas: by('wheel'), ganhadores: this.winners.length,
+      etapas: this.ev.steps.length, slides: by('slide'), opinioes: by('opinion'), nuvens: by('cloud'), intervalos: by('break'), quizzes: by('quiz'), roletas: by('wheel'), ganhadores: this.winners.length,
     };
   }
 
@@ -589,6 +610,10 @@ class EventSession extends LiveSession {
     if (s) {
       v.step = { id: s.id, type: s.type, title: s.type === 'slide' && target === 'player' ? '' : s.title };
       if (s.type === 'slide') v.step.kind = s.kind;
+      if (s.type === 'break') {
+        const st = this._br(s);
+        Object.assign(v.step, { min: s.min, endsIn: Math.max(0, st.endsAt - Date.now()) });
+      }
       if (s.type === 'cloud') {
         const st = this._cl(s);
         Object.assign(v.step, { max: s.max, mod: s.mod });
@@ -710,6 +735,10 @@ class EventSession extends LiveSession {
         for (const [pid, i] of Object.entries(x.votes && typeof x.votes === 'object' ? x.votes : {})) if (pids.has(pid) && Number.isInteger(i) && i >= 0 && i < n) votes[pid] = i;
         this.stepState[s.id] = { votes, show: !!x.show, closed: !!x.closed };
       }
+      if (s.type === 'break') {
+        const t = Number(x.endsAt);
+        if (Number.isFinite(t) && t > 0) this.stepState[s.id] = { endsAt: Math.min(t, Date.now() + 120 * 60e3), startedAt: Number(x.startedAt) || 0 };
+      }
       if (s.type === 'cloud') {
         const num = v => (Number.isInteger(v) && v > 0 ? Math.min(v, 1e6) : 0);
         const words = {}, pending = {}, mine = {};
@@ -743,6 +772,7 @@ class EventSession extends LiveSession {
       return { opinion: st ? { options: opinionOptions(s), counts: this.opinionCounts(s) } : null };
     }
     if (s.type === 'wheel') return { draws: this.stepState[s.id] ? this.stepState[s.id].draws : 0 };
+    if (s.type === 'break') return { breakMin: s.min, ran: !!this.stepState[s.id] };
     if (s.type === 'cloud') {
       const st = this.stepState[s.id];
       return { cloud: st ? { words: this.cloudTop(s, 200), received: st.n, people: Object.keys(st.mine).length } : null };

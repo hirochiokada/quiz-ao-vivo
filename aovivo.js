@@ -320,6 +320,24 @@ HZ_LIVE.stage.cloud = () => {
 };
 HZ_LIVE.after = HZ_LIVE.after || {};
 HZ_LIVE.after.cloud = () => HZ.fitCloud(stage);
+
+// ---------- intervalo (5.1): o servidor manda quanto falta; aqui o relógio conta sozinho
+let breakEnd = 0;
+let breakSynced = null;
+// só com estado novo do servidor (um redesenho por outro motivo não pode usar o "falta" antigo)
+const syncBreak = () => { if (breakSynced !== S) { breakSynced = S; breakEnd = Date.now() + S.ev.step.endsIn; } };
+HZ_LIVE.key.break = () => S.ev.step.id;
+HZ_LIVE.stage.break = () => { syncBreak(); return HZ.breakStage(S.ev.step, { end: breakEnd, top: topLine('') }); };
+HZ_LIVE.patch.break = () => {
+  syncBreak();
+  $$('[data-end]', stage).forEach(e => { if (Math.abs(+e.dataset.end - breakEnd) > 1500) e.dataset.end = breakEnd; });
+  HZ.tickClocks(stage);
+};
+HZ_LIVE.ctl.break = () => { syncBreak(); return breakCtl(); };
+const breakCtl = () => `<p style="margin:0">Faltam <b class="bclock tnum" data-end="${breakEnd}">${HZ.clockText(breakEnd - Date.now())}</b> · <span class="bmsg" data-end="${breakEnd}">Voltamos às ${HZ.backAt(breakEnd)}</span></p>
+  <div class="row" style="gap:.4rem"><button class="small" data-a="brAdd" data-v="-1">−1 min</button><button class="small" data-a="brAdd" data-v="1">+1 min</button><button class="small" data-a="brAdd" data-v="5">+5 min</button></div>`;
+HZ_LIVE.actions.brAdd = v => act('breakAdd', { min: Number(v) });
+setInterval(() => { if (S && S.phase === 'break') HZ.tickClocks(document); }, 500);
 HZ_LIVE.patch.cloud = () => {
   const st = S.ev.step;
   $$('.nw', stage).forEach(e => { e.textContent = st.people || 0; });

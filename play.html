@@ -237,6 +237,15 @@ HZP.screens.wheel = (v, { md, prizes }) => {
   const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : `Saiu: <b>${esc(st.last.result)}</b>.`) : 'Olhe para a tela.';
   return md(esc(st.title || 'Sorteio'), last, SEAL() + prizes);
 };
+// intervalo (5.1): o relógio conta neste aparelho a partir do que falta
+let pBreakEnd = 0;
+HZP.screens.break = (v, { md }) => {
+  const end = Date.now() + v.ev.step.endsIn;
+  if (!pBreakEnd || Math.abs(end - pBreakEnd) > 1500) pBreakEnd = end;
+  return md(esc(v.ev.step.title || 'Intervalo'), '', `<p class="bclock" data-end="${pBreakEnd}">${HZ.clockText(pBreakEnd - Date.now())}</p><p class="bmsg" data-end="${pBreakEnd}">Voltamos às ${HZ.backAt(pBreakEnd)}</p>` + SEAL());
+};
+HZP.keep.break = v => 'break|' + v.ev.step.id + '|' + pBreakEnd;
+setInterval(() => { if (evView && evView.phase === 'break') HZ.tickClocks(root); }, 500);
 // nuvem de palavras (5.1): uma palavra por vez; o telão não mostra quem escreveu
 HZP.screens.cloud = (v, { md }) => {
   const st = v.ev.step, mine = v.me.words || [], left = st.max - mine.length;

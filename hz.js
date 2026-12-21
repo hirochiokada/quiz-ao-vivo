@@ -8,6 +8,7 @@ const HZ = (() => {
     slide: { name: 'Slide', color: '#14566b', icon: sv('<path d="M3 5h18v12H3zM9 21h6M12 17v4"/>') },
     opinion: { name: 'Opinião', color: '#2f6fec', icon: sv('<path d="M5 20V9M12 20V4M19 20v-7"/>') },
     cloud: { name: 'Nuvem de palavras', color: '#7a45b8', icon: sv('<path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.5 4.5 0 0 0 7 18z"/>') },
+    break: { name: 'Intervalo', color: '#a85a00', icon: sv('<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/>') },
     quiz: { name: 'Quiz', color: '#c8303a', icon: sv('<path d="M8 8a4 4 0 1 1 5.5 3.7C12.4 12.3 12 13 12 15M12 20v.01"/>') },
     wheel: { name: 'Roleta de sorteio', color: '#b0388f', icon: sv('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>') },
   };
@@ -126,6 +127,7 @@ const HZ = (() => {
       if (s.page) o.page = Number(s.page) || null;
     }
     if (s.type === 'opinion') { o.mode = s.mode === 'sn' ? 'sn' : 'cd'; o.doubt = !!s.doubt; o.live = s.live !== false; }
+    if (s.type === 'break') { const m = Math.round(Number(s.min)); o.min = m >= 1 && m <= 120 ? m : 15; }
     if (s.type === 'cloud') { o.max = [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3; o.mod = s.mod !== false; }
     if (s.type === 'quiz') o.quizRef = typeof s.quizRef === 'string' ? s.quizRef : null;
     if (s.type === 'wheel') {
@@ -141,6 +143,7 @@ const HZ = (() => {
   const newStep = type => normalizeStep({
     slide: { type: 'slide', kind: 'texto', title: 'Título do slide', text: 'Primeiro ponto\nSegundo ponto' },
     opinion: { type: 'opinion', title: 'Escreva aqui a frase ou pergunta', mode: 'cd', doubt: false, live: true },
+    break: { type: 'break', title: 'Intervalo', min: 15 },
     cloud: { type: 'cloud', title: 'Em uma palavra, como você está chegando?', max: 3, mod: true },
     quiz: { type: 'quiz', title: 'Quiz', quizRef: null },
     wheel: { type: 'wheel', title: 'Sorteio de brindes', source: 'sala' },
@@ -157,6 +160,7 @@ const HZ = (() => {
         if (s.type === 'slide') o.kind = s.kind;
         if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; }
         if (s.type === 'cloud') { o.max = s.max; o.mod = s.mod !== false; }
+        if (s.type === 'break') o.min = s.min;
         if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); }
         if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); o.quizRef = s.quizRef; o.quiz = q ? withoutBlankQuestions(q) : { title: s.title, questions: [] }; }
         return o;
@@ -309,6 +313,21 @@ const HZ = (() => {
       : '<span class="empty">As palavras aprovadas aparecem aqui</span>';
     return `<div class="sc">${top}<p class="sT">${esc(step.title)}</p><div class="cloud">${body}</div></div>`;
   }
+  // ---------- intervalo: relógio regressivo. Cada tela conta sozinha até data-end (hora deste aparelho).
+  const clockText = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const backAt = end => new Date(end).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  function breakStage(step, { end = Date.now() + (step.min || 15) * 60e3, top = '' } = {}) {
+    const over = end <= Date.now();
+    return `<div class="sc brk">${top}<div class="sMid cen"><p class="sT">${esc(step.title || 'Intervalo')}</p>
+      <p class="bclock" data-end="${end}">${over ? '0:00' : clockText(end - Date.now())}</p>
+      <p class="bmsg" data-end="${end}">${over ? 'Já vamos voltar' : `Voltamos às ${backAt(end)}`}</p></div></div>`;
+  }
+  // atualiza os relógios da página (chamar a cada ~500 ms)
+  function tickClocks(root = document) {
+    const now = Date.now();
+    root.querySelectorAll('.bclock[data-end]').forEach(e => { const t = clockText(+e.dataset.end - now); if (e.textContent !== t) e.textContent = t; });
+    root.querySelectorAll('.bmsg[data-end]').forEach(e => { const t = +e.dataset.end <= now ? 'Já vamos voltar' : `Voltamos às ${backAt(+e.dataset.end)}`; if (e.textContent !== t) e.textContent = t; });
+  }
   // diminui a nuvem até caber (em cqw: continua cabendo ao ampliar o telão)
   function fitCloud(root) {
     const c = root && root.querySelector('.cloud');
@@ -390,5 +409,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

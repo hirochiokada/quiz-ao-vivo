@@ -137,3 +137,7 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Bloco 2: o controle também lista o que já está no telão, com ✕ para tirar.
 - Bloco 2: o telão recebe só as 60 mais repetidas e diminui a letra até caber; as maiores ficam no meio. A fila de aprovação não vai para a janela do telão.
 - Bloco 2: resultado e Excel trazem as palavras que foram ao telão, com contagem e %.
+- Bloco 3: intervalo é uma etapa (título e duração de 5 a 30 min no Montar); o relógio começa quando vai ao ar, e voltar à etapa continua o mesmo relógio (também depois de restaurar a sala).
+- Bloco 3: telão, controle e celular contam sozinhos a partir do que falta (o servidor não manda mensagem por segundo); cada tela mostra "Voltamos às" na hora do próprio aparelho.
+- Bloco 3: no controle, −1, +1 e +5 min; depois de zerar, +1 min conta a partir de agora. Zerado, o telão diz "Já vamos voltar" e espera o Avançar.
+- Bloco 3: a roleta "dentro do intervalo" do protótipo não entrou: para sortear na pausa, use uma etapa de roleta antes ou depois. A corrida entra no intervalo no bloco 4.

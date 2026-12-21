@@ -101,6 +101,12 @@ body.hz-remote .hz-ctl .pri { position: sticky; top: .5rem; z-index: 2; }
 .stage .sT { font-size: 5.2cqw; font-weight: 800; line-height: 1.12; overflow-wrap: anywhere; }
 .stage .sTop { display: flex; justify-content: space-between; gap: 2cqw; color: #55546a; font-weight: 700; font-size: 2.2cqw; margin-bottom: 2cqw; }
 .stage .sTop span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 5.1: intervalo */
+.stage .brk .sMid { align-items: center; text-align: center; gap: 1cqw; }
+.stage .bclock { font-size: 19cqw; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: #a85a00; margin: 0; }
+.stage .bmsg { font-size: 3.4cqw; font-weight: 700; color: #55546a; margin: 0; }
+.hz-p .bclock { font-size: 4.2rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: #a85a00; }
+.hz-p .bmsg { font-weight: 700; color: #55546a; }
 /* 5.1: nuvem de palavras */
 .stage .cloud { flex: 1; display: flex; flex-wrap: wrap; gap: .4cqw 3cqw; align-items: center; align-content: center; justify-content: center; font-weight: 800; line-height: 1.05; overflow: hidden; min-height: 0; text-align: center; }
 .stage .cloud span { overflow-wrap: anywhere; }
