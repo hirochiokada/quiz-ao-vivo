@@ -36,7 +36,10 @@ function normalizeStep(s) {
     if (!q.title) q.title = base.title || 'Quiz';
     return { ...base, title: base.title || q.title, quizRef: str(s.quizRef, 40), quiz: q };
   }
-  if (type === 'opinion') return { ...base, mode: s.mode === 'sn' ? 'sn' : 'cd', doubt: !!s.doubt, live: s.live !== false };
+  if (type === 'opinion') {
+    const mode = ['sn', 'custom'].includes(s.mode) ? s.mode : 'cd';
+    return { ...base, mode, ...(mode === 'custom' ? { opts: customOptions(s.opts) } : {}), doubt: !!s.doubt, live: s.live !== false };
+  }
   if (type === 'break') { const m = Math.round(Number(s.min)); return { ...base, title: base.title || 'Intervalo', min: m >= 1 && m <= 120 ? m : 15 }; }
   if (type === 'cloud') return { ...base, max: [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3, mod: s.mod !== false };
   if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes) };
@@ -50,8 +53,17 @@ function listOf(v) {
 }
 const norm = n => str(n, 80).toLocaleLowerCase('pt-BR');
 
-// Opções da opinião (as mesmas do navegador: hz.js opinionOptions)
-const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
+// Opções da opinião (as mesmas do navegador: hz.js opinionOptions). "custom": 2 a 6 opções escritas pelo apresentador
+const DOUBT = 'Em dúvida';
+function customOptions(v) {
+  const seen = new Set();
+  return (Array.isArray(v) ? v : String(v == null ? '' : v).split('\n')).map(x => String(x).replace(/\s+/g, ' ').trim().slice(0, 60))
+    .filter(x => x && !seen.has(x.toLocaleLowerCase('pt-BR')) && seen.add(x.toLocaleLowerCase('pt-BR'))).slice(0, 6);
+}
+const opinionOptions = s => {
+  const base = s.mode === 'custom' ? customOptions(s.opts) : s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo'];
+  return [...base, ...(s.doubt && !base.includes(DOUBT) ? [DOUBT] : [])];
+};
 
 // visual do período (5.1): muda as cores do lago e libera o acessório da época
 const SEASONS = ['padrao', 'natal', 'carnaval', 'junina', 'hallo'];
@@ -111,6 +123,7 @@ function validateEvent(ev) {
   ev.steps.forEach((s, i) => {
     const n = `Etapa ${i + 1} (${s.title || s.type})`;
     if (s.type === 'opinion' && !s.title) errors.push(`${n}: escreva a pergunta ou frase da opinião.`);
+    if (s.type === 'opinion' && s.mode === 'custom' && s.opts.length < 2) errors.push(`${n}: escreva pelo menos 2 opções de resposta.`);
     if (s.type === 'cloud' && !s.title) errors.push(`${n}: escreva a pergunta da nuvem de palavras.`);
     if (s.type === 'quiz') {
       if (!s.quiz.questions.length) errors.push(`${n}: o quiz não tem perguntas.`);

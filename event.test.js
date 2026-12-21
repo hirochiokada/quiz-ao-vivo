@@ -572,3 +572,18 @@ test('5.1 visual do período: vai para o telão e o celular, acessório da époc
   const b = mk('evb', 'padrao');
   assert.strictEqual(b.s.playerAction(b.k, 'avatar', { av }).av.a, 'nada', 'sem época, vira "nada"');
 });
+
+test('5.1 opinião com opções escritas pelo apresentador', () => {
+  const st = normalizeEvent({ title: 'T', steps: [{ id: 'o1', type: 'opinion', title: 'Qual turno?', mode: 'custom', opts: 'Manhã\n tarde \nmanhã\n\nNoite', doubt: true }] }).steps[0];
+  assert.deepStrictEqual(st.opts, ['Manhã', 'tarde', 'Noite']);
+  assert.deepStrictEqual(validateEvent({ title: 'T', steps: [st] }), []);
+  assert.match(validateEvent(normalizeEvent({ title: 'T', steps: [{ type: 'opinion', title: 'x', mode: 'custom', opts: ['Só uma'] }] }))[0], /2 opções/);
+  assert.strictEqual(normalizeEvent({ title: 'T', steps: [{ type: 'opinion', title: 'x', mode: 'custom', opts: Array.from({ length: 9 }, (_, i) => 'Op ' + i) }] }).steps[0].opts.length, 6);
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evo', title: 'T', steps: [st] }));
+  const k = fakeSocket(); s.join(k, { name: 'Ana' }); s.action('next');
+  assert.deepStrictEqual(s.viewFor(s.participants.get(k.data.pid)).ev.step.options, ['Manhã', 'tarde', 'Noite', 'Em dúvida']);
+  assert.strictEqual(s.playerAction(k, 'vote', { step: 'o1', option: 3 }).ok, true);
+  assert.match(s.playerAction(k, 'vote', { step: 'o1', option: 4 }).error, /Escolha/);
+  assert.deepStrictEqual(s.hostView().ev.step.counts, [0, 0, 0, 1]);
+});

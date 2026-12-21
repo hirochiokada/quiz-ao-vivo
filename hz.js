@@ -15,9 +15,21 @@ const HZ = (() => {
   const ic = t => `<span class="hz-ic" style="background:${TYPES[t].color}">${TYPES[t].icon}</span>`;
   const SLIDE_KINDS = { capa: 'Capa', texto: 'Texto', imagem: 'Imagem', video: 'Vídeo' };
   const SLIDE_COLORS = ['#174a5c', '#c8102e', '#4a2a7a', '#0b5f35', '#14142b'];
-  const OPINION_COLORS = ['#0b7f3e', '#c8303a', '#6a6880'];
+  // cores das opções da opinião (contraste AA com texto branco); "Em dúvida" é sempre cinza
+  const OPINION_COLORS = ['#0b7f3e', '#c8303a', '#2f6fec', '#a85a00', '#8e4ec6', '#0e7480', '#b03a78'];
+  const DOUBT = 'Em dúvida';
+  const opinionColor = (opts, i) => (opts[i] === DOUBT ? '#6a6880' : OPINION_COLORS[i % OPINION_COLORS.length]);
+  // opções escritas pelo apresentador (uma por linha): 2 a 6, sem repetir
+  const customOptions = v => {
+    const seen = new Set();
+    return (Array.isArray(v) ? v : String(v == null ? '' : v).split('\n')).map(x => String(x).replace(/\s+/g, ' ').trim().slice(0, 60))
+      .filter(x => x && !seen.has(x.toLocaleLowerCase('pt-BR')) && seen.add(x.toLocaleLowerCase('pt-BR'))).slice(0, 6);
+  };
   const CLOUD_COLORS = ['#c8102e', '#2f6fec', '#7a45b8', '#0b7f3e', '#a85a00', '#14566b'];
-  const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
+  const opinionOptions = s => {
+    const base = s.mode === 'custom' ? customOptions(s.opts) : s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo'];
+    return [...base, ...(s.doubt && !base.includes(DOUBT) ? [DOUBT] : [])];
+  };
 
   // ---------- logo: foca gigante entre prédios (desenho original do protótipo)
   const seal = `<path d="M26 66C10 67 5 78 8 86c9 0 16-4 19-10zM74 66c16 1 21 12 18 20-9 0-16-4-19-10z" fill="#5f7596"/><path d="M22 90C19 58 26 15 50 15s31 43 28 75z" fill="#5f7596"/><path d="M35 90c-2-20 3-30 15-30s17 10 15 30z" fill="#fff7"/><path d="M36 49H19M36 52l-16 4M64 49h17M64 52l16 4" stroke="#14142b" stroke-width="1.4"/><ellipse cx="43.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="56.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="50" cy="45" rx="5" ry="3.6" fill="#14142b"/><circle cx="40" cy="37" r="3.8" fill="#14142b"/><circle cx="60" cy="37" r="3.8" fill="#14142b"/><circle cx="41.3" cy="35.7" r="1.2" fill="#fff"/><circle cx="61.3" cy="35.7" r="1.2" fill="#fff"/><path d="M44 54q6 5 12 0" stroke="#14142b" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
@@ -126,7 +138,7 @@ const HZ = (() => {
       o.media = typeof s.media === 'string' ? s.media : null;
       if (s.page) o.page = Number(s.page) || null;
     }
-    if (s.type === 'opinion') { o.mode = s.mode === 'sn' ? 'sn' : 'cd'; o.doubt = !!s.doubt; o.live = s.live !== false; }
+    if (s.type === 'opinion') { o.mode = ['sn', 'custom'].includes(s.mode) ? s.mode : 'cd'; o.opts = str(Array.isArray(s.opts) ? s.opts.join('\n') : s.opts, 1000); o.doubt = !!s.doubt; o.live = s.live !== false; }
     if (s.type === 'break') { const m = Math.round(Number(s.min)); o.min = m >= 1 && m <= 120 ? m : 15; }
     if (s.type === 'cloud') { o.max = [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3; o.mod = s.mod !== false; }
     if (s.type === 'quiz') o.quizRef = typeof s.quizRef === 'string' ? s.quizRef : null;
@@ -158,7 +170,7 @@ const HZ = (() => {
       steps: ev.steps.map(s => {
         const o = { id: s.id, type: s.type, title: s.type === 'slide' ? str(s.title, 120) : s.title };
         if (s.type === 'slide') o.kind = s.kind;
-        if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; }
+        if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; if (s.mode === 'custom') o.opts = customOptions(s.opts); }
         if (s.type === 'cloud') { o.max = s.max; o.mod = s.mod !== false; }
         if (s.type === 'break') o.min = s.min;
         if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); }
@@ -174,6 +186,7 @@ const HZ = (() => {
     if (!ev.steps.length) out.push({ msg: 'Adicione pelo menos uma etapa ao roteiro.' });
     ev.steps.forEach((s, i) => {
       if (s.type === 'opinion' && !(s.title || '').trim()) return out.push({ step: i, msg: `Etapa ${i + 1}: escreva a pergunta ou frase da opinião.` });
+      if (s.type === 'opinion' && s.mode === 'custom' && customOptions(s.opts).length < 2) return out.push({ step: i, msg: `Etapa ${i + 1}: escreva pelo menos 2 opções de resposta (uma por linha).` });
       if (s.type === 'cloud' && !(s.title || '').trim()) return out.push({ step: i, msg: `Etapa ${i + 1}: escreva a pergunta da nuvem de palavras.` });
       if (s.type !== 'quiz') return;
       const q = s.quizRef && QuizStore.get(s.quizRef);
@@ -293,9 +306,9 @@ const HZ = (() => {
     const n = counts ? counts.reduce((a, b) => a + b, 0) : 0;
     const pct = i => (n && counts ? Math.round(counts[i] * 100 / n) : 0);
     const mid = show
-      ? opts.map((o, i) => `<div class="bar"><span>${esc(o)}</span><div><i data-b="${i}" style="background:${OPINION_COLORS[i]};width:${pct(i)}%"></i></div><b data-n="${i}">${pct(i)}%</b></div>`).join('')
+      ? opts.map((o, i) => `<div class="bar"><span>${esc(o)}</span><div><i data-b="${i}" style="background:${opinionColor(opts, i)};width:${pct(i)}%"></i></div><b data-n="${i}">${pct(i)}%</b></div>`).join('')
       : '<p class="sT" style="text-align:center">Vote agora pelo celular</p><p style="text-align:center">O resultado aparece quando a votação encerrar</p>';
-    return `<div class="sc op">${top}<p class="sT">${esc(step.title)}</p><div class="sMid">${mid}</div></div>`;
+    return `<div class="sc op ${opts.length > 4 ? 'many' : ''}">${top}<p class="sT">${esc(step.title)}</p><div class="sMid">${mid}</div></div>`;
   }
   // palco da nuvem (telão e prévia do Montar). words = [[palavra, vezes]], as mais repetidas primeiro.
   // A posição de cada palavra vem do próprio texto (não pula de lugar quando chega outra); as maiores ficam no meio.
@@ -479,5 +492,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceStage, runRace, racePodium, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceStage, runRace, racePodium, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

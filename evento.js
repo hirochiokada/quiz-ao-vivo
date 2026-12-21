@@ -106,7 +106,7 @@ async function renderPreview() {
   if (!s || !box) return;
   if (s.type === 'opinion') {
     const options = HZ.opinionOptions(s);
-    box.innerHTML = HZ.opinionStage({ title: s.title, options }, { counts: [14, 6, 3].slice(0, options.length), show: s.live !== false });
+    box.innerHTML = HZ.opinionStage({ title: s.title, options }, { counts: [14, 9, 6, 4, 3, 2, 1].slice(0, options.length), show: s.live !== false });
     return;
   }
   if (s.type === 'break') { box.innerHTML = HZ.breakStage(s); return; }
@@ -125,7 +125,8 @@ async function renderPreview() {
 
 function opinionForm(s) {
   return F('title', 'Pergunta ou frase', s.title, 'maxlength="200"')
-    + Seg('mode', s.mode, [['cd', 'Concordo / Discordo'], ['sn', 'Sim / Não']], 'Respostas')
+    + Seg('mode', s.mode, [['cd', 'Concordo / Discordo'], ['sn', 'Sim / Não'], ['custom', 'Escrever as opções']], 'Respostas')
+    + (s.mode === 'custom' ? T('opts', 'Opções de resposta <span class="muted small">(uma por linha, de 2 a 6)</span>', s.opts, 4, 'maxlength="1000"') : '')
     + C('doubt', 'Incluir a opção "Em dúvida"', s.doubt)
     + C('live', 'Mostrar o resultado enquanto votam', s.live !== false)
     + `<p class="small muted" style="margin:0">${s.live !== false ? 'O telão mostra as porcentagens enquanto as pessoas votam.' : 'O telão mostra "Vote agora". O primeiro Avançar mostra o resultado e encerra a votação.'} Sem pontos; o voto é anônimo.</p>`
@@ -209,6 +210,8 @@ const A = {
   season(v) { ev.season = v; save(); renderSeason(); },
   setp(v, el) {
     const p = el.dataset.p, s = cur();
+    // ao escolher "Escrever as opções", começa com as opções que já estavam (dá para apagar e escrever outras)
+    if (p === 'mode' && v === 'custom' && !HZ.customOptions(s.opts).length) s.opts = HZ.opinionOptions({ ...s, doubt: false }).join('\n');
     s[p] = v;
     save(); renderList(); renderForm();
   },
@@ -249,7 +252,7 @@ document.addEventListener('input', e => {
   if (!s) return;
   s[t.dataset.p] = t.type === 'checkbox' ? t.checked : t.value;
   save();
-  if (['title', 'names', 'prizes'].includes(t.dataset.p) || t.tagName === 'SELECT' || t.type === 'checkbox') renderList();
+  if (['title', 'names', 'prizes', 'opts'].includes(t.dataset.p) || t.tagName === 'SELECT' || t.type === 'checkbox') renderList();
   if (t.tagName === 'SELECT' || t.type === 'checkbox') renderForm();
   else renderPreview();
 });

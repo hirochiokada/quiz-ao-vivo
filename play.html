@@ -224,7 +224,7 @@ HZP.screens.opinion = (v, { md }) => {
   const st = v.ev.step, mine = v.me.vote;
   if (st.closed) return md(esc(st.title), mine != null ? `Você votou <b>${esc(st.options[mine])}</b>. A votação foi encerrada.` : 'A votação foi encerrada. Olhe para a apresentação.', SEAL());
   return `<div class="md"><h1>${esc(st.title)}</h1><div class="ops ${st.options.length === 2 ? 'two' : ''}" role="group" aria-label="Seu voto">${st.options.map((o, i) =>
-    `<button class="op" style="background:${HZ.OPINION_COLORS[i]}" data-hz="vote" data-v="${i}" aria-pressed="${mine === i}">${mine === i ? '<span aria-hidden="true">✓ </span>' : ''}${esc(o)}</button>`).join('')}</div>
+    `<button class="op" style="background:${HZ.opinionColor(st.options, i)}" data-hz="vote" data-v="${i}" aria-pressed="${mine === i}">${mine === i ? '<span aria-hidden="true">✓ </span>' : ''}${esc(o)}</button>`).join('')}</div>
     <p class="muted" role="status">${mine != null ? `Voto registrado: <b>${esc(st.options[mine])}</b>. Você pode mudar até encerrar.` : 'Seu voto não aparece com o seu nome.'}</p></div>`;
 };
 // roleta (bloco 4): o celular só fica sabendo do resultado quando a roleta para

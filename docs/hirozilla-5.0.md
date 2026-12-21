@@ -152,3 +152,6 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Bloco 5: a época muda as cores do lago da corrida e libera o acessório da época (Gorro, Máscara, Chapéu de palha, Chapéu de bruxa), desenhos do protótipo; a foca do logo usa o mesmo acessório no telão, no celular e no editor.
 - Bloco 5: com época, o "Sortear outro" puxa mais vezes o acessório da época; sem época, o servidor troca "acessório da época" por "nada".
 - Bloco 5: eventos antigos abrem como Padrão.
+- Ajuste: a opinião ganhou "Escrever as opções" (2 a 6 opções, uma por linha, sem repetir); começa com as opções que já estavam e "Em dúvida" continua opcional e sempre cinza.
+- Ajuste: com mais de 4 opções o telão usa título e barras menores para caber tudo.
+- Ajuste: no teste de carga os robôs também votam na opinião, mandam palavras na nuvem e montam a boia no intervalo (o nome na corrida é o nome do robô), cada um com atraso aleatório.

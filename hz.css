@@ -199,6 +199,10 @@ body.hz-remote .hz-ctl .pri { position: sticky; top: .5rem; z-index: 2; }
 .stage .bar > div { background: #ececf2; border-radius: 1.2cqw; height: 6.6cqw; overflow: hidden; }
 .stage .bar i { display: block; height: 100%; width: 0; border-radius: 1.2cqw; transition: width .45s; }
 .stage .bar b { text-align: right; font-variant-numeric: tabular-nums; }
+.stage .op.many .sT { font-size: 4.2cqw; }
+.stage .op.many .bar { font-size: 2.5cqw; line-height: 1.1; grid-template-columns: 30cqw 1fr 9cqw; gap: 1.5cqw; }
+.stage .op.many .bar > div { height: 3.4cqw; }
+.stage .op.many .sMid { gap: 1cqw; margin-top: 1.5cqw; }
 .stage .end { background: var(--hz-red); color: #fff; }
 .stage .end .lg { width: 20cqw; }
 .stage .end p { font-size: 8cqw; font-weight: 800; }

@@ -24,7 +24,7 @@ function refresh() {
   const failed = bots.filter(b => !b.token && b.gaveUp).length;
   $('#sFail').textContent = failed;
   const qs = Object.keys(perQ).sort((a, b) => a - b);
-  $('#perQ').innerHTML = qs.length ? 'Respostas aceitas por pergunta: ' + qs.map(k => `P${+k + 1}: <b>${perQ[k]}</b>/${joined}`).join(' · ') : '';
+  $('#perQ').innerHTML = qs.length ? 'Respostas aceitas: ' + qs.map(k => `${isNaN(k) ? k : 'P' + (+k + 1)}: <b>${perQ[k]}</b>${isNaN(k) || k === 'Nuvem' ? '' : '/' + joined}`).join(' · ') : '';
   if (total && (joined + failed === total) && (lat.length >= 20 || failed)) {
     const p95 = pct(lat, .95);
     const ok = failed === 0 && errors === 0 && p95 < 1500;
@@ -49,6 +49,8 @@ function makeBot(i, code) {
     });
   });
   s.on('kicked', () => log(`${name} foi removido pelo apresentador.`));
+  // 5.1: os robôs também participam das dinâmicas do evento (opinião, nuvem e corrida das boias)
+  s.on('state', v => { if (v.ev) eventBot(bot, v); });
   s.on('state', v => {
     if (v.phase !== 'question' || !v.question || v.paused || v.myAnswer || bot.done === v.question.index) return;
     bot.done = v.question.index;
@@ -69,6 +71,38 @@ function makeBot(i, code) {
   return bot;
 }
 
+// --- dinâmicas do evento: cada robô responde uma vez por etapa, com atraso aleatório (como gente de verdade)
+const WORDS = ['curioso', 'animado', 'ansioso', 'feliz', 'cansado', 'focado', 'tranquilo', 'nervoso', 'motivado', 'com sono', 'empolgado', 'confiante'];
+const AV = { p: ['foca', 'pato', 'cavalo', 'duende', 'robo'], c: ['#7f93ad', '#ffd23f', '#ff8fa3', '#7fd069', '#ffa75e', '#b79bff', '#5cc8c0', '#ee82d8'], b: ['#c8102e', '#2f6fec', '#e9a100', '#0b7f3e', '#8e4ec6'], e: ['feliz', 'bravo', 'sono', 'amor'], a: ['nada', 'oculos', 'bone', 'coroa', 'fone', 'cachecol'] };
+const any = a => a[Math.floor(Math.random() * a.length)];
+function hz(bot, type, data, what) {
+  const t = performance.now();
+  bot.s.emit('hz', { type, data }, r => {
+    lat.push(Math.round(performance.now() - t));
+    if (r && r.ok) { answers++; perQ[what] = (perQ[what] || 0) + 1; }
+    else if (!/terminou|encerrada|já mandou|já está/.test((r && r.error) || '')) { errors++; log(`${bot.name}: ${r && r.error}`); }
+  });
+}
+function eventBot(bot, v) {
+  const st = v.ev.step;
+  if (!st) return;
+  const key = v.phase + ':' + st.id;
+  if (bot.did === key) return;
+  if (v.phase === 'opinion' && !st.closed && v.me.vote == null && st.options) {
+    bot.did = key;
+    setTimeout(() => hz(bot, 'vote', { step: st.id, option: Math.floor(Math.random() * st.options.length) }, 'Opinião'), 500 + Math.random() * 8000);
+  } else if (v.phase === 'cloud' && !(v.me.words || []).length) {
+    bot.did = key;
+    const n = 1 + Math.floor(Math.random() * (st.max || 1));
+    for (let k = 0; k < n; k++) setTimeout(() => hz(bot, 'word', { step: st.id, text: any(WORDS) }, 'Nuvem'), 800 + k * 1500 + Math.random() * 8000);
+  } else if (v.phase === 'break' && !v.me.av) {
+    // nome na corrida = o nome do robô (único na sala)
+    bot.did = key;
+    const av = { p: any(AV.p), c: any(AV.c), b: any(AV.b), e: any(AV.e), a: v.ev.season && v.ev.season !== 'padrao' && Math.random() < .4 ? 'epoca' : any(AV.a) };
+    setTimeout(() => hz(bot, 'avatar', { av, name: bot.name }, 'Boias'), 1000 + Math.random() * 15000);
+  }
+}
+
 $('#go').onclick = async () => {
   const code = $('#code').value.trim().toUpperCase();
   // nunca mais robôs do que o limite de participantes da sala (somando os já conectados)
@@ -84,7 +118,7 @@ $('#go').onclick = async () => {
     bots.push(makeBot(bots.length, code));
     await new Promise(r => setTimeout(r, 200));
   }
-  log('Todos os robôs foram disparados. Conduza o quiz pelo telão.');
+  log('Todos os robôs foram disparados. Conduza a apresentação: eles votam na opinião, mandam palavras na nuvem, montam a boia no intervalo e respondem o quiz.');
 };
 $('#stop').onclick = () => {
   bots.forEach(b => b.s.disconnect());
