@@ -226,6 +226,17 @@ HZP.screens.opinion = (v, { md }) => {
     `<button class="op" style="background:${HZ.OPINION_COLORS[i]}" data-hz="vote" data-v="${i}" aria-pressed="${mine === i}">${mine === i ? '<span aria-hidden="true">✓ </span>' : ''}${esc(o)}</button>`).join('')}</div>
     <p class="muted" role="status">${mine != null ? `Voto registrado: <b>${esc(st.options[mine])}</b>. Você pode mudar até encerrar.` : 'Seu voto não aparece com o seu nome.'}</p></div>`;
 };
+// roleta (bloco 4): o celular só fica sabendo do resultado quando a roleta para
+HZP.screens.wheel = (v, { md, prizes }) => {
+  const st = v.ev.step;
+  if (st.spinning) return md('A roleta está girando…', 'Olhe para a tela.', SEAL());
+  if (v.me.won) {
+    const mine = (v.me.prizes || []).find(w => w.code === v.me.code) || {};
+    return md(st.source === 'brindes' ? 'Seu brinde saiu! 🎁' : 'Deu você! 🎉', mine.prize ? `<b>${esc(mine.prize)}</b>` : 'Mostre o código para retirar o brinde.', `<p class="code">${esc(v.me.code)}</p>` + SEAL());
+  }
+  const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : `Saiu: <b>${esc(st.last.result)}</b>.`) : 'Olhe para a tela.';
+  return md(esc(st.title || 'Sorteio'), last, SEAL() + prizes);
+};
 HZP.actions = HZP.actions || {};
 HZP.actions.vote = (val, btn) => {
   const v = evView, st = v && v.ev.step;

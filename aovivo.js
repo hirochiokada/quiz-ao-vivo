@@ -193,7 +193,14 @@ tick = setInterval(() => { if (S && S.phase === 'question') { updateTimer(); if 
 
 // ---------- controle
 const cache = {};
-const setHtml = (el, html) => { if (el && cache[el.id] !== html) { el.innerHTML = html; cache[el.id] = html; } };
+const setHtml = (el, html) => {
+  if (!el || cache[el.id] === html) return;
+  // o painel é redesenhado a cada mudança da sala: o campo que está sendo usado continua com o foco
+  const a = document.activeElement, id = a && el.contains(a) && a.id, sel = id && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  el.innerHTML = html; cache[el.id] = html;
+  const b = id && document.getElementById(id);
+  if (b) { b.focus({ preventScroll: true }); if (sel && b.setSelectionRange) try { b.setSelectionRange(sel[0], sel[1]); } catch {} }
+};
 function renderCtl() {
   const box = $('#cBox');
   const s = S.ev.step;
@@ -289,6 +296,122 @@ HZ_LIVE.ctl.opinion = () => {
     <button class="small" data-a="opShow" aria-pressed="${st.show}">${st.show ? 'Esconder resultado' : 'Mostrar resultado'}</button></div>${hint}`;
 };
 HZ_LIVE.actions.opShow = () => act('opinionShow', { show: !S.ev.step.show });
+
+// ---------- roleta (bloco 4): o servidor sorteia antes; o telão gira até a fatia sorteada e revela
+let spinSeen = 0, spinEnd = 0, spinTimer = null;
+const wheelDraft = { to: '', free: '', list: null, listFor: '' };
+function spinState() {
+  const c = S.ev.step.current;
+  if (!c) return { c: null, revealed: false };
+  if (c.id !== spinSeen) { spinSeen = c.id; spinEnd = performance.now() + c.msLeft; }
+  return { c, revealed: performance.now() >= spinEnd - 20 };
+}
+HZ_LIVE.key.wheel = () => {
+  const st = S.ev.step, { c, revealed } = spinState();
+  // durante e depois de um giro, a roleta é a do giro (quem entra ou sai da sala não reinicia a animação)
+  return JSON.stringify(c ? [st.id, c.id, revealed] : [st.id, st.source, st.count, st.labels]);
+};
+HZ_LIVE.stage.wheel = () => {
+  const st = S.ev.step, { c, revealed } = spinState();
+  return HZ.wheelStage(st, { spin: c, revealed, top: topLine(st.source === 'brindes' ? 'Roleta de brindes' : esc(st.title || 'Roleta de sorteio')) });
+};
+HZ_LIVE.after = HZ_LIVE.after || {};
+HZ_LIVE.after.wheel = () => {
+  const w = $('#wheel', stage), { c, revealed } = spinState();
+  clearTimeout(spinTimer);
+  if (!w || !c) return;
+  const end = HZ.wheelAngle(c.index, c.count);
+  const left = spinEnd - performance.now();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (revealed || left < 400 || reduce) w.style.transform = `rotate(${end}deg)`;
+  else {
+    w.style.transform = 'rotate(0deg)';
+    w.getBoundingClientRect(); // aplica o ponto de partida antes da transição
+    w.style.transition = `transform ${Math.round(left)}ms cubic-bezier(.12,.7,.1,1)`;
+    w.style.transform = `rotate(${end}deg)`;
+  }
+  if (!revealed) spinTimer = setTimeout(() => { lastStageKey = ''; draw(); }, Math.max(0, left) + 30);
+};
+HZ_LIVE.ctl.wheel = () => {
+  const st = S.ev.step, { c, revealed } = spinState(), spinning = c && !revealed;
+  const P = st.source === 'brindes', dis = spinning ? 'disabled' : '';
+  const seg = `<div class="hz-seg" role="group" aria-label="O que sortear">${[['sala', 'Sala'], ['lista', 'Lista'], ['brindes', 'Brindes']].map(([k, l]) =>
+    `<button type="button" data-a="wSrc" data-v="${k}" aria-pressed="${st.source === k}" ${dis}>${l}</button>`).join('')}</div>`;
+  let x = seg;
+  if (P) {
+    x += `<div><label for="wTo">Brinde para quem?</label><select id="wTo" data-w="to" ${dis}><option value="">Escolha um ganhador</option>${st.open.map(w =>
+      `<option value="${esc(w.code)}" ${wheelDraft.to === w.code ? 'selected' : ''}>${esc(w.name)} (${esc(w.code)})</option>`).join('')}</select></div>
+      <div><label for="wFree">Ou digite o nome</label><input type="text" id="wFree" data-w="free" maxlength="40" value="${esc(wheelDraft.free)}" ${dis}></div>`;
+  }
+  const n = st.count;
+  x += `<button class="spin" data-a="wSpin" ${dis || (n ? '' : 'disabled')}>${spinning ? 'Girando…' : P ? '🎁 Girar brindes' : '🎡 Girar e sortear'}</button>
+    <p class="small muted" style="margin:0">${n} ${P ? (n === 1 ? 'brinde' : 'brindes') : n === 1 ? 'nome' : 'nomes'} na roleta${st.source === 'sala' ? ' (quem está conectado agora)' : ''}${st.draws ? ` · ${st.draws} ${st.draws === 1 ? 'sorteio' : 'sorteios'} nesta etapa` : ''}</p>`;
+  if (c && revealed) x += `<p class="badge ok" style="justify-self:start;margin:0">${P ? `${esc(c.result)} para ${esc(c.to || '')}` : `Saiu: ${esc(c.result)}`} · ${esc(c.code || '')}${c.here ? '' : ' · não está na sala'}</p>`;
+  if (st.source !== 'sala' && !REMOTE) {
+    const key = st.id + st.source;
+    if (wheelDraft.listFor !== key) { wheelDraft.listFor = key; wheelDraft.list = null; }
+    const l = localStep(), text = wheelDraft.list != null ? wheelDraft.list : l ? (P ? l.prizes : l.names) : '';
+    x += `<details ${n ? '' : 'open'}><summary>Editar lista</summary><div style="display:grid;gap:.4rem;margin-top:.4rem">
+      <label for="wList">${P ? 'Brindes, um por linha (cada linha é um brinde)' : 'Nomes, um por linha'}</label>
+      <textarea id="wList" data-w="list" rows="5" ${dis}>${esc(text || '')}</textarea>
+      <div class="row" style="gap:.4rem"><button class="small" data-a="wSave" ${dis}>Salvar lista</button>
+      <label class="btn small">Importar do Excel ou CSV<input type="file" class="sr-only" data-f="wImport" accept=".xlsx,.csv,.txt"></label></div></div></details>`;
+  }
+  x += `<label class="check"><input type="checkbox" id="wEx" data-w="ex" ${st.exclude ? 'checked' : ''}>Quem já ganhou fica fora do próximo</label>`;
+  return `<div style="display:grid;gap:.6rem">${x}</div>`;
+};
+HZ_LIVE.ctl.podium = () => (S.podiumGave ? '<p class="hz-hint">Os três do pódio estão na lista de ganhadores.</p>'
+  : (S.podium || []).some(p => p.score > 0) ? '<button data-a="podPrize">🎁 Dar brinde aos três</button>' : '');
+HZ_LIVE.winners = () => {
+  const w = S.winners || [];
+  if (!w.length) return '';
+  return `<details open><summary>Ganhadores (${w.length})</summary><div style="overflow:auto;max-height:32vh;margin-top:.4rem"><table class="hz-wins"><thead><tr><th>Nome e origem</th><th>Brinde</th><th>Código</th></tr></thead><tbody>${w.map(x =>
+    `<tr><td><b>${esc(x.name)}</b>${x.here ? '' : ' <span class="muted small">(fora da sala)</span>'}<small>${esc(x.origin)}</small></td><td>${x.pending ? '<span class="pend">sorteando…</span>' : x.prize ? esc(x.prize) : '<span class="pend">a definir</span>'}</td><td class="c">${esc(x.code)}</td></tr>`).join('')}</tbody></table></div></details>`;
+};
+HZ_LIVE.patch.wheel = () => {};
+Object.assign(HZ_LIVE.actions, {
+  wSrc: v => act('wheelSource', { source: v }),
+  async wSpin() {
+    const st = S.ev.step;
+    const to = st.source === 'brindes' ? (wheelDraft.free.trim() || wheelDraft.to) : undefined;
+    if (st.source === 'brindes' && !to) return toast('Escolha quem vai ganhar o brinde ou digite o nome.', true);
+    const r = await act('wheelSpin', { to });
+    if (r && r.ok && !r.ignored) { wheelDraft.to = ''; wheelDraft.free = ''; }
+  },
+  async wSave() {
+    const st = S.ev.step, P = st.source === 'brindes', text = $('#wList') ? $('#wList').value : '';
+    const r = await act('wheelList', P ? { prizes: text } : { names: text });
+    if (r && r.ok) {
+      wheelDraft.list = null;
+      // guarda também no evento deste navegador (a próxima vez já abre com a lista nova)
+      const l = localStep();
+      if (l && localEv) { l[P ? 'prizes' : 'names'] = text; HZ.Events.save(localEv); }
+      toast('Lista salva.');
+    }
+  },
+  podPrize: () => act('podiumPrize'),
+});
+document.addEventListener('input', e => {
+  const k = e.target.dataset && e.target.dataset.w;
+  if (k === 'to') wheelDraft.to = e.target.value;
+  if (k === 'free') wheelDraft.free = e.target.value;
+  if (k === 'list') wheelDraft.list = e.target.value;
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.w === 'ex') act('wheelExclude', { on: t.checked });
+  if (t.dataset.w === 'to') wheelDraft.to = t.value;
+  if (t.dataset.f === 'wImport' && t.files[0]) {
+    const f = t.files[0]; t.value = '';
+    try {
+      const r = await HZ.readList(f);
+      const cur = $('#wList') ? $('#wList').value.trim() : '';
+      wheelDraft.list = (cur ? cur + '\n' : '') + r.items.join('\n');
+      if ($('#wList')) $('#wList').value = wheelDraft.list;
+      toast(`${r.items.length} ${r.items.length === 1 ? 'linha importada' : 'linhas importadas'}${r.column ? ` (coluna "${r.column}")` : ''}. Confira e aperte Salvar lista.`);
+    } catch (err) { toast(err.message, true); }
+  }
+});
 
 // ---------- teclado e passador de slides: →, PageDown e Espaço avançam; ←, PageUp voltam; F tela cheia; Esc fecha
 document.addEventListener('keydown', e => {

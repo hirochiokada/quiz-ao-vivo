@@ -152,6 +152,7 @@ const HZ = (() => {
         const o = { id: s.id, type: s.type, title: s.type === 'slide' ? str(s.title, 120) : s.title };
         if (s.type === 'slide') o.kind = s.kind;
         if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; }
+        if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); }
         if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); o.quizRef = s.quizRef; o.quiz = q ? withoutBlankQuestions(q) : { title: s.title, questions: [] }; }
         return o;
       }),
@@ -244,6 +245,38 @@ const HZ = (() => {
     return `<div class="sc cen sMid"><p class="sT">${t || (s.kind === 'video' ? 'Vídeo' : 'Imagem')}</p><p class="note">${s.media ? `Não encontramos ${what} neste navegador. Abra o evento no computador em que ele foi montado ou importe o backup do evento.` : `Escolha ${what} em Montar.`}</p></div>`;
   }
 
+  const lines = t => String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+
+  // ---------- roleta: o servidor já sorteou; aqui só se desenha e revela
+  const WHEEL_COLORS = ['#c8303a', '#2f6fec', '#8e4ec6', '#0b7f3e', '#a86400'];
+  // st = { source, count, labels }; spin = { index, count, labels, result, to, code } (ou nada); revealed: mostra o resultado
+  function wheelStage(st, { spin = null, revealed = false, top = '' } = {}) {
+    const src = spin ? spin.source || st.source : st.source;
+    const n = Math.max(1, spin ? spin.count : st.count || 0), labels = spin ? spin.labels : st.labels;
+    const seg = 360 / n;
+    const color = i => (i === n - 1 && n > 1 && i % 5 === 0 ? WHEEL_COLORS[2] : WHEEL_COLORS[i % 5]);
+    const grad = (spin ? spin.count : st.count) ? Array.from({ length: n }, (_, i) => `${color(i)} ${i * seg}deg ${(i + 1) * seg}deg`).join(',') : '#c9c7d1 0 360deg';
+    const names = labels && n <= 26 ? labels.map((x, i) => `<span style="transform:rotate(${(i + 0.5) * seg - 90}deg)">${esc(x)}</span>`).join('') : '';
+    const P = src === 'brindes';
+    let big, small;
+    if (spin && revealed) {
+      big = `${esc(spin.result)}!`;
+      small = P ? `é o brinde de <b>${esc(spin.to || '')}</b>` : 'ganhou o sorteio';
+      if (spin.code) small += `<br><span class="wcode">${esc(spin.code)}</span>`;
+    } else if (spin) {
+      big = P && spin.to ? `Para ${esc(spin.to)}…` : 'Sorteando…';
+      small = '';
+    } else {
+      big = P ? 'Qual brinde será?' : 'Quem será?';
+      const c = st.count || 0;
+      small = c ? `${c} ${P ? (c === 1 ? 'brinde' : 'brindes') : (c === 1 ? 'nome' : 'nomes')} na roleta` : (P ? 'Nenhum brinde na lista' : 'Ninguém para sortear ainda');
+    }
+    return `<div class="sc wh">${top}<div class="wheelw"><div style="position:relative"><i class="ptr"></i><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${names}</div></div>
+      <div class="wtxt ${spin && revealed ? 'won' : ''}" role="status"><p class="sT">${big}</p><p>${small}</p></div></div></div>`;
+  }
+  // ângulo final para o ponteiro (no alto) cair no meio da fatia sorteada
+  const wheelAngle = (index, count, turns = 6) => turns * 360 - (index + 0.5) * (360 / Math.max(1, count));
+
   // palco da opinião (telão e prévia do Montar). step = { title, options }; counts = votos por opção (anônimos)
   function opinionStage(step, { counts = null, show = true, top = '' } = {}) {
     const opts = step.options || [];
@@ -265,5 +298,16 @@ const HZ = (() => {
     });
   }
 
-  return { opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  // lista de nomes ou brindes de um .xlsx/.csv (lida no servidor, só em memória)
+  async function readList(f) {
+    if (/\.xls$/i.test(f.name)) throw new Error('Este é um Excel antigo (.xls). Salve como .xlsx ou .csv e tente de novo.');
+    if (f.size > 1024 * 1024) throw new Error('O arquivo passa de 1 MB. Deixe só a coluna dos nomes.');
+    if (/\.txt$/i.test(f.name)) return { items: lines(await f.text()).map(x => x.slice(0, 80)).slice(0, 1000), column: null };
+    const r = await fetch('/api/names/parse', { method: 'POST', headers: { authorization: 'Bearer ' + Auth.token, 'content-type': 'application/octet-stream' }, body: f });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Não foi possível ler o arquivo.');
+    return d;
+  }
+
+  return { readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

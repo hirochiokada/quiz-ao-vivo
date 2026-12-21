@@ -2,7 +2,7 @@
 const evId = location.pathname.split('/').pop();
 let ev = HZ.Events.get(evId);
 let sel = 0;
-const stepTypes = ['slide', 'opinion', 'quiz'];
+const stepTypes = ['slide', 'opinion', 'quiz', 'wheel'];
 
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
 $('#home').innerHTML = HZ.wordmark();
@@ -33,6 +33,7 @@ function subtitle(s) {
   if (s.type === 'slide') return s.page && s.kind === 'imagem' ? `Slide · página ${s.page} do PDF` : `Slide · ${HZ.SLIDE_KINDS[s.kind]}`;
   if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); return q ? `Quiz · ${withoutBlankQuestions(q).questions.length} perguntas` : 'Quiz · escolha o quiz'; }
   if (s.type === 'opinion') return `Opinião · ${HZ.opinionOptions(s).join(' / ')}`;
+  if (s.type === 'wheel') { const n = HZ.lines(s.source === 'brindes' ? s.prizes : s.names).length; return `Roleta · ${s.source === 'sala' ? 'pessoas da sala' : s.source === 'lista' ? `lista (${n})` : `brindes (${n})`}`; }
   return HZ.TYPES[s.type].name;
 }
 function renderList() {
@@ -69,6 +70,7 @@ function renderForm() {
   if (s.type === 'slide') h += slideForm(s);
   if (s.type === 'quiz') h += quizForm(s);
   if (s.type === 'opinion') h += opinionForm(s);
+  if (s.type === 'wheel') h += wheelForm(s);
   $('#form').innerHTML = h;
   if (s.type === 'slide' || s.type === 'opinion') renderPreview();
 }
@@ -109,6 +111,20 @@ function opinionForm(s) {
     + C('live', 'Mostrar o resultado enquanto votam', s.live !== false)
     + `<p class="small muted" style="margin:0">${s.live !== false ? 'O telão mostra as porcentagens enquanto as pessoas votam.' : 'O telão mostra "Vote agora". O primeiro Avançar mostra o resultado e encerra a votação.'} Sem pontos; o voto é anônimo.</p>`
     + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão <span class="muted">(votos de exemplo)</span></span><div class="hz-prev stage" id="prev"></div></div>';
+}
+
+function wheelForm(s) {
+  const P = s.source === 'brindes', L = s.source === 'lista';
+  const imp = k => `<label class="btn small" style="justify-self:start">Importar do Excel ou CSV<input type="file" class="sr-only" data-f="list" data-k="${k}" accept=".xlsx,.csv,.txt"></label>`;
+  let h = F('title', 'Título', s.title, 'maxlength="120"')
+    + Seg('source', s.source, [['sala', 'Pessoas da sala'], ['lista', 'Minha lista'], ['brindes', 'Brindes']], 'O que sortear');
+  if (s.source === 'sala') h += '<p class="small muted" style="margin:0">Sorteia entre os apelidos de quem está na sala na hora. Quem ganha vê o código no celular.</p>';
+  if (L) h += T('names', `Nomes, um por linha <span class="muted">(${HZ.lines(s.names).length})</span>`, s.names, 6, 'placeholder="Cole aqui a lista inteira"') + imp('names')
+    + '<p class="small muted" style="margin:0">Do Excel vale a coluna "Nome" (se houver); senão, a primeira coluna. O código aparece no celular de quem estiver na sala com o mesmo apelido.</p>';
+  if (P) h += T('prizes', `Brindes, um por linha <span class="muted">(${HZ.lines(s.prizes).length})</span>`, s.prizes, 6, 'placeholder="Camiseta"') + imp('prizes')
+    + '<p class="small muted" style="margin:0">Cada linha é um brinde: o que já saiu não volta para a roleta. Na hora, escolha quem ganha (por exemplo, os três do pódio) ou digite o nome.</p>';
+  h += '<p class="small muted" style="margin:0">Na hora dá para trocar o que sortear e editar a lista. "Quem já ganhou fica fora do próximo" vem ligado.</p>';
+  return h;
 }
 
 function quizForm(s) {
@@ -197,13 +213,23 @@ document.addEventListener('input', e => {
   if (!s) return;
   s[t.dataset.p] = t.type === 'checkbox' ? t.checked : t.value;
   save();
-  if (t.dataset.p === 'title' || t.tagName === 'SELECT') renderList();
+  if (['title', 'names', 'prizes'].includes(t.dataset.p) || t.tagName === 'SELECT') renderList();
   if (t.tagName === 'SELECT' || t.type === 'checkbox') renderForm();
   else renderPreview();
 });
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.f === 'pdf' && t.files[0]) { const f = t.files[0]; t.value = ''; return importPdf(f); }
+  if (t.dataset.f === 'list' && t.files[0]) {
+    const f = t.files[0], k = t.dataset.k, s = cur(); t.value = '';
+    try {
+      const r = await HZ.readList(f);
+      s[k] = [...HZ.lines(s[k]), ...r.items].join('\n');
+      save(true); renderForm(); renderList();
+      toast(`${r.items.length} ${r.items.length === 1 ? 'linha importada' : 'linhas importadas'}${r.column ? ` da coluna "${r.column}"` : ''}.`);
+    } catch (err) { toast(err.message, true); }
+    return;
+  }
   if (t.dataset.f !== 'media' || !t.files[0]) return;
   const f = t.files[0], s = cur();
   t.value = '';

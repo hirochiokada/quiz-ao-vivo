@@ -14,7 +14,7 @@ const { nanoid } = require('nanoid');
 const { normalizeQuiz, validateForLive, dropBlankQuestions } = require('./quiz');
 const { SessionManager, MAX_PARTICIPANTS } = require('./session');
 const { toCsv, toXlsx, fileName } = require('./export');
-const { readQuestionsSheet, buildTemplate, SheetFileError, MSG: SHEET_MSG, MAX_BYTES } = require('./sheet');
+const { readNameList, readQuestionsSheet, buildTemplate, SheetFileError, MSG: SHEET_MSG, MAX_BYTES } = require('./sheet');
 const { loadConfig } = require('./config');
 const { normalizeEvent, validateEvent } = require('./event');
 const { createLoginLimiter } = require('./loginlimit');
@@ -251,6 +251,22 @@ app.post('/api/sessions/:code/import', requireAdmin, findLobby, readSheetBody, a
     questions: out.questions, // na ordem da planilha, com os ids da sessão (para o quiz salvo no navegador, X12)
   });
 });
+// 5.0: lista de nomes ou brindes da roleta tirada de um .xlsx ou .csv (só lida em memória; nada fica no servidor)
+app.post('/api/names/parse', requireAdmin, (req, res, next) => sheetBody(req, res, err => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large' || err.status === 413) return res.status(413).json({ error: 'O arquivo passa de 1 MB. Deixe só a coluna dos nomes e envie de novo.' });
+  next(err);
+}), async (req, res) => {
+  try {
+    const r = await readNameList(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+    if (!r.items.length) return res.status(400).json({ error: 'Não encontramos nomes. Deixe os nomes na primeira coluna (ou numa coluna chamada "Nome").' });
+    res.json(r);
+  } catch (e) {
+    if (e instanceof SheetFileError) return res.status(e.status).json({ error: e.message });
+    console.error(e);
+    res.status(400).json({ error: SHEET_MSG.unreadable });
+  }
+});
 // modelo de planilha para baixar (o token vai no cabeçalho, nunca na URL)
 app.get('/api/sheet-template.xlsx', requireAdmin, async (req, res) => {
   const buf = await buildTemplate();
@@ -435,6 +451,7 @@ io.on('connection', socket => {
       // T05: repetido por outro controle (etapa já mudou) = ignorado, sem erro
       ack && ack(done === false ? { ok: true, ignored: true } : { ok: true });
     } catch (e) {
+      if (e && e.userMessage) return ack && ack({ error: e.message }); // ex.: roleta sem nomes
       console.error(e); ack && ack({ error: 'Falha ao executar a ação.' });
     }
   });

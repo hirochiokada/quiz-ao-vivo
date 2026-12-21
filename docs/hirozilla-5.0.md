@@ -104,3 +104,12 @@ Evoluir o KaHiro 4.4 para o Hirozilla: um roteiro único com slides e dinâmicas
 - Bloco 3: o controle tem "Esconder/Mostrar resultado"; a trava contra Avançar repetido também considera se o resultado já está à mostra.
 - Bloco 3: os votos ficam por apelido só no servidor (para trocar o voto); telão, controle, resultado e Excel recebem só a contagem.
 - Bloco 3: celular marca o voto escolhido com ✓ e contorno (sem apagar as outras opções, para manter o contraste).
+- Bloco 4: o servidor sorteia sempre (pessoas da sala, lista ou brindes) e avisa o telão; o celular só recebe o resultado e o código quando a roleta para (5 s).
+- Bloco 4: as listas de nomes e brindes vão com o evento para o servidor ao apresentar (até 1000 itens), para o controle no celular também poder girar; editar a lista ao vivo fica no notebook.
+- Bloco 4: as listas ficam em cada roleta do roteiro (o protótipo tinha uma lista por evento).
+- Bloco 4: "Pessoas da sala" = quem está conectado na hora do giro.
+- Bloco 4: na roleta de brindes cada linha é um brinde; o que já saiu não volta (repita a linha para ter mais de um).
+- Bloco 4: nome da lista ou digitado recebe o código no celular quando há na sala exatamente um apelido igual (sem diferenciar maiúsculas).
+- Bloco 4: Excel/CSV lidos no servidor, só em memória, com o mesmo leitor protegido da planilha de perguntas; .xls antigo pede para salvar como .xlsx ou .csv.
+- Bloco 4: "Dar brinde aos três" entra só quem pontuou; os três ficam na lista "a definir" e aparecem em "Brinde para quem?" da roleta de brindes.
+- Bloco 4: códigos HZ- com 4 dígitos, únicos na sala (5 ou 6 dígitos se faltar).

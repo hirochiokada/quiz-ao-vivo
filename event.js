@@ -3,6 +3,7 @@
 // um botão "Avançar". O participante entra uma vez e a tela dele muda a cada etapa.
 // O motor do quiz é o do KaHiro (session.js): EventSession herda LiveSession e roda cada etapa de quiz com ele.
 // Slides nunca passam pelo servidor: daqui só sai o tipo e o título da etapa (o telão roda no navegador do apresentador).
+const crypto = require('crypto');
 const { nanoid } = require('nanoid');
 const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_MS } = require('./session');
 const { normalizeQuiz, dropBlankQuestions, validateForLive } = require('./quiz');
@@ -11,6 +12,11 @@ const { rank } = require('./scoring');
 const STEP_TYPES = ['slide', 'opinion', 'quiz', 'wheel'];
 const SLIDE_KINDS = ['capa', 'texto', 'imagem', 'video'];
 const MAX_STEPS = 200;
+const WHEEL_SOURCES = ['sala', 'lista', 'brindes'];
+const MAX_LIST = 1000;      // nomes ou brindes por roleta
+const SPIN_MS = 5000;       // duração da animação da roleta (o resultado já está sorteado antes)
+const MAX_WINNERS = 1000;
+const WHEEL_LABELS = 60;    // até quantos nomes o telão recebe (acima disso a roleta mostra só as cores)
 const QUIZ_PHASES = new Set(['question', 'reveal', 'leaderboard', 'podium']);
 const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'wheel', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
 
@@ -31,8 +37,16 @@ function normalizeStep(s) {
     return { ...base, title: base.title || q.title, quizRef: str(s.quizRef, 40), quiz: q };
   }
   if (type === 'opinion') return { ...base, mode: s.mode === 'sn' ? 'sn' : 'cd', doubt: !!s.doubt, live: s.live !== false };
+  if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes) };
   return base;
 }
+
+// Lista da roleta: um item por linha (texto) ou array; sem vazios; até MAX_LIST itens de até 80 caracteres
+function listOf(v) {
+  const arr = Array.isArray(v) ? v : typeof v === 'string' ? v.split(/\r?\n/) : [];
+  return arr.slice(0, MAX_LIST * 2).map(x => str(x, 80)).filter(Boolean).slice(0, MAX_LIST);
+}
+const norm = n => str(n, 80).toLocaleLowerCase('pt-BR');
 
 // Opções da opinião (as mesmas do navegador: hz.js opinionOptions)
 const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
@@ -103,6 +117,8 @@ class EventSession extends LiveSession {
   _sub() {
     const s = this.step;
     if (s && s.type === 'opinion' && this.phase === 'opinion') return this._op(s).show ? 'result' : 'vote';
+    if (s && s.type === 'wheel' && this.phase === 'wheel') return 'spin' + this._wh(s).draws;
+    if (s && s.type === 'quiz' && this.phase === 'podium') return this.stepState[s.id] && this.stepState[s.id].gave ? 'gave' : 'podium';
     return '';
   }
 
@@ -120,9 +136,14 @@ class EventSession extends LiveSession {
   action(action, payload = {}) {
     payload = payload && typeof payload === 'object' ? payload : {};
     const from = payload.from;
-    if (['next', 'prev', 'goto', 'closeQuestion', 'pause', 'resume', 'end', 'restart', 'opinionShow'].includes(action) && !this.isAt(from)) return false;
+    if (['next', 'prev', 'goto', 'closeQuestion', 'pause', 'resume', 'end', 'restart', 'opinionShow', 'wheelSpin', 'podiumPrize'].includes(action) && !this.isAt(from)) return false;
     switch (action) {
       case 'opinionShow': return this.opinionShow(!!payload.show);
+      case 'wheelSpin': return this.wheelSpin(payload);
+      case 'wheelSource': return this.wheelSet({ source: payload.source });
+      case 'wheelList': return this.wheelSet({ names: payload.names, prizes: payload.prizes });
+      case 'wheelExclude': { const on = !!payload.on; if (on === this.excludeWinners) return false; this.excludeWinners = on; this.pushHost(); return true; }
+      case 'podiumPrize': return this.podiumPrize();
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
         if (this.phase === 'lobby') return false;
@@ -187,6 +208,7 @@ class EventSession extends LiveSession {
   _enterStep(s) {
     this.phase = s.type;
     if (s.type === 'opinion') this._op(s);
+    if (s.type === 'wheel') this._wh(s);
   }
 
   _leaveStep() {
@@ -244,6 +266,137 @@ class EventSession extends LiveSession {
     for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
     this.pushHost();
     return { ok: true, vote: i };
+  }
+
+  // ---------------- roleta (o servidor sorteia antes da animação; o telão só revela)
+  // Estado por etapa: source (pode trocar ao vivo), draws, current = giro em andamento ou o último.
+  _wh(s) {
+    if (!this.stepState[s.id]) this.stepState[s.id] = { source: s.source, draws: 0, current: null, given: [] };
+    return this.stepState[s.id];
+  }
+
+  won(name, pid) {
+    const n = norm(name);
+    return this.winners.some(w => (pid && w.pid === pid) || norm(w.name) === n);
+  }
+
+  // o que está na roleta agora: nomes (pessoas da sala ou lista) ou brindes que ainda não saíram
+  wheelItems(s) {
+    const st = this._wh(s);
+    if (st.source === 'brindes') {
+      const left = [...s.prizes], given = [...st.given];
+      // cada linha é um brinde: o que já saiu nesta roleta não volta
+      for (const g of given) { const i = left.findIndex(x => norm(x) === norm(g)); if (i >= 0) left.splice(i, 1); }
+      return left.map(name => ({ name }));
+    }
+    if (st.source === 'lista') return s.names.filter(n => !(this.excludeWinners && this.won(n))).map(name => ({ name }));
+    // pessoas da sala: quem está conectado agora
+    return [...this.participants.values()].filter(p => p.sockets.size && !(this.excludeWinners && this.won(p.name, p.id))).map(p => ({ name: p.name, pid: p.id }));
+  }
+
+  newCode() {
+    const used = new Set(this.winners.map(w => w.code));
+    for (let digits = 4; digits <= 6; digits++) {
+      for (let k = 0; k < 50; k++) {
+        const c = 'HZ-' + (10 ** (digits - 1) + crypto.randomInt(9 * 10 ** (digits - 1)));
+        if (!used.has(c)) return c;
+      }
+    }
+    return 'HZ-' + crypto.randomInt(100000, 999999);
+  }
+
+  // participante da sala com esse apelido (só quando há exatamente um)
+  pidByName(name) {
+    const n = norm(name), found = [...this.participants.values()].filter(p => norm(p.name) === n);
+    return found.length === 1 ? found[0].id : null;
+  }
+
+  addWinner({ name, prize = '', origin, pid = null, revealAt = 0 }) {
+    if (this.winners.length >= MAX_WINNERS) return null;
+    const w = { name: str(name, 80), prize: str(prize, 80), origin: str(origin, 80), code: this.newCode(), pid: pid || null, at: Date.now(), revealAt };
+    this.winners.push(w);
+    return w;
+  }
+
+  wheelSet({ source, names, prizes }) {
+    const s = this.step;
+    if (!s || s.type !== 'wheel' || this.phase !== 'wheel') return false;
+    const st = this._wh(s);
+    if (st.current && Date.now() < st.current.revealAt) return false; // girando
+    if (source !== undefined) {
+      if (!WHEEL_SOURCES.includes(source) || source === st.source) return false;
+      st.source = source;
+    }
+    if (names !== undefined) s.names = listOf(names);
+    if (prizes !== undefined) s.prizes = listOf(prizes);
+    st.current = null;
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // Gira a roleta. Brindes: payload.to = código de um ganhador sem brinde, ou um nome digitado.
+  wheelSpin(payload = {}) {
+    const s = this.step;
+    if (!s || s.type !== 'wheel' || this.phase !== 'wheel') return false;
+    const st = this._wh(s), now = Date.now();
+    if (st.current && now < st.current.revealAt) return false;
+    const items = this.wheelItems(s);
+    if (!items.length) {
+      throw Object.assign(new Error(st.source === 'brindes' ? 'Não há brindes na roleta. Escreva a lista de brindes.' : st.source === 'lista' ? 'Não há nomes na roleta. Cole ou importe a lista.' : 'Não há ninguém da sala para sortear.'), { userMessage: true });
+    }
+    let target = null;
+    if (st.source === 'brindes') {
+      const to = str(payload.to, 80);
+      target = to && this.winners.find(w => w.code === to && !w.prize);
+      if (!target && to && !/^HZ-\d+$/.test(to)) target = { name: to, pid: this.pidByName(to), typed: true };
+      if (!target) throw Object.assign(new Error('Escolha quem vai ganhar o brinde ou digite o nome.'), { userMessage: true });
+    }
+    const index = crypto.randomInt(items.length);
+    const hit = items[index], revealAt = now + SPIN_MS;
+    let w;
+    if (st.source === 'brindes') {
+      st.given.push(hit.name);
+      if (target.typed) w = this.addWinner({ name: target.name, prize: hit.name, origin: `Roleta: ${s.title || 'brindes'}`, pid: target.pid, revealAt });
+      else { w = target; w.prize = hit.name; w.revealAt = revealAt; }
+    } else {
+      w = this.addWinner({ name: hit.name, origin: `Roleta: ${s.title || 'sorteio'}`, pid: hit.pid || this.pidByName(hit.name), revealAt });
+    }
+    st.draws++;
+    st.current = {
+      id: st.draws, source: st.source, count: items.length, index, startedAt: now, revealAt,
+      labels: items.length <= WHEEL_LABELS ? items.map(x => x.name) : null,
+      result: hit.name, to: st.source === 'brindes' ? w && w.name : null, code: w ? w.code : null, pid: w ? w.pid : null,
+    };
+    clearTimeout(this._spinTimer);
+    this._spinTimer = setTimeout(() => { this.pushAll(); this.pushHost(); }, SPIN_MS + 30);
+    if (this._spinTimer.unref) this._spinTimer.unref();
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // "Dar brinde aos três" no pódio de um quiz: entram na lista de ganhadores (brinde a definir)
+  podiumPrize() {
+    const s = this.step;
+    if (!s || s.type !== 'quiz' || this.phase !== 'podium') return false;
+    const st = this.stepState[s.id] || (this.stepState[s.id] = {});
+    if (st.gave) return false;
+    const top = this.podium().filter(x => x.score > 0);
+    if (!top.length) throw Object.assign(new Error('Ninguém pontuou neste quiz.'), { userMessage: true });
+    for (const x of top) this.addWinner({ name: x.name, origin: `Pódio: ${s.title} (${x.rank}º)`, pid: x.pid });
+    st.gave = true;
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // ganhos já revelados de um participante (o código aparece no celular dele)
+  prizesOf(pid) {
+    const now = Date.now();
+    return this.winners.filter(w => w.pid === pid && (!w.revealAt || w.revealAt <= now)).map(w => ({ prize: w.prize, code: w.code, origin: w.origin }));
+  }
+
+  winnersView() {
+    const now = Date.now();
+    return this.winners.map(w => ({ name: w.name, prize: w.prize, origin: w.origin, code: w.code, here: !!w.pid, pending: !!(w.revealAt && w.revealAt > now) }));
   }
 
   // o celular envia ações das dinâmicas do evento por um só canal ('hz')
@@ -345,6 +498,24 @@ class EventSession extends LiveSession {
         Object.assign(v.step, { options: opinionOptions(s), show: st.show, closed: st.closed, live: s.live });
         if (target !== 'player') { v.step.counts = this.opinionCounts(s); v.step.votes = v.step.counts.reduce((a, b) => a + b, 0); }
       }
+      if (s.type === 'wheel') {
+        const st = this._wh(s), c = st.current, now = Date.now();
+        v.step.source = st.source;
+        v.step.spinning = !!(c && now < c.revealAt);
+        if (target === 'player') {
+          // o celular só fica sabendo do resultado quando a roleta para
+          if (c && !v.step.spinning) v.step.last = { id: c.id, result: c.result, to: c.to };
+        } else {
+          const items = this.wheelItems(s);
+          Object.assign(v.step, {
+            count: items.length, labels: items.length <= WHEEL_LABELS ? items.map(x => x.name) : null,
+            current: c ? { id: c.id, source: c.source, count: c.count, index: c.index, labels: c.labels, result: c.result, to: c.to, code: c.code, here: !!c.pid, msLeft: Math.max(0, c.revealAt - now) } : null,
+            draws: st.draws, exclude: this.excludeWinners,
+            names: target === 'host' ? s.names.length : undefined, prizes: target === 'host' ? s.prizes.length : undefined,
+            open: this.winners.filter(w => !w.prize).map(w => ({ code: w.code, name: w.name })),
+          });
+        }
+      }
     }
     return v;
   }
@@ -353,6 +524,13 @@ class EventSession extends LiveSession {
     const v = this.inQuiz() ? super.viewFor(p, base, info) : { ...base, me: { name: p.name } };
     const s = this.step;
     if (s && s.type === 'opinion' && this.phase === 'opinion') { const mine = this._op(s).votes[p.id]; v.me.vote = mine == null ? null : mine; }
+    v.me.prizes = this.prizesOf(p.id);
+    if (s && s.type === 'wheel' && this.phase === 'wheel') {
+      const c = this._wh(s).current;
+      v.me.won = !!(c && c.pid === p.id && Date.now() >= c.revealAt);
+      if (v.me.won) v.me.code = c.code;
+    }
+    if (s && this.phase === 'podium' && this.stepState[s.id] && this.stepState[s.id].gave) v.me.podiumPrize = this.prizesOf(p.id).some(w => w.origin.startsWith('Pódio: ' + s.title));
     if (this.phase === 'podium') {
       v.me.podium = true;
       if (this.settings.showPersonalScore) v.me.score = p.score;
@@ -373,6 +551,9 @@ class EventSession extends LiveSession {
     v.leaderboard = this.phase === 'leaderboard' ? this.leaderboard() : this.phase === 'podium' ? this.leaderboard(0) : null;
     if (this.phase === 'podium') v.podium = this.podium().map(({ pid, ...x }) => x);
     v.kind = 'event';
+    v.winners = this.winnersView();
+    v.excludeWinners = this.excludeWinners;
+    if (this.phase === 'podium' && this.step) v.podiumGave = !!(this.stepState[this.step.id] && this.stepState[this.step.id].gave);
     v.ev = {
       ...this.eventView('host'),
       steps: this.ev.steps.map(s => ({ id: s.id, type: s.type, title: s.title, kind: s.kind, done: s.type === 'quiz' ? !!(this.quizRuns[s.id] && this.quizRuns[s.id].done) : undefined })),
@@ -416,6 +597,21 @@ class EventSession extends LiveSession {
         for (const [pid, i] of Object.entries(x.votes && typeof x.votes === 'object' ? x.votes : {})) if (pids.has(pid) && Number.isInteger(i) && i >= 0 && i < n) votes[pid] = i;
         this.stepState[s.id] = { votes, show: !!x.show, closed: !!x.closed };
       }
+      if (s.type === 'wheel') {
+        const c = x.current && typeof x.current === 'object' ? x.current : null;
+        this.stepState[s.id] = {
+          source: WHEEL_SOURCES.includes(x.source) ? x.source : s.source,
+          draws: Number.isInteger(x.draws) && x.draws >= 0 ? Math.min(x.draws, 1e6) : 0,
+          given: listOf(x.given),
+          // o giro que estava na tela volta já parado
+          current: c && Number.isInteger(c.index) && Number.isInteger(c.count) && c.index >= 0 && c.index < c.count ? {
+            id: Number(c.id) || 0, source: WHEEL_SOURCES.includes(c.source) ? c.source : 'sala', count: c.count, index: c.index, startedAt: 0, revealAt: 0,
+            labels: Array.isArray(c.labels) && c.labels.length === c.count ? listOf(c.labels) : null,
+            result: str(c.result, 80), to: c.to ? str(c.to, 80) : null, code: WIN_CODE_RE.test(c.code) ? c.code : null, pid: pids.has(c.pid) ? c.pid : null,
+          } : null,
+        };
+      }
+      if (s.type === 'quiz' && x.gave) this.stepState[s.id] = { gave: true };
     }
   }
 
@@ -424,6 +620,7 @@ class EventSession extends LiveSession {
       const st = this.stepState[s.id];
       return { opinion: st ? { options: opinionOptions(s), counts: this.opinionCounts(s) } : null };
     }
+    if (s.type === 'wheel') return { draws: this.stepState[s.id] ? this.stepState[s.id].draws : 0 };
     return {};
   }
 
@@ -554,7 +751,7 @@ function sanitizeWinners(list, participants) {
   const pids = new Set(participants.map(p => p.id));
   return (Array.isArray(list) ? list : []).slice(0, 1000).filter(w => w && typeof w === 'object' && WIN_CODE_RE.test(w.code) && str(w.name, 80)).map(w => ({
     name: str(w.name, 80), prize: str(w.prize, 80), origin: str(w.origin, 80), code: w.code,
-    pid: pids.has(w.pid) ? w.pid : null, at: Number.isFinite(w.at) ? w.at : Date.now(), revealAt: 0,
+    pid: pids.has(w.pid) ? w.pid : null, at: Number.isFinite(w.at) ? w.at : Date.now(), revealAt: 0, // giro interrompido: já revelado
   }));
 }
 

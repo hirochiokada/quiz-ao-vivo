@@ -249,3 +249,142 @@ test('opinião: cópia de segurança guarda os votos e restaura no meio da vota�
   assert.strictEqual(r.phase, 'opinion');
   assert.deepStrictEqual(r.hostView().ev.step.counts, [1, 0, 0], 'voto inválido e pessoa desconhecida caem fora');
 });
+
+// ---------------- bloco 4: roleta e ganhadores
+const wheelEvent = (source = 'sala', extra = {}) => normalizeEvent({
+  id: 'ev3', title: 'Evento com roleta',
+  steps: [
+    { id: 'qz', type: 'quiz', title: 'Quiz', quiz },
+    { id: 'w1', type: 'wheel', title: 'Sorteio', source, names: 'Ana\nBia\nCaio\n\nDani', prizes: ['Camiseta', 'Caneca', 'Camiseta'], ...extra },
+  ],
+});
+const connect = (s, name) => { const k = fakeSocket(); s.join(k, { name }); s.participants.get(k.data.pid).sockets.add(k.id); return k; };
+
+test('roleta: sorteia no servidor antes da animação; o celular só vê o resultado quando para; código HZ', async () => {
+  const s = new SessionManager(fakeIo()).createEvent(wheelEvent('sala'));
+  const ana = connect(s, 'Ana'), bia = connect(s, 'Bia');
+  s.goto(1);
+  assert.strictEqual(s.phase, 'wheel');
+  let hv = s.hostView().ev.step;
+  assert.strictEqual(hv.count, 2);
+  assert.deepStrictEqual(hv.labels.sort(), ['Ana', 'Bia']);
+  assert.strictEqual(s.action('wheelSpin', {}), true);
+  hv = s.hostView().ev.step;
+  assert.ok(hv.current.msLeft > 4000, 'resultado já sorteado, animação pela frente');
+  assert.match(hv.current.code, /^HZ-\d{4}$/);
+  const winnerPid = s.winners[0].pid;
+  const winSock = s.participants.get(winnerPid) === s.participants.get(ana.data.pid) ? ana : bia;
+  const pv = s.viewFor(s.participants.get(winSock.data.pid));
+  assert.strictEqual(pv.ev.step.spinning, true);
+  assert.strictEqual(pv.ev.step.last, undefined, 'o celular não sabe o resultado durante o giro');
+  assert.strictEqual(pv.me.won, false);
+  assert.deepStrictEqual(pv.me.prizes, [], 'o código só aparece quando a roleta para');
+  assert.strictEqual(s.action('wheelSpin', {}), false, 'girando: não gira de novo');
+  assert.strictEqual(s.hostView().winners[0].pending, true);
+  // a roleta para
+  s.winners[0].revealAt = Date.now() - 1; s.stepState.w1.current.revealAt = Date.now() - 1;
+  const after = s.viewFor(s.participants.get(winSock.data.pid));
+  assert.strictEqual(after.me.won, true);
+  assert.strictEqual(after.me.code, s.winners[0].code);
+  assert.strictEqual(after.me.prizes[0].code, s.winners[0].code);
+  assert.strictEqual(s.hostView().ev.step.count, 1, 'quem ganhou fica fora do próximo');
+  s.action('wheelExclude', { on: false });
+  assert.strictEqual(s.hostView().ev.step.count, 2);
+  s.action('wheelExclude', { on: true });
+  s.action('wheelSpin', {});
+  s.stepState.w1.current.revealAt = 0;
+  assert.notStrictEqual(s.winners[1].name, s.winners[0].name);
+  assert.notStrictEqual(s.winners[1].code, s.winners[0].code);
+  assert.throws(() => s.action('wheelSpin', {}), /Não há ninguém/);
+});
+
+test('roleta: lista colada e brindes para um ganhador (escolhido ou digitado)', () => {
+  const s = new SessionManager(fakeIo()).createEvent(wheelEvent('lista'));
+  const caio = connect(s, 'caio');
+  s.goto(1);
+  assert.strictEqual(s.hostView().ev.step.count, 4, 'linha vazia some');
+  // sorteia até sair o Caio (apelido igual ao da lista: o código vai para o celular dele)
+  let w;
+  for (let i = 0; i < 4; i++) {
+    s.action('wheelSpin', {});
+    s.stepState.w1.current.revealAt = 0;
+    w = s.winners[s.winners.length - 1];
+    if (w.name === 'Caio') break;
+  }
+  assert.strictEqual(w.name, 'Caio');
+  assert.strictEqual(w.pid, caio.data.pid);
+  assert.strictEqual(s.hostView().ev.step.count, 4 - s.winners.length);
+  // brindes
+  assert.strictEqual(s.action('wheelSource', { source: 'brindes' }), true);
+  assert.strictEqual(s.hostView().ev.step.count, 3);
+  assert.throws(() => s.action('wheelSpin', {}), /Escolha quem vai ganhar/);
+  s.action('wheelSpin', { to: w.code });
+  s.stepState.w1.current.revealAt = 0;
+  assert.ok(['Camiseta', 'Caneca'].includes(w.prize), 'o brinde vai para o ganhador escolhido');
+  assert.strictEqual(s.hostView().ev.step.open.some(x => x.code === w.code), false);
+  s.action('wheelSpin', { to: 'Zé Visitante' });
+  s.stepState.w1.current.revealAt = 0;
+  const z = s.winners[s.winners.length - 1];
+  assert.strictEqual(z.name, 'Zé Visitante');
+  assert.strictEqual(z.pid, null, 'não está na sala');
+  assert.match(z.origin, /^Roleta/);
+  assert.strictEqual(s.hostView().ev.step.count, 1, 'cada linha é um brinde: o que saiu não volta');
+  // lista editada ao vivo
+  s.action('wheelList', { prizes: 'Mochila\nFone' });
+  assert.strictEqual(s.hostView().ev.step.count, 2, 'lista nova: Mochila e Fone (os que já saíram não estão nela)');
+  s.action('end');
+  const r = s.toResult();
+  assert.strictEqual(r.steps[1].draws, s.stepState.w1.draws);
+  assert.ok(r.winners.every(x => /^HZ-\d{4}$/.test(x.code) && x.origin));
+});
+
+test('pódio: "Dar brinde aos três" põe os três na lista de ganhadores uma vez só', () => {
+  const s = new SessionManager(fakeIo()).createEvent(wheelEvent('brindes'));
+  const socks = ['Ana', 'Bia', 'Caio', 'Dani'].map(n => connect(s, n));
+  s.goto(0);
+  // todos acertam; tempos diferentes
+  socks.forEach((k, i) => { s.participants.get(k.data.pid).answers = {}; s.deadline = Date.now() + 20000 - i * 1000; s.answer(k, ['a']); });
+  s.closeQuestion();
+  while (s.phase !== 'podium') s.action('next');
+  assert.strictEqual(s.action('podiumPrize', {}), true);
+  assert.strictEqual(s.winners.length, 3);
+  assert.ok(s.winners.every(w => w.origin.startsWith('Pódio: Quiz')));
+  assert.strictEqual(s.action('podiumPrize', {}), false, 'repetido: ignorado');
+  assert.strictEqual(s.hostView().podiumGave, true);
+  const first = s.winners[0];
+  assert.strictEqual(s.viewFor(s.participants.get(first.pid)).me.prizes[0].code, first.code);
+  // na roleta de brindes, os três aparecem como ganhadores sem brinde
+  s.action('next');
+  assert.strictEqual(s.phase, 'wheel');
+  assert.strictEqual(s.hostView().ev.step.open.length, 3);
+  // cópia de segurança: ganhadores, giro e "já deu brinde" voltam
+  s.action('wheelSpin', { to: first.code });
+  const snap = roundTrip(s.snapshot());
+  const r = new SessionManager(fakeIo()).restore(snap).session;
+  assert.strictEqual(r.winners.length, 3);
+  assert.strictEqual(r.winners[0].prize, first.prize);
+  assert.strictEqual(r.hostView().ev.step.current.msLeft, 0, 'giro interrompido volta parado');
+  assert.strictEqual(r.hostView().ev.step.count, 2, '3 brindes, 1 já saiu');
+  assert.strictEqual(r.stepState.qz.gave, true);
+});
+
+test('lista da roleta do Excel/CSV: coluna "Nome" se existir, senão a primeira; .xls recusado', async () => {
+  const ExcelJS = require('exceljs');
+  const { readNameList } = require('./sheet');
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Turma');
+  ws.addRow(['Matrícula', 'Nome', 'Setor']);
+  ws.addRow([101, 'Ana Souza', 'RH']); ws.addRow([102, '  Bia  ', 'TI']); ws.addRow([103, '', 'TI']); ws.addRow([104, 'Caio', 'Vendas']);
+  const r = await readNameList(Buffer.from(await wb.xlsx.writeBuffer()));
+  assert.deepStrictEqual(r.items, ['Ana Souza', 'Bia', 'Caio']);
+  assert.strictEqual(r.column, 'Nome');
+  // sem cabeçalho conhecido: primeira coluna, inclusive a linha 1
+  const csv = await readNameList(Buffer.from('Dani;x\n"Edu ""Dudu""";y\r\nFabi;z\n', 'utf8'));
+  assert.deepStrictEqual(csv.items, ['Dani', 'Edu "Dudu"', 'Fabi']);
+  const brindes = await readNameList(Buffer.from('\uFEFFBrinde,Qtd\nCamiseta,1\nCaneca,2\n'));
+  assert.deepStrictEqual(brindes.items, ['Camiseta', 'Caneca']);
+  await assert.rejects(readNameList(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0, 0, 0, 0])), /\.xls/);
+  const many = await readNameList(Buffer.from(Array.from({ length: 1500 }, (_, i) => 'P' + i).join('\n')));
+  assert.strictEqual(many.items.length, 1000);
+  assert.strictEqual(many.more, true);
+});
