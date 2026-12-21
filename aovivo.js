@@ -29,6 +29,7 @@ const room = openLiveRoom({
   onState: s => {
     const prev = S;
     S = s;
+    HZ.setSeason(s.ev.season);
     if (s.question && s.phase === 'question' && (!prev || prev.phase !== 'question' || prev.question.index !== s.question.index || prev.paused !== s.paused || prev.ev.cur !== s.ev.cur || !endsAt)) endsAt = performance.now() + s.question.remainingMs;
     if (s.phase !== 'question') endsAt = 0;
     if (!localEv || localEv.id !== s.ev.id) localEv = s.ev.id ? HZ.Events.get(s.ev.id) : null;
@@ -146,7 +147,17 @@ function patchStage() {
   $$('.ppl', stage).forEach(e => { e.textContent = S.connected === 1 ? 'pessoa' : 'pessoas'; });
   const t = $('.timer', stage);
   if (t) updateTimer();
+  joinOverlay();
   if (HZ_LIVE.patch && HZ_LIVE.patch[S.phase]) HZ_LIVE.patch[S.phase]();
+}
+// 5.1: QR da sala por cima da etapa, para quem chega atrasado (o lobby e o fim já têm o próprio)
+function joinOverlay() {
+  const on = !!S.ev.showJoin && S.phase !== 'lobby' && S.phase !== 'ended' && !S.locked;
+  let o = $('.joinov', stage);
+  if (!on) { if (o) o.remove(); return; }
+  const html = `<div class="qr" aria-hidden="true">${qrSvg || ''}</div><div><p>Entre na sala</p><p class="url">${esc(joinHost())}</p><b class="cd">${esc(fmtCode(code))}</b></div>`;
+  if (!o) { o = document.createElement('div'); o.className = 'joinov'; stage.appendChild(o); }
+  if (o.dataset.h !== html) { o.innerHTML = html; o.dataset.h = html; }
 }
 function lobbyHtml() {
   return `<div class="sc"><div class="sTop"><span>${esc(S.ev.title)}</span><span></span></div><div class="join"><div class="qr" aria-hidden="true">${qrSvg || ''}</div>
@@ -221,7 +232,8 @@ function renderCtl() {
   if (HZ_LIVE.ctl[S.phase] && S.phase !== 'podium') x += HZ_LIVE.ctl[S.phase]();
   const roteiro = `<div><h3 style="margin-bottom:.3rem">Roteiro</h3><div class="hz-steps">${steps().map((y, i) => `<button data-a="jump" data-v="${i}" ${i === S.ev.cur ? 'aria-current="step"' : ''}>${HZ.ic(y.type)}<span class="t">${esc(label(y))}</span><small>${i === S.ev.cur ? 'no ar' : y.done ? 'feito' : ''}</small></button>`).join('')}</div></div>`;
   const people = `<details><summary>Participantes (${S.total})</summary><div style="display:grid;gap:.3rem;margin-top:.5rem;max-height:30vh;overflow:auto">${S.participants.map(p => `<div class="row" style="gap:.4rem;flex-wrap:nowrap"><span class="grow" style="overflow-wrap:anywhere">${p.connected ? '' : '<span title="desconectado">⚪ </span>'}${esc(p.name)}</span><button class="small ghost" data-a="kick" data-v="${esc(p.id)}" aria-label="Remover ${esc(p.name)}">Remover</button></div>`).join('') || '<p class="muted small" style="margin:0">Ninguém entrou ainda.</p>'}</div></details>`;
-  const foot = `<div class="row" style="gap:.5rem">${S.phase !== 'ended' ? `<button class="small" data-a="lock">${S.locked ? '🔓 Liberar entradas' : '🔒 Bloquear entradas'}</button>` : ''}
+  const qrBtn = S.phase !== 'lobby' && S.phase !== 'ended' && !S.locked ? `<button class="small" data-a="showJoin" aria-pressed="${!!S.ev.showJoin}">${S.ev.showJoin ? '✕ Esconder QR do telão' : '▦ Mostrar QR no telão'}</button>` : '';
+  const foot = `<div class="row" style="gap:.5rem">${qrBtn}${S.phase !== 'ended' ? `<button class="small" data-a="lock">${S.locked ? '🔓 Liberar entradas' : '🔒 Bloquear entradas'}</button>` : ''}
     ${S.phase !== 'ended' && S.phase !== 'lobby' ? '<button class="small danger-outline" data-a="end">■ Encerrar evento</button>' : ''}
     ${S.phase === 'ended' ? '<button class="small" data-a="xlsx">⬇ Excel</button>' : ''}</div>`;
   setHtml(box, `${noticeHtml}<div class="row between" style="gap:.4rem"><h2>${esc(title)}</h2><span class="muted small">${plural(S.connected, 'pessoa', 'pessoas')}</span></div>
@@ -241,6 +253,7 @@ const A = {
   pause: () => act('pause'),
   resume: () => act('resume'),
   lock: () => act('lock', { locked: !S.locked }),
+  showJoin: () => act('showJoin', { on: !S.ev.showJoin }),
   async kick(v) {
     const p = S.participants.find(x => x.id === v);
     if (p && await confirmDialog(`${p.name} sai da sala e não consegue entrar de novo com este aparelho.`, 'Remover participante', true, { title: `Remover ${p.name}?`, icon: '✕' })) act('kick', { pid: v });
@@ -299,6 +312,78 @@ HZ_LIVE.ctl.opinion = () => {
     <button class="small" data-a="opShow" aria-pressed="${st.show}">${st.show ? 'Esconder resultado' : 'Mostrar resultado'}</button></div>${hint}`;
 };
 HZ_LIVE.actions.opShow = () => act('opinionShow', { show: !S.ev.step.show });
+
+// ---------- nuvem de palavras (5.1): o telão mostra só as aprovadas; a fila de aprovação fica só no controle
+HZ_LIVE.key.cloud = () => JSON.stringify([S.ev.step.id, S.ev.step.words]);
+HZ_LIVE.stage.cloud = () => {
+  const st = S.ev.step;
+  return HZ.cloudStage(st, { words: st.words || [], top: topLine(`<span class="nw">${st.people || 0}</span> <span class="nwl">${st.people === 1 ? 'pessoa' : 'pessoas'}</span>`) });
+};
+HZ_LIVE.after = HZ_LIVE.after || {};
+HZ_LIVE.after.cloud = () => HZ.fitCloud(stage);
+
+// ---------- intervalo (5.1): o servidor manda quanto falta; aqui o relógio conta sozinho
+let breakEnd = 0;
+let breakSynced = null;
+// só com estado novo do servidor (um redesenho por outro motivo não pode usar o "falta" antigo)
+const syncBreak = () => { if (breakSynced !== S) { breakSynced = S; breakEnd = Date.now() + S.ev.step.endsIn; } };
+// corrida das boias (bloco 4): o servidor já sabe a ordem de chegada; o telão anima e mostra o pódio
+const raceOn = () => { const st = S.ev.step; return st.view === 'race' && st.race ? st.race : null; };
+HZ_LIVE.key.break = () => { const r = raceOn(); return JSON.stringify([S.ev.step.id, r ? r.id : 0, r ? r.done : 0]); };
+let stopRace = null;
+HZ_LIVE.stage.break = () => {
+  syncBreak();
+  if (stopRace) { stopRace(); stopRace = null; }
+  const r = raceOn(), head = `Voltamos em <span class="bclock" data-end="${breakEnd}">${HZ.clockText(breakEnd - Date.now())}</span>`;
+  if (r && !r.done) return HZ.raceStage(r, { head });
+  if (r) return HZ.racePodium(r.runners.filter(x => x.r < 3).sort((a, b) => a.r - b.r), { head });
+  return HZ.breakStage(S.ev.step, { end: breakEnd, top: topLine('') });
+};
+HZ_LIVE.after.break = () => { const r = raceOn(); if (r && !r.done) stopRace = HZ.runRace(stage, r); };
+HZ_LIVE.patch.break = () => {
+  syncBreak();
+  $$('[data-end]', stage).forEach(e => { if (Math.abs(+e.dataset.end - breakEnd) > 1500) e.dataset.end = breakEnd; });
+  HZ.tickClocks(stage);
+};
+HZ_LIVE.ctl.break = () => { syncBreak(); return breakCtl(); };
+const breakCtl = () => `<p style="margin:0">Faltam <b class="bclock tnum" data-end="${breakEnd}">${HZ.clockText(breakEnd - Date.now())}</b> · <span class="bmsg" data-end="${breakEnd}">Voltamos às ${HZ.backAt(breakEnd)}</span></p>
+  <div class="row" style="gap:.4rem"><button class="small" data-a="brAdd" data-v="-1">−1 min</button><button class="small" data-a="brAdd" data-v="1">+1 min</button><button class="small" data-a="brAdd" data-v="5">+5 min</button></div>${raceCtl()}`;
+function raceCtl() {
+  const st = S.ev.step, r = st.race, running = r && !r.done;
+  const btn = running ? '<button class="pri2" disabled>🏁 Correndo…</button>'
+    : `<button class="pri2" data-a="raceGo" ${st.ready < 2 ? 'disabled' : ''}>🏁 Largar a corrida${st.ready ? ` (${st.ready} ${st.ready === 1 ? 'boia pronta' : 'boias prontas'})` : ''}</button>`;
+  const hint = running ? '<p class="hz-hint">O resultado aparece no telão e no celular quando as boias chegarem.</p>'
+    : st.ready < 2 ? `<p class="hz-hint">${st.avatars ? `${plural(st.avatars, 'pessoa montou', 'pessoas montaram')} o avatar.` : 'Ninguém montou o avatar ainda.'} No celular, cada um escolhe o bicho e confirma o nome; precisa de pelo menos 2 para largar.</p>`
+    : `<p class="hz-hint">Até 10 boias por largada, sorteadas entre as prontas. Os 3 primeiros ganham brinde e código.</p>`;
+  return `<div class="hz-race"><h3>Corrida das boias</h3>${btn}${hint}
+    ${st.view === 'race' && r && r.done ? '<button class="small" data-a="raceClock">⏱ Voltar o telão para o relógio</button>' : ''}
+    <label class="check"><input type="checkbox" data-w="ex" ${st.exclude ? 'checked' : ''}>Quem já ganhou fica fora da próxima</label></div>`;
+}
+HZ_LIVE.actions.brAdd = v => act('breakAdd', { min: Number(v) });
+HZ_LIVE.actions.raceGo = () => act('raceStart');
+HZ_LIVE.actions.raceClock = () => act('raceClock');
+setInterval(() => { if (S && S.phase === 'break') HZ.tickClocks(document); }, 500);
+HZ_LIVE.patch.cloud = () => {
+  const st = S.ev.step;
+  $$('.nw', stage).forEach(e => { e.textContent = st.people || 0; });
+  $$('.nwl', stage).forEach(e => { e.textContent = st.people === 1 ? 'pessoa' : 'pessoas'; });
+};
+HZ_LIVE.ctl.cloud = () => {
+  const st = S.ev.step, pend = st.pending || [], words = st.words || [];
+  const chip = ([w, n, bad]) => `<span class="hz-chip ${bad ? 'bad' : ''}"><span class="w">${esc(w)}${n > 1 ? ` <small>×${n}</small>` : ''}${bad ? ' <small>(filtro)</small>' : ''}</span>`
+    + `<button data-a="clOk" data-v="${esc(w)}" aria-label="Aprovar ${esc(w)}" class="ok">✓</button><button data-a="clNo" data-v="${esc(w)}" aria-label="Esconder ${esc(w)}" class="no">✕</button></span>`;
+  const queue = st.mod || pend.length
+    ? `<div class="row between" style="gap:.5rem"><h3>Esperando aprovação (${st.pendingCount || 0})</h3>${st.okCount ? `<button class="small" data-a="clAll">✓ Aprovar todas (${st.okCount})</button>` : ''}</div>
+      <div class="hz-chips">${pend.map(chip).join('') || '<span class="muted small">Nenhuma palavra esperando aprovação.</span>'}${st.pendingCount > pend.length ? `<span class="muted small">e mais ${st.pendingCount - pend.length}…</span>` : ''}</div>`
+    : '';
+  const shown = words.length ? `<details><summary>No telão (${words.length})</summary><div class="hz-chips" style="margin-top:.4rem">${words.map(([w, n]) =>
+    `<span class="hz-chip"><span class="w">${esc(w)} <small>×${n}</small></span><button data-a="clNo" data-v="${esc(w)}" aria-label="Tirar ${esc(w)} do telão" class="no">✕</button></span>`).join('')}</div></details>` : '';
+  return `<p style="margin:0"><b>${st.received || 0}</b> ${st.received === 1 ? 'palavra recebida' : 'palavras recebidas'} de ${plural(st.people || 0, 'pessoa', 'pessoas')} · até ${st.max} por pessoa</p>${queue}${shown}
+    ${st.mod ? '' : '<p class="hz-hint">Sem aprovação: as palavras vão direto para o telão. O filtro segura palavrões aqui para você decidir.</p>'}`;
+};
+HZ_LIVE.actions.clOk = v => act('cloudOk', { w: v });
+HZ_LIVE.actions.clNo = v => act('cloudNo', { w: v });
+HZ_LIVE.actions.clAll = () => act('cloudAll');
 
 // ---------- roleta (bloco 4): o servidor sorteia antes; o telão gira até a fatia sorteada e revela
 let spinSeen = 0, spinEnd = 0, spinTimer = null;

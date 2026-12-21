@@ -120,3 +120,39 @@ Evoluir o KaHiro 4.4 para o Hirozilla: um roteiro único com slides e dinâmicas
 - Bloco 5: resultado de evento em /admin/resultado/:sessão, com ganhadores, resumo por dinâmica e o mesmo Excel/CSV.
 - Bloco 5: versão 5.0.0; quizzes, backups e resultados da 4.4 continuam abrindo.
 - Bloco 5: no celular (até 640px) os títulos de seção ficam acima dos botões.
+
+## 5.1 (branch hirozilla-5.1)
+
+Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2) nuvem de palavras com aprovação; (3) intervalo com relógio; (4) corrida das boias com avatares no intervalo, com o nome de quem corre; (5) visual do período.
+
+### Decisões de execução (5.1)
+
+- Bloco 1: "Mostrar QR no telão" no controle (notebook e celular) põe o QR e o código num canto do telão em qualquer etapa, até esconder; some sozinho se as entradas forem bloqueadas. O celular do participante não recebe nada disso.
+- Bloco 1: permanecer na sala já existia: o celular guarda o lugar por sala; fechar e abrir o link ou o QR de novo volta como a mesma pessoa, com pontos e brindes. Nome repetido continua recusado.
+- Bloco 1: não há "entrar como Ana" para quem trocou de aparelho ou navegador: isso deixaria alguém pegar o lugar (e o brinde) de outra pessoa. Se precisar, o apresentador remove o nome antigo.
+- Bloco 2: nuvem de palavras é uma etapa do roteiro (pergunta, 1 a 3 palavras por pessoa, aprovação ligada por padrão), como no protótipo.
+- Bloco 2: palavra = até 20 caracteres, minúsculas, sem pontuação nas pontas; pode ter espaço ("frio na barriga"). A mesma pessoa não manda a mesma palavra duas vezes.
+- Bloco 2: a fila de aprovação junta palavras iguais (×2); aprovada uma vez, quem mandar de novo soma direto. Escondida não volta, nem se outra pessoa mandar.
+- Bloco 2: o filtro de palavrões (lista própria, sem acento, com p0rr4 e letras repetidas) sempre segura a palavra para o apresentador, mesmo sem aprovação; "Aprovar todas" não inclui o que o filtro segurou.
+- Bloco 2: o controle também lista o que já está no telão, com ✕ para tirar.
+- Bloco 2: o telão recebe só as 60 mais repetidas e diminui a letra até caber; as maiores ficam no meio. A fila de aprovação não vai para a janela do telão.
+- Bloco 2: resultado e Excel trazem as palavras que foram ao telão, com contagem e %.
+- Bloco 3: intervalo é uma etapa (título e duração de 5 a 30 min no Montar); o relógio começa quando vai ao ar, e voltar à etapa continua o mesmo relógio (também depois de restaurar a sala).
+- Bloco 3: telão, controle e celular contam sozinhos a partir do que falta (o servidor não manda mensagem por segundo); cada tela mostra "Voltamos às" na hora do próprio aparelho.
+- Bloco 3: no controle, −1, +1 e +5 min; depois de zerar, +1 min conta a partir de agora. Zerado, o telão diz "Já vamos voltar" e espera o Avançar.
+- Bloco 3: a roleta "dentro do intervalo" do protótipo não entrou: para sortear na pausa, use uma etapa de roleta antes ou depois. A corrida entra no intervalo no bloco 4.
+- Bloco 4: a corrida acontece dentro de qualquer intervalo: o controle tem "Largar a corrida" quantas vezes quiser; o relógio continua no alto do telão.
+- Bloco 4: no intervalo, o celular abre "Monte sua boia": bicho, cor, boia, expressão, acessório e o nome na corrida (vem o apelido, pode trocar pelo nome completo). Esse nome aparece na boia e na lista de ganhadores, com o apelido entre parênteses quando é diferente.
+- Bloco 4: nome na corrida não pode repetir o de outra pessoa da sala (nem o apelido dela), para não confundir quem ganhou.
+- Bloco 4: até 10 boias por largada, sorteadas entre quem montou o avatar e está conectado; "Quem já ganhou fica fora" vale para corrida e roleta juntas. Precisa de pelo menos 2 boias.
+- Bloco 4: o servidor define a ordem de chegada antes da largada e guarda os 3 primeiros como ganhadores (Corrida: Intervalo, 1º lugar…); o celular só mostra o lugar e o código quando as boias chegam (12 s).
+- Bloco 4: depois da chegada o telão mostra o pódio com os avatares até o apresentador voltar para o relógio ou largar de novo.
+- Bloco 4: avatares e a última corrida voltam com a cópia de segurança; com movimento reduzido no sistema, as boias pulam direto para a chegada.
+- Bloco 5: o visual do período é escolhido em Montar, abaixo do nome do evento (Padrão, Natal, Carnaval, São João, Halloween); vale para o evento inteiro e não muda durante a apresentação.
+- Bloco 5: a época muda as cores do lago da corrida e libera o acessório da época (Gorro, Máscara, Chapéu de palha, Chapéu de bruxa), desenhos do protótipo; a foca do logo usa o mesmo acessório no telão, no celular e no editor.
+- Bloco 5: com época, o "Sortear outro" puxa mais vezes o acessório da época; sem época, o servidor troca "acessório da época" por "nada".
+- Bloco 5: eventos antigos abrem como Padrão.
+- Ajuste: a opinião ganhou "Escrever as opções" (2 a 6 opções, uma por linha, sem repetir); começa com as opções que já estavam e "Em dúvida" continua opcional e sempre cinza.
+- Ajuste: com mais de 4 opções o telão usa título e barras menores para caber tudo.
+- Ajuste: no teste de carga os robôs também votam na opinião, mandam palavras na nuvem e montam a boia no intervalo (o nome na corrida é o nome do robô), cada um com atraso aleatório.
+- Ajuste: versão 5.1.0.

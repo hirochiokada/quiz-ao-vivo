@@ -39,7 +39,15 @@ function stepBody(s, i) {
     const o = s.opinion;
     if (!o) return '<p class="muted">Não foi ao ar.</p>';
     const total = o.counts.reduce((a, b) => a + b, 0);
-    return `<p class="small muted" style="margin:0">${plural(total, 'voto', 'votos')} · anônima</p>` + o.options.map((x, j) => bar(x, o.counts[j], total, HZ.OPINION_COLORS[j])).join('');
+    return `<p class="small muted" style="margin:0">${plural(total, 'voto', 'votos')} · anônima</p>` + o.options.map((x, j) => bar(x, o.counts[j], total, HZ.opinionColor(o.options, j))).join('');
+  }
+  if (s.type === 'break') return `<p class="muted" style="margin:0">${s.ran ? `Intervalo de ${s.breakMin} min${s.races ? ` · ${plural(s.races, 'corrida', 'corridas')} das boias` : ''}` : 'Não foi ao ar.'}</p>`;
+  if (s.type === 'cloud') {
+    const c = s.cloud;
+    if (!c) return '<p class="muted">Não foi ao ar.</p>';
+    const top = c.words.slice(0, 8);
+    return `<p class="small muted" style="margin:0">${plural(c.received, 'palavra recebida', 'palavras recebidas')} de ${plural(c.people, 'pessoa', 'pessoas')} · anônima</p>`
+      + (top.length ? top.map(([w, n]) => bar(w, n, c.words.reduce((a, x) => a + x[1], 0), '#7a45b8')).join('') : '<p class="muted" style="margin:0">Nenhuma palavra foi para o telão.</p>');
   }
   if (s.type === 'quiz') {
     const q = s.quiz;

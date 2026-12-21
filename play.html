@@ -202,6 +202,7 @@ const HZP = { screens: {}, keep: {} };
 let evLastHtml = '', evView = null;
 function renderEvent(v) {
   evView = v;
+  HZ.setSeason(v.ev.season);
   root.className = 'hz-root';
   Branding.apply(document.body, null);
   const md = (h, p, x = '') => `<div class="md">${h ? `<h1>${h}</h1>` : ''}${p ? `<p>${p}</p>` : ''}${x}</div>`;
@@ -223,7 +224,7 @@ HZP.screens.opinion = (v, { md }) => {
   const st = v.ev.step, mine = v.me.vote;
   if (st.closed) return md(esc(st.title), mine != null ? `Você votou <b>${esc(st.options[mine])}</b>. A votação foi encerrada.` : 'A votação foi encerrada. Olhe para a apresentação.', SEAL());
   return `<div class="md"><h1>${esc(st.title)}</h1><div class="ops ${st.options.length === 2 ? 'two' : ''}" role="group" aria-label="Seu voto">${st.options.map((o, i) =>
-    `<button class="op" style="background:${HZ.OPINION_COLORS[i]}" data-hz="vote" data-v="${i}" aria-pressed="${mine === i}">${mine === i ? '<span aria-hidden="true">✓ </span>' : ''}${esc(o)}</button>`).join('')}</div>
+    `<button class="op" style="background:${HZ.opinionColor(st.options, i)}" data-hz="vote" data-v="${i}" aria-pressed="${mine === i}">${mine === i ? '<span aria-hidden="true">✓ </span>' : ''}${esc(o)}</button>`).join('')}</div>
     <p class="muted" role="status">${mine != null ? `Voto registrado: <b>${esc(st.options[mine])}</b>. Você pode mudar até encerrar.` : 'Seu voto não aparece com o seu nome.'}</p></div>`;
 };
 // roleta (bloco 4): o celular só fica sabendo do resultado quando a roleta para
@@ -237,7 +238,90 @@ HZP.screens.wheel = (v, { md, prizes }) => {
   const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : `Saiu: <b>${esc(st.last.result)}</b>.`) : 'Olhe para a tela.';
   return md(esc(st.title || 'Sorteio'), last, SEAL() + prizes);
 };
+// intervalo (5.1): o relógio conta neste aparelho a partir do que falta
+let pBreakEnd = 0;
+// corrida das boias (bloco 4): no intervalo cada um monta o avatar e confirma o nome que aparece na boia
+const avDraft = { av: null, name: '', editing: false, step: '' };
+HZP.screens.break = (v, { md, prizes }) => {
+  const st = v.ev.step, me = v.me, r = st.race;
+  const end = Date.now() + st.endsIn;
+  if (!pBreakEnd || Math.abs(end - pBreakEnd) > 1500) pBreakEnd = end;
+  if (avDraft.step !== st.id) Object.assign(avDraft, { step: st.id, av: me.av || HZ.randomAvatar(), name: me.raceName || me.name, editing: !me.av });
+  const small = `<p class="sclock">Voltamos em <span class="bclock" data-end="${pBreakEnd}">${HZ.clockText(pBreakEnd - Date.now())}</span></p>`;
+  const big = `<p class="bclock" data-end="${pBreakEnd}">${HZ.clockText(pBreakEnd - Date.now())}</p><p class="bmsg" data-end="${pBreakEnd}">Voltamos às ${HZ.backAt(pBreakEnd)}</p>`;
+  const myAv = me.av ? `<div class="hz-av">${HZ.avatar(me.av)}</div>` : '';
+  if (r && !r.done && me.inRace) return md('Sua boia está correndo! 🏁', 'Olhe para o telão e torça.', myAv + small);
+  if (r && r.done && st.view === 'race' && me.raceCode) return md(`Você chegou em ${me.place}º! 🎉`, 'Ganhou um brinde. Mostre o código para retirar.', `<p class="code">${esc(me.raceCode)}</p>` + myAv + small);
+  if (r && r.done && st.view === 'race' && me.inRace) return md(me.place ? `Você chegou em ${me.place}º` : 'Não foi dessa vez', `Não foi dessa vez. Ganharam: ${(r.top || []).map(x => `<b>${esc(x.name)}</b>`).join(', ')}.`, myAv + small + prizes);
+  if (avDraft.editing || !me.av) return avBuilder(st, r && !r.done) + small;
+  return md(`Sua boia está pronta, ${esc(me.raceName)}!`, r && !r.done ? 'A corrida já largou. Você entra na próxima.' : 'Quando o apresentador largar a corrida, olhe para o telão.',
+    myAv + '<button data-hz="avEdit">Mudar avatar ou nome</button>' + big + prizes);
+};
+function avBuilder(st, running) {
+  const a = avDraft.av, S = HZ.getSeason();
+  const bt = (k, val, html, label) => `<button type="button" data-hz="avs" data-k="${k}" data-v="${esc(val)}" aria-label="${esc(label)}" aria-pressed="${a[k] === val}">${html}</button>`;
+  const acc = { ...HZ.AV_ACC, ...(S ? { epoca: `${S.name} (${S.label})` } : {}) };
+  return `<div class="md"><h1>Monte sua boia</h1>${running ? '<p class="muted">A corrida já largou. Monte a sua para a próxima.</p>' : '<p class="muted">Para a corrida das boias no telão.</p>'}
+    <div class="hz-av">${HZ.avatar(a)}</div><button type="button" data-hz="avRand">🎲 Sortear outro</button>
+    <div class="hz-avb">
+      <label for="avName"><b>Seu nome na corrida</b> <span class="muted small">(aparece no telão e na lista de ganhadores)</span></label>
+      <input type="text" id="avName" maxlength="24" autocomplete="name" value="${esc(avDraft.name)}">
+      <b>Personagem</b><div class="opt">${Object.entries(HZ.AV_CHARS).map(([k, l]) => bt('p', k, HZ.avatar({ ...a, p: k, a: 'nada', e: 'feliz' }, true), l)).join('')}</div>
+      <b>Cor</b><div class="opt">${HZ.AV_COLORS.map((c, i) => bt('c', c, `<i style="display:block;width:34px;height:34px;border-radius:8px;background:${c}"></i>`, 'Cor ' + (i + 1))).join('')}</div>
+      <b>Boia</b><div class="opt">${HZ.AV_BOIAS.map((c, i) => bt('b', c, `<i style="display:block;width:34px;height:34px;border-radius:50%;border:9px solid ${c}"></i>`, 'Boia ' + (i + 1))).join('')}</div>
+      <b>Expressão</b><div class="opt w">${Object.entries(HZ.AV_FACES).map(([k, l]) => bt('e', k, esc(l), l)).join('')}</div>
+      <b>Acessório</b><div class="opt w">${Object.entries(acc).map(([k, l]) => bt('a', k, esc(l), l)).join('')}</div>
+      <button type="button" class="go" data-hz="avSave">Pronto, quero correr!</button>
+    </div></div>`;
+}
+HZP.keep.break = v => { const st = v.ev.step, r = st.race; return JSON.stringify(['break', st.id, pBreakEnd, st.view, r ? [r.id, r.done] : 0, v.me.av, v.me.raceName, v.me.inRace, v.me.place, (v.me.prizes || []).length, avDraft.editing || !v.me.av ? [avDraft.av, avDraft.editing] : 0]); };
+document.addEventListener('input', e => { if (e.target.id === 'avName') avDraft.name = e.target.value; });
+setInterval(() => { if (evView && evView.phase === 'break') HZ.tickClocks(root); }, 500);
+// nuvem de palavras (5.1): uma palavra por vez; o telão não mostra quem escreveu
+HZP.screens.cloud = (v, { md }) => {
+  const st = v.ev.step, mine = v.me.words || [], left = st.max - mine.length;
+  const sent = mine.length ? `<p>Enviadas: <b>${mine.map(esc).join(', ')}</b></p>` : '';
+  if (left <= 0) return md(esc(st.title), 'Pronto! Suas palavras foram enviadas. Olhe para o telão.', sent + SEAL());
+  return `<div class="md"><h1>${esc(st.title)}</h1>
+    <form id="wform" class="hz-wform" autocomplete="off"><label for="wd">Uma palavra por vez <span class="muted">(${left === 1 ? 'falta 1' : `faltam ${left}`})</span></label>
+      <input type="text" id="wd" maxlength="20" enterkeyhint="send" autocapitalize="none" spellcheck="false" required>
+      <button class="primary" id="wsend">Enviar</button></form>${sent}
+    <p class="muted small">${st.mod ? 'O apresentador aprova antes de aparecer no telão. ' : ''}O telão não mostra o seu nome.</p></div>`;
+};
+// não redesenha enquanto a pessoa digita (só quando muda o que ela já mandou)
+HZP.keep.cloud = v => 'cloud|' + v.ev.step.id + '|' + JSON.stringify(v.me.words || []);
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'wform') return;
+  e.preventDefault();
+  const v = evView, st = v && v.ev.step, inp = $('#wd'), btn = $('#wsend');
+  const text = inp.value.trim();
+  if (!st || st.type !== 'cloud' || text.length < 2 || btn.disabled) { if (text.length < 2) toast('Escreva uma palavra.', true); return; }
+  btn.disabled = true;
+  socket.timeout(8000).emit('hz', { type: 'word', data: { step: st.id, text } }, (err, r) => {
+    btn.disabled = false;
+    if (err || !r || r.error) return toast((r && r.error) || 'Sem conexão. Tente de novo.', true);
+    if (evView === v) { v.me.words = r.words; renderEvent(v); }
+    toast('Enviada!');
+    const n = $('#wd'); if (n) n.focus();
+  });
+});
 HZP.actions = HZP.actions || {};
+HZP.actions.avs = (val, btn) => { avDraft.av = { ...avDraft.av, [btn.dataset.k]: val }; if (evView) renderEvent(evView); };
+HZP.actions.avRand = () => { avDraft.av = HZ.randomAvatar(); if (evView) renderEvent(evView); };
+HZP.actions.avEdit = () => { avDraft.editing = true; if (evView) renderEvent(evView); };
+HZP.actions.avSave = (val, btn) => {
+  const name = avDraft.name.trim();
+  if (name.length < 2) return toast('Escreva seu nome com pelo menos 2 letras.', true);
+  btn.disabled = true;
+  socket.timeout(8000).emit('hz', { type: 'avatar', data: { av: avDraft.av, name } }, (err, r) => {
+    btn.disabled = false;
+    if (err || !r || r.error) return toast((r && r.error) || 'Sem conexão. Tente de novo.', true);
+    avDraft.editing = false;
+    if (evView) { evView.me.av = r.av; evView.me.raceName = r.name; renderEvent(evView); }
+    window.scrollTo(0, 0);
+    toast('Pronto! Sua boia está na corrida.');
+  });
+};
 HZP.actions.vote = (val, btn) => {
   const v = evView, st = v && v.ev.step;
   if (!st || st.type !== 'opinion' || st.closed) return;

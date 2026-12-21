@@ -5,11 +5,11 @@
 // Slides nunca passam pelo servidor: daqui só sai o tipo e o título da etapa (o telão roda no navegador do apresentador).
 const crypto = require('crypto');
 const { nanoid } = require('nanoid');
-const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_MS } = require('./session');
+const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_MS, cleanName } = require('./session');
 const { normalizeQuiz, dropBlankQuestions, validateForLive } = require('./quiz');
 const { rank } = require('./scoring');
 
-const STEP_TYPES = ['slide', 'opinion', 'quiz', 'wheel'];
+const STEP_TYPES = ['slide', 'opinion', 'cloud', 'quiz', 'wheel', 'break'];
 const SLIDE_KINDS = ['capa', 'texto', 'imagem', 'video'];
 const MAX_STEPS = 200;
 const WHEEL_SOURCES = ['sala', 'lista', 'brindes'];
@@ -18,7 +18,7 @@ const SPIN_MS = 5000;       // duração da animação da roleta (o resultado j�
 const MAX_WINNERS = 1000;
 const WHEEL_LABELS = 60;    // até quantos nomes o telão recebe (acima disso a roleta mostra só as cores)
 const QUIZ_PHASES = new Set(['question', 'reveal', 'leaderboard', 'podium']);
-const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'wheel', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
+const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'cloud', 'wheel', 'break', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
 
 const str = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
 const id = v => (typeof v === 'string' && /^[\w-]{1,24}$/.test(v) ? v : nanoid(10));
@@ -36,7 +36,12 @@ function normalizeStep(s) {
     if (!q.title) q.title = base.title || 'Quiz';
     return { ...base, title: base.title || q.title, quizRef: str(s.quizRef, 40), quiz: q };
   }
-  if (type === 'opinion') return { ...base, mode: s.mode === 'sn' ? 'sn' : 'cd', doubt: !!s.doubt, live: s.live !== false };
+  if (type === 'opinion') {
+    const mode = ['sn', 'custom'].includes(s.mode) ? s.mode : 'cd';
+    return { ...base, mode, ...(mode === 'custom' ? { opts: customOptions(s.opts) } : {}), doubt: !!s.doubt, live: s.live !== false };
+  }
+  if (type === 'break') { const m = Math.round(Number(s.min)); return { ...base, title: base.title || 'Intervalo', min: m >= 1 && m <= 120 ? m : 15 }; }
+  if (type === 'cloud') return { ...base, max: [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3, mod: s.mod !== false };
   if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes) };
   return base;
 }
@@ -48,15 +53,66 @@ function listOf(v) {
 }
 const norm = n => str(n, 80).toLocaleLowerCase('pt-BR');
 
-// Opções da opinião (as mesmas do navegador: hz.js opinionOptions)
-const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
+// Opções da opinião (as mesmas do navegador: hz.js opinionOptions). "custom": 2 a 6 opções escritas pelo apresentador
+const DOUBT = 'Em dúvida';
+function customOptions(v) {
+  const seen = new Set();
+  return (Array.isArray(v) ? v : String(v == null ? '' : v).split('\n')).map(x => String(x).replace(/\s+/g, ' ').trim().slice(0, 60))
+    .filter(x => x && !seen.has(x.toLocaleLowerCase('pt-BR')) && seen.add(x.toLocaleLowerCase('pt-BR'))).slice(0, 6);
+}
+const opinionOptions = s => {
+  const base = s.mode === 'custom' ? customOptions(s.opts) : s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo'];
+  return [...base, ...(s.doubt && !base.includes(DOUBT) ? [DOUBT] : [])];
+};
+
+// visual do período (5.1): muda as cores do lago e libera o acessório da época
+const SEASONS = ['padrao', 'natal', 'carnaval', 'junina', 'hallo'];
 
 function normalizeEvent(input) {
   input = input && typeof input === 'object' ? input : {};
   const steps = (Array.isArray(input.steps) ? input.steps : []).slice(0, MAX_STEPS).map(normalizeStep).filter(Boolean);
   const seen = new Set();
   for (const s of steps) { while (seen.has(s.id)) s.id = nanoid(10); seen.add(s.id); }
-  return { id: str(input.id, 40) || nanoid(10), title: str(input.title, 120), steps };
+  return { id: str(input.id, 40) || nanoid(10), title: str(input.title, 120), season: SEASONS.includes(input.season) ? input.season : 'padrao', steps };
+}
+
+// ---------- corrida das boias (5.1): avatar escolhido no celular; o servidor define a chegada antes da largada
+const AVATAR = {
+  p: ['foca', 'pato', 'cavalo', 'duende', 'robo'],
+  c: ['#7f93ad', '#ffd23f', '#ff8fa3', '#7fd069', '#ffa75e', '#b79bff', '#5cc8c0', '#ee82d8'],
+  b: ['#c8102e', '#2f6fec', '#e9a100', '#0b7f3e', '#8e4ec6'],
+  e: ['feliz', 'bravo', 'sono', 'amor'],
+  a: ['nada', 'oculos', 'bone', 'coroa', 'fone', 'cachecol', 'epoca'],
+};
+const RACE_LANES = 10;      // boias por largada (as outras entram na próxima)
+const RACE_MS = 12000;      // duração da animação no telão
+const RACE_REVEAL = RACE_MS + 900;
+const RACE_WINNERS = 3;
+function cleanAvatar(v) {
+  v = v && typeof v === 'object' ? v : {};
+  const o = {};
+  for (const k of Object.keys(AVATAR)) { if (!AVATAR[k].includes(v[k])) return null; o[k] = v[k]; }
+  return o;
+}
+
+// ---------- nuvem de palavras (5.1)
+const CLOUD_WORD = 20;      // caracteres por palavra (como no protótipo)
+const CLOUD_MAX = 1000;     // palavras diferentes por nuvem (aprovadas + esperando)
+const CLOUD_STAGE = 60;     // quantas o telão recebe (as mais repetidas)
+const cloudWord = v => str(v, 60).replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLocaleLowerCase('pt-BR').slice(0, CLOUD_WORD).trim();
+// Filtro de palavrões: segura a palavra para o apresentador decidir, mesmo sem aprovação ligada.
+// Compara sem acento, com números trocados por letras (p0rr4) e letras repetidas juntadas (porraaa).
+const BAD_EXACT = new Set(['cu', 'cus', 'pau', 'rola', 'vsf', 'vtnc', 'tnc', 'fdp', 'pqp', 'krl', 'crl', 'prr', 'puta', 'puto', 'bicha', 'corno', 'corna', 'cuzao', 'foda', 'bosta', 'viado']);
+const BAD_ROOTS = ['porr', 'caralh', 'cacet', 'bucet', 'xoxot', 'xerec', 'merd', 'fode', 'foder', 'fodi', 'fodas', 'fuder', 'fudid', 'putari', 'putinh', 'arrombad', 'vagabund', 'desgrac', 'piroc', 'boquet', 'punhet', 'siriric', 'escrot', 'babac', 'otari', 'imbecil', 'idiot', 'retardad', 'viadinh', 'filhodaput', 'filhadaput', 'bost', 'cuza', 'chup'];
+function isBadWord(w) {
+  const base = String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[0@4]/g, m => ({ 0: 'o', '@': 'a', 4: 'a' }[m])).replace(/1/g, 'i').replace(/3/g, 'e').replace(/5/g, 's').replace(/7/g, 't');
+  // com as letras repetidas como vieram (porra) e juntadas (porraaa -> pora; caralhooo -> caralho)
+  return [base, base.replace(/(.)\1+/g, '$1$1'), base.replace(/(.)\1+/g, '$1')].some(t => {
+    const tokens = t.split(/[^a-z]+/).filter(Boolean);
+    const joined = tokens.join('');
+    return tokens.some(x => BAD_EXACT.has(x) || BAD_ROOTS.some(r => x.startsWith(r))) || BAD_ROOTS.some(r => r.length >= 6 && joined.includes(r));
+  });
 }
 
 // Erros que impedem abrir a sala do evento
@@ -67,6 +123,8 @@ function validateEvent(ev) {
   ev.steps.forEach((s, i) => {
     const n = `Etapa ${i + 1} (${s.title || s.type})`;
     if (s.type === 'opinion' && !s.title) errors.push(`${n}: escreva a pergunta ou frase da opinião.`);
+    if (s.type === 'opinion' && s.mode === 'custom' && s.opts.length < 2) errors.push(`${n}: escreva pelo menos 2 opções de resposta.`);
+    if (s.type === 'cloud' && !s.title) errors.push(`${n}: escreva a pergunta da nuvem de palavras.`);
     if (s.type === 'quiz') {
       if (!s.quiz.questions.length) errors.push(`${n}: o quiz não tem perguntas.`);
       else validateForLive(s.quiz).filter(e => !/contraste/i.test(e)).forEach(e => errors.push(`${n}: ${e}`));
@@ -109,6 +167,8 @@ class EventSession extends LiveSession {
     this.stepState = {};    // id da etapa -> estado da dinâmica (opinião, roleta)
     this.winners = [];
     this.excludeWinners = true;
+    this.showJoin = false;  // 5.1: QR da sala por cima de qualquer etapa, quando o apresentador quiser
+    this.avatars = {};      // 5.1: pid -> { av, name } (corrida das boias)
   }
 
   _stepKey() { return `${this.sessionId}|${this.cur}|${this.phase}|${this.index}|${this._sub()}`; }
@@ -144,6 +204,13 @@ class EventSession extends LiveSession {
       case 'wheelList': return this.wheelSet({ names: payload.names, prizes: payload.prizes });
       case 'wheelExclude': { const on = !!payload.on; if (on === this.excludeWinners) return false; this.excludeWinners = on; this.pushHost(); return true; }
       case 'podiumPrize': return this.podiumPrize();
+      case 'cloudOk': return this.cloudModerate('ok', payload.w);
+      case 'cloudNo': return this.cloudModerate('no', payload.w);
+      case 'cloudAll': return this.cloudModerate('all');
+      case 'breakAdd': return this.breakAdd(Number(payload.min));
+      case 'raceStart': return this.raceStart();
+      case 'raceClock': return this.raceClock();
+      case 'showJoin': { const on = !!payload.on; if (on === this.showJoin) return false; this.showJoin = on; this.pushHost(); return true; }
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
         if (this.phase === 'lobby') return false;
@@ -208,6 +275,8 @@ class EventSession extends LiveSession {
   _enterStep(s) {
     this.phase = s.type;
     if (s.type === 'opinion') this._op(s);
+    if (s.type === 'cloud') this._cl(s);
+    if (s.type === 'break') this._br(s);
     if (s.type === 'wheel') this._wh(s);
   }
 
@@ -266,6 +335,164 @@ class EventSession extends LiveSession {
     for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
     this.pushHost();
     return { ok: true, vote: i };
+  }
+
+  // ---------------- nuvem de palavras (5.1): anônima no telão; cada pessoa manda até "max" palavras.
+  // Estado por etapa: words = aprovadas { palavra: vezes }, pending = esperando o apresentador { palavra: { n, bad } },
+  // hidden = escondidas (se alguém mandar de novo, não volta), mine = { pid: [palavras] } só para o limite por pessoa.
+  _cl(s) {
+    if (!this.stepState[s.id]) this.stepState[s.id] = { words: {}, pending: {}, hidden: [], mine: {}, n: 0 };
+    return this.stepState[s.id];
+  }
+
+  sendWord(socket, data) {
+    const p = this.participants.get(socket.data.pid);
+    if (!p) return { error: 'Participante não encontrado.' };
+    data = data && typeof data === 'object' ? data : {};
+    const s = this.step;
+    if (!s || s.type !== 'cloud' || this.phase !== 'cloud' || String(data.step) !== s.id) return { error: 'Esta etapa já terminou.' };
+    const st = this._cl(s);
+    const mine = st.mine[p.id] || [];
+    if (mine.length >= s.max) return { error: s.max === 1 ? 'Você já mandou sua palavra.' : `Você já mandou as ${s.max} palavras.` };
+    const w = cloudWord(data.text);
+    if (w.length < 2) return { error: 'Escreva uma palavra.' };
+    if (mine.includes(w)) return { error: 'Você já mandou essa palavra.' };
+    const known = st.words[w] != null || st.pending[w] != null || st.hidden.includes(w);
+    if (!known && Object.keys(st.words).length + Object.keys(st.pending).length >= CLOUD_MAX) return { error: 'A nuvem já está cheia. Obrigado!' };
+    st.mine[p.id] = [...mine, w];
+    st.n++;
+    if (st.hidden.includes(w)) { /* escondida pelo apresentador: conta para a pessoa, não aparece */ }
+    else if (st.words[w] != null) st.words[w]++;
+    else if (st.pending[w]) st.pending[w].n++;
+    else {
+      const bad = isBadWord(w);
+      if (s.mod || bad) st.pending[w] = { n: 1, bad };
+      else st.words[w] = 1;
+    }
+    for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
+    this.pushHost();
+    return { ok: true, words: st.mine[p.id] };
+  }
+
+  // aprovar (ok), esconder (no: tira da fila ou da nuvem) ou aprovar todas da fila, menos as seguras pelo filtro
+  cloudModerate(op, w) {
+    const s = this.step;
+    if (!s || s.type !== 'cloud' || this.phase !== 'cloud') return false;
+    const st = this._cl(s);
+    if (op === 'all') {
+      const ok = Object.entries(st.pending).filter(([, x]) => !x.bad);
+      if (!ok.length) return false;
+      for (const [k, x] of ok) { st.words[k] = (st.words[k] || 0) + x.n; delete st.pending[k]; }
+    } else {
+      w = cloudWord(w);
+      if (op === 'ok') {
+        if (!st.pending[w]) return false;
+        st.words[w] = (st.words[w] || 0) + st.pending[w].n;
+        delete st.pending[w];
+      } else {
+        if (!st.pending[w] && st.words[w] == null) return false;
+        delete st.pending[w]; delete st.words[w];
+        if (!st.hidden.includes(w)) st.hidden.push(w);
+      }
+    }
+    this.pushHost();
+    return true;
+  }
+
+  cloudTop(s, max = CLOUD_STAGE) {
+    const st = this.stepState[s.id];
+    return st ? Object.entries(st.words).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, max) : [];
+  }
+
+  // ---------------- intervalo (5.1): relógio regressivo. Começa na primeira vez que a etapa vai ao ar;
+  // voltar a ela continua o mesmo relógio. Cada tela conta sozinha a partir de "endsIn" (sem mensagem por segundo).
+  _br(s) {
+    if (!this.stepState[s.id]) this.stepState[s.id] = { endsAt: Date.now() + s.min * 60e3, startedAt: Date.now() };
+    return this.stepState[s.id];
+  }
+
+  breakAdd(min) {
+    const s = this.step;
+    if (!s || s.type !== 'break' || this.phase !== 'break' || ![1, -1, 5, -5].includes(min)) return false;
+    const st = this._br(s), now = Date.now();
+    // depois de acabar, +1 min conta a partir de agora; o relógio nunca passa de 2 horas
+    st.endsAt = Math.min(now + 120 * 60e3, Math.max(now, st.endsAt) + min * 60e3);
+    if (st.endsAt < now) st.endsAt = now;
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // ---------------- corrida das boias (5.1), dentro do intervalo
+  // O participante monta o avatar e confirma o nome que aparece na boia (é o nome da lista de ganhadores).
+  setAvatar(socket, data) {
+    const p = this.participants.get(socket.data.pid);
+    if (!p) return { error: 'Participante não encontrado.' };
+    data = data && typeof data === 'object' ? data : {};
+    const av = cleanAvatar(data.av);
+    if (!av) return { error: 'Escolha o personagem.' };
+    if (av.a === 'epoca' && this.ev.season === 'padrao') av.a = 'nada';
+    const name = cleanName(data.name || p.name).slice(0, 24);
+    if (name.length < 2) return { error: 'Escreva seu nome com pelo menos 2 letras.' };
+    const low = name.toLocaleLowerCase('pt-BR');
+    for (const q of this.participants.values()) {
+      if (q.id === p.id) continue;
+      const other = (this.avatars[q.id] && this.avatars[q.id].name) || q.name;
+      if (other.toLocaleLowerCase('pt-BR') === low) return { error: 'Já tem alguém com esse nome na sala. Escreva de outro jeito (por exemplo, com o sobrenome).' };
+    }
+    this.avatars[p.id] = { av, name };
+    for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
+    this.pushHost();
+    return { ok: true, av, name };
+  }
+
+  raceName(p) { return (this.avatars[p.id] && this.avatars[p.id].name) || p.name; }
+
+  // quem está pronto para correr agora: conectado, com avatar e (se ligado) sem brinde ainda
+  raceReady() {
+    return [...this.participants.values()].filter(p => p.sockets.size && this.avatars[p.id] && !(this.excludeWinners && (this.won(p.name, p.id) || this.won(this.raceName(p)))));
+  }
+
+  raceStart() {
+    const s = this.step;
+    if (!s || s.type !== 'break' || this.phase !== 'break') return false;
+    const st = this._br(s), now = Date.now();
+    if (st.race && now < st.race.revealAt) return false;
+    const ready = this.raceReady();
+    if (ready.length < 2) throw Object.assign(new Error(ready.length ? 'Só uma boia está pronta. Peça para mais gente montar o avatar no celular.' : 'Ninguém montou o avatar ainda. No celular, cada um escolhe o bicho e confirma o nome.'), { userMessage: true });
+    // sorteio das boias (até 10) e da ordem de chegada: tudo aqui, antes da animação
+    const pool = [...ready];
+    for (let i = pool.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const go = pool.slice(0, RACE_LANES);
+    const order = go.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+    const revealAt = now + RACE_REVEAL;
+    st.races = (st.races || 0) + 1;
+    const runners = go.map((p, i) => ({ pid: p.id, name: this.raceName(p), av: this.avatars[p.id].av, r: order[i], a: Math.round(Math.random() * 600) / 100, s: Math.round((3 + Math.random() * 5) * 100) / 100 }));
+    const prizes = [];
+    for (let k = 0; k < Math.min(RACE_WINNERS, runners.length); k++) {
+      const x = runners.find(y => y.r === k), p = this.participants.get(x.pid);
+      const label = p && p.name.toLocaleLowerCase('pt-BR') !== x.name.toLocaleLowerCase('pt-BR') ? `${x.name} (${p.name})` : x.name;
+      const w = this.addWinner({ name: label, origin: `Corrida: ${s.title || 'Intervalo'}, ${k + 1}º lugar`, pid: x.pid, revealAt });
+      if (w) prizes.push({ place: k + 1, pid: x.pid, code: w.code });
+    }
+    st.race = { id: st.races, startedAt: now, revealAt, runners, prizes };
+    st.view = 'race';
+    clearTimeout(this._raceTimer);
+    this._raceTimer = setTimeout(() => { this.pushAll(); this.pushHost(); }, RACE_REVEAL + 30);
+    if (this._raceTimer.unref) this._raceTimer.unref();
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // volta o telão para o relógio (depois de a corrida terminar)
+  raceClock() {
+    const s = this.step;
+    if (!s || s.type !== 'break' || this.phase !== 'break') return false;
+    const st = this._br(s);
+    if (st.view !== 'race' || (st.race && Date.now() < st.race.revealAt)) return false;
+    st.view = 'clock';
+    this.pushAll(); this.pushHost();
+    return true;
   }
 
   // ---------------- roleta (o servidor sorteia antes da animação; o telão só revela)
@@ -402,6 +629,8 @@ class EventSession extends LiveSession {
   // o celular envia ações das dinâmicas do evento por um só canal ('hz')
   playerAction(socket, type, data) {
     if (type === 'vote') return this.vote(socket, data);
+    if (type === 'word') return this.sendWord(socket, data);
+    if (type === 'avatar') return this.setAvatar(socket, data);
     return { error: 'Ação desconhecida.' };
   }
 
@@ -458,7 +687,7 @@ class EventSession extends LiveSession {
     const by = t => this.ev.steps.filter(s => s.type === t).length;
     return {
       metrica: 'evento_encerrado', data: new Date(this.endedAt || Date.now()).toISOString(), participantes: this.participants.size,
-      etapas: this.ev.steps.length, slides: by('slide'), opinioes: by('opinion'), quizzes: by('quiz'), roletas: by('wheel'), ganhadores: this.winners.length,
+      etapas: this.ev.steps.length, slides: by('slide'), opinioes: by('opinion'), nuvens: by('cloud'), intervalos: by('break'), quizzes: by('quiz'), roletas: by('wheel'), ganhadores: this.winners.length,
     };
   }
 
@@ -488,11 +717,39 @@ class EventSession extends LiveSession {
   // O que o participante e o telão sabem do roteiro. O celular nunca recebe a lista de etapas.
   eventView(target) {
     const s = this.step;
-    const v = { title: this.ev.title, cur: this.cur, total: this.ev.steps.length };
-    if (target !== 'player') { v.id = this.ev.id; v.sub = this._sub(); }
+    const v = { title: this.ev.title, season: this.ev.season || 'padrao', cur: this.cur, total: this.ev.steps.length };
+    if (target !== 'player') { v.id = this.ev.id; v.sub = this._sub(); v.showJoin = this.showJoin; }
     if (s) {
       v.step = { id: s.id, type: s.type, title: s.type === 'slide' && target === 'player' ? '' : s.title };
       if (s.type === 'slide') v.step.kind = s.kind;
+      if (s.type === 'break') {
+        const st = this._br(s);
+        const now = Date.now(), r = st.race;
+        Object.assign(v.step, { min: s.min, endsIn: Math.max(0, st.endsAt - now), view: st.view || 'clock' });
+        if (r) {
+          const done = now >= r.revealAt;
+          v.step.race = { id: r.id, done };
+          if (target !== 'player') {
+            Object.assign(v.step.race, { elapsed: now - r.startedAt, ms: RACE_MS, revealIn: Math.max(0, r.revealAt - now), runners: r.runners.map(({ pid, ...x }) => x) });
+          } else if (done) {
+            v.step.race.top = r.runners.filter(x => x.r < RACE_WINNERS).sort((a, b) => a.r - b.r).map(x => ({ name: x.name, av: x.av, r: x.r }));
+          }
+        }
+        if (target !== 'player') { v.step.ready = this.raceReady().length; v.step.avatars = Object.keys(this.avatars).filter(pid => this.participants.has(pid)).length; v.step.exclude = this.excludeWinners; }
+      }
+      if (s.type === 'cloud') {
+        const st = this._cl(s);
+        Object.assign(v.step, { max: s.max, mod: s.mod });
+        if (target !== 'player') {
+          Object.assign(v.step, { words: this.cloudTop(s), received: st.n, people: Object.keys(st.mine).length });
+          if (target === 'host') {
+            const pend = Object.entries(st.pending);
+            v.step.pending = pend.slice(0, 80).map(([w, x]) => [w, x.n, x.bad]);
+            v.step.pendingCount = pend.length;
+            v.step.okCount = pend.filter(([, x]) => !x.bad).length;
+          }
+        }
+      }
       if (s.type === 'opinion') {
         const st = this._op(s);
         Object.assign(v.step, { options: opinionOptions(s), show: st.show, closed: st.closed, live: s.live });
@@ -523,6 +780,18 @@ class EventSession extends LiveSession {
   viewFor(p, base = this.baseView(), info = null) {
     const v = this.inQuiz() ? super.viewFor(p, base, info) : { ...base, me: { name: p.name } };
     const s = this.step;
+    if (s && s.type === 'break' && this.phase === 'break') {
+      const a = this.avatars[p.id];
+      v.me.av = a ? a.av : null;
+      v.me.raceName = a ? a.name : p.name;
+      const r = this._br(s).race;
+      if (r) {
+        const mine = r.runners.find(x => x.pid === p.id);
+        v.me.inRace = !!mine;
+        if (mine && Date.now() >= r.revealAt) { v.me.place = mine.r + 1; const z = r.prizes.find(x => x.pid === p.id); v.me.raceCode = z ? z.code : null; }
+      }
+    }
+    if (s && s.type === 'cloud' && this.phase === 'cloud') v.me.words = (this._cl(s).mine[p.id] || []).slice();
     if (s && s.type === 'opinion' && this.phase === 'opinion') { const mine = this._op(s).votes[p.id]; v.me.vote = mine == null ? null : mine; }
     v.me.prizes = this.prizesOf(p.id);
     if (s && s.type === 'wheel' && this.phase === 'wheel') {
@@ -566,6 +835,8 @@ class EventSession extends LiveSession {
     if (this.phase === 'podium') { v.leaderboard = this.leaderboard(0); v.podium = this.podium().map(({ pid, ...x }) => x); }
     v.kind = 'event';
     v.ev = this.eventView('host');
+    // o telão (outra janela, compartilhada no Teams) não recebe a fila de aprovação da nuvem
+    if (v.ev.step && v.ev.step.pending) { delete v.ev.step.pending; delete v.ev.step.pendingCount; delete v.ev.step.okCount; }
     return v;
   }
 
@@ -580,6 +851,8 @@ class EventSession extends LiveSession {
     snap.stepState = this._stateForSnapshot ? this._stateForSnapshot() : {};
     snap.winners = this.winners;
     snap.excludeWinners = this.excludeWinners;
+    snap.showJoin = this.showJoin;
+    snap.avatars = this.avatars;
     return snap;
   }
 
@@ -596,6 +869,29 @@ class EventSession extends LiveSession {
         const n = opinionOptions(s).length, votes = {};
         for (const [pid, i] of Object.entries(x.votes && typeof x.votes === 'object' ? x.votes : {})) if (pids.has(pid) && Number.isInteger(i) && i >= 0 && i < n) votes[pid] = i;
         this.stepState[s.id] = { votes, show: !!x.show, closed: !!x.closed };
+      }
+      if (s.type === 'break') {
+        const t = Number(x.endsAt);
+        if (Number.isFinite(t) && t > 0) {
+          const st = this.stepState[s.id] = { endsAt: Math.min(t, Date.now() + 120 * 60e3), startedAt: Number(x.startedAt) || 0, races: Number.isInteger(x.races) && x.races > 0 ? Math.min(x.races, 1e6) : 0, view: x.view === 'race' ? 'race' : 'clock' };
+          // a última corrida volta já terminada (só para mostrar o pódio)
+          const r = x.race;
+          if (r && typeof r === 'object' && Array.isArray(r.runners)) {
+            const runners = r.runners.slice(0, RACE_LANES).map(y => ({ pid: pids.has(y && y.pid) ? y.pid : null, name: cleanName(y && y.name).slice(0, 24), av: cleanAvatar(y && y.av), r: Number(y && y.r), a: Number(y && y.a) || 0, s: Number(y && y.s) || 4 }))
+              .filter(y => y.name && y.av && Number.isInteger(y.r) && y.r >= 0 && y.r < RACE_LANES);
+            if (runners.length) st.race = { id: Number(r.id) || st.races, startedAt: 0, revealAt: 0, runners, prizes: (Array.isArray(r.prizes) ? r.prizes : []).filter(z => z && pids.has(z.pid) && WIN_CODE_RE.test(z.code)).map(z => ({ place: Number(z.place) || 0, pid: z.pid, code: z.code })) };
+          }
+          if (!st.race) st.view = 'clock';
+        }
+      }
+      if (s.type === 'cloud') {
+        const num = v => (Number.isInteger(v) && v > 0 ? Math.min(v, 1e6) : 0);
+        const words = {}, pending = {}, mine = {};
+        for (const [w, n] of Object.entries(x.words && typeof x.words === 'object' ? x.words : {}).slice(0, CLOUD_MAX)) { const k = cloudWord(w); if (k && num(n)) words[k] = num(n); }
+        for (const [w, y] of Object.entries(x.pending && typeof x.pending === 'object' ? x.pending : {}).slice(0, CLOUD_MAX)) { const k = cloudWord(w); if (k && y && num(y.n) && words[k] == null) pending[k] = { n: num(y.n), bad: isBadWord(k) }; }
+        for (const [pid, l] of Object.entries(x.mine && typeof x.mine === 'object' ? x.mine : {})) if (pids.has(pid) && Array.isArray(l)) mine[pid] = l.slice(0, s.max).map(cloudWord).filter(Boolean);
+        const hidden = (Array.isArray(x.hidden) ? x.hidden : []).slice(0, CLOUD_MAX).map(cloudWord).filter(Boolean);
+        this.stepState[s.id] = { words, pending, hidden, mine, n: num(x.n) };
       }
       if (s.type === 'wheel') {
         const c = x.current && typeof x.current === 'object' ? x.current : null;
@@ -621,6 +917,14 @@ class EventSession extends LiveSession {
       return { opinion: st ? { options: opinionOptions(s), counts: this.opinionCounts(s) } : null };
     }
     if (s.type === 'wheel') return { draws: this.stepState[s.id] ? this.stepState[s.id].draws : 0 };
+    if (s.type === 'break') {
+      const st = this.stepState[s.id];
+      return { breakMin: s.min, ran: !!st, races: st ? st.races || 0 : 0 };
+    }
+    if (s.type === 'cloud') {
+      const st = this.stepState[s.id];
+      return { cloud: st ? { words: this.cloudTop(s, 200), received: st.n, people: Object.keys(st.mine).length } : null };
+    }
     return {};
   }
 
@@ -707,6 +1011,13 @@ function restoreEvent(manager, snap) {
   s.cur = cur;
   if (phase === 'ended') s.endedAt = d.endedAt || Date.now();
   s.excludeWinners = snap.excludeWinners !== false;
+  s.showJoin = !!snap.showJoin;
+  s.avatars = {};
+  const pidSet = new Set(d.participants.map(p => p.id));
+  for (const [pid, a] of Object.entries(snap.avatars && typeof snap.avatars === 'object' ? snap.avatars : {})) {
+    const av = a && cleanAvatar(a.av), name = a && cleanName(a.name).slice(0, 24);
+    if (pidSet.has(pid) && av && name.length >= 2) s.avatars[pid] = { av, name };
+  }
   s.quizRuns = sanitizeRuns(snap.quizRuns, ev, d.participants);
   if (s._restoreState) s._restoreState(snap.stepState, d.participants);
   s.winners = sanitizeWinners(snap.winners, d.participants);
@@ -755,4 +1066,4 @@ function sanitizeWinners(list, participants) {
   }));
 }
 
-module.exports = { opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
+module.exports = { AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };

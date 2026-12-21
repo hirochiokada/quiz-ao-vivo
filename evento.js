@@ -2,7 +2,7 @@
 const evId = location.pathname.split('/').pop();
 let ev = HZ.Events.get(evId);
 let sel = 0;
-const stepTypes = ['slide', 'opinion', 'quiz', 'wheel'];
+const stepTypes = ['slide', 'opinion', 'cloud', 'quiz', 'wheel', 'break'];
 
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
 $('#home').innerHTML = HZ.wordmark();
@@ -33,6 +33,8 @@ function subtitle(s) {
   if (s.type === 'slide') return s.page && s.kind === 'imagem' ? `Slide · página ${s.page} do PDF` : `Slide · ${HZ.SLIDE_KINDS[s.kind]}`;
   if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); return q ? `Quiz · ${withoutBlankQuestions(q).questions.length} perguntas` : 'Quiz · escolha o quiz'; }
   if (s.type === 'opinion') return `Opinião · ${HZ.opinionOptions(s).join(' / ')}`;
+  if (s.type === 'break') return `Intervalo · ${s.min} min`;
+  if (s.type === 'cloud') return `Nuvem · ${Number(s.max) === 1 ? '1 palavra' : `${s.max} palavras`} por pessoa${s.mod !== false ? ' · com aprovação' : ''}`;
   if (s.type === 'wheel') { const n = HZ.lines(s.source === 'brindes' ? s.prizes : s.names).length; return `Roleta · ${s.source === 'sala' ? 'pessoas da sala' : s.source === 'lista' ? `lista (${n})` : `brindes (${n})`}`; }
   return HZ.TYPES[s.type].name;
 }
@@ -62,6 +64,14 @@ const T = (p, l, v, rows = 4, extra = '') => `<div><label for="f-${p}">${l}</lab
 const C = (p, l, v) => `<label class="check"><input type="checkbox" id="f-${p}" data-p="${p}" ${v ? 'checked' : ''}>${l}</label>`;
 const Seg = (p, v, opts, label) => `<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem" id="lbl-${p}">${label}</span><div class="hz-seg" role="group" aria-labelledby="lbl-${p}">${opts.map(([k, l]) => `<button type="button" data-a="setp" data-p="${p}" data-v="${k}" aria-pressed="${v === k}">${l}</button>`).join('')}</div></div>`;
 
+// visual do período: cores do lago da corrida e acessório da época nas boias e na foca do logo
+function renderSeason() {
+  HZ.setSeason(ev.season);
+  $('#seasons').innerHTML = Object.entries(HZ.SEASONS).map(([k, s]) => `<button type="button" data-a="season" data-v="${k}" aria-pressed="${(ev.season || 'padrao') === k}">${s.label}</button>`).join('');
+  const S = HZ.getSeason();
+  $('#seasonPv').innerHTML = `<span class="pv-pond" style="background:linear-gradient(${(S || HZ.SEASONS.padrao).sky} 0 30%,${(S || HZ.SEASONS.padrao).water[0]} 30%,${(S || HZ.SEASONS.padrao).water[1]})">${HZ.avatar({ p: 'foca', c: '#7f93ad', b: '#c8102e', e: 'feliz', a: S ? 'epoca' : 'nada' })}</span><span class="small muted">${S ? `Lago com as cores de ${S.label} e o acessório “${S.name}” para as boias.` : 'Sem tema de época.'}</span>`;
+}
+
 function renderForm() {
   const s = cur();
   if (!s) { $('#form').innerHTML = '<p class="muted" style="margin:0">As opções da etapa aparecem aqui.</p>'; return; }
@@ -70,9 +80,11 @@ function renderForm() {
   if (s.type === 'slide') h += slideForm(s);
   if (s.type === 'quiz') h += quizForm(s);
   if (s.type === 'opinion') h += opinionForm(s);
+  if (s.type === 'cloud') h += cloudForm(s);
+  if (s.type === 'break') h += breakForm(s);
   if (s.type === 'wheel') h += wheelForm(s);
   $('#form').innerHTML = h;
-  if (s.type === 'slide' || s.type === 'opinion') renderPreview();
+  if (['slide', 'opinion', 'cloud', 'break'].includes(s.type)) renderPreview();
 }
 
 function slideForm(s) {
@@ -94,7 +106,14 @@ async function renderPreview() {
   if (!s || !box) return;
   if (s.type === 'opinion') {
     const options = HZ.opinionOptions(s);
-    box.innerHTML = HZ.opinionStage({ title: s.title, options }, { counts: [14, 6, 3].slice(0, options.length), show: s.live !== false });
+    box.innerHTML = HZ.opinionStage({ title: s.title, options }, { counts: [14, 9, 6, 4, 3, 2, 1].slice(0, options.length), show: s.live !== false });
+    return;
+  }
+  if (s.type === 'break') { box.innerHTML = HZ.breakStage(s); return; }
+  if (s.type === 'cloud') {
+    const sample = [['ansioso', 9], ['curioso', 7], ['animado', 6], ['cansado', 3], ['feliz', 3], ['nervoso', 2], ['tranquilo', 2], ['com sono', 1], ['motivado', 1], ['focado', 1]];
+    box.innerHTML = HZ.cloudStage({ title: s.title }, { words: sample });
+    HZ.fitCloud(box);
     return;
   }
   if (s.type !== 'slide') return;
@@ -106,11 +125,28 @@ async function renderPreview() {
 
 function opinionForm(s) {
   return F('title', 'Pergunta ou frase', s.title, 'maxlength="200"')
-    + Seg('mode', s.mode, [['cd', 'Concordo / Discordo'], ['sn', 'Sim / Não']], 'Respostas')
+    + Seg('mode', s.mode, [['cd', 'Concordo / Discordo'], ['sn', 'Sim / Não'], ['custom', 'Escrever as opções']], 'Respostas')
+    + (s.mode === 'custom' ? T('opts', 'Opções de resposta <span class="muted small">(uma por linha, de 2 a 6)</span>', s.opts, 4, 'maxlength="1000"') : '')
     + C('doubt', 'Incluir a opção "Em dúvida"', s.doubt)
     + C('live', 'Mostrar o resultado enquanto votam', s.live !== false)
     + `<p class="small muted" style="margin:0">${s.live !== false ? 'O telão mostra as porcentagens enquanto as pessoas votam.' : 'O telão mostra "Vote agora". O primeiro Avançar mostra o resultado e encerra a votação.'} Sem pontos; o voto é anônimo.</p>`
     + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão <span class="muted">(votos de exemplo)</span></span><div class="hz-prev stage" id="prev"></div></div>';
+}
+
+function breakForm(s) {
+  return F('title', 'Título no telão', s.title, 'maxlength="120"')
+    + Seg('min', String(s.min || 15), [['5', '5 min'], ['10', '10 min'], ['15', '15 min'], ['20', '20 min'], ['30', '30 min']], 'Duração')
+    + '<p class="small muted" style="margin:0">O relógio começa quando o intervalo vai ao ar e aparece no telão e no celular, com a hora da volta. Na hora dá para pôr ou tirar minutos.</p>'
+    + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão</span><div class="hz-prev stage" id="prev"></div></div>';
+}
+
+function cloudForm(s) {
+  const mod = s.mod !== false;
+  return F('title', 'Pergunta', s.title, 'maxlength="200"')
+    + Seg('max', String(s.max || 3), [['1', '1'], ['2', '2'], ['3', '3']], 'Palavras por pessoa')
+    + C('mod', 'Aprovar as palavras antes de aparecerem', mod)
+    + `<p class="small muted" style="margin:0">${mod ? 'As palavras chegam ao seu controle e só vão para o telão quando você aprovar (uma a uma ou todas).' : 'Sem aprovação, o filtro ainda segura palavrões, mas pode deixar passar algum.'} Anônima: o telão não mostra quem escreveu. Palavras iguais ficam maiores.</p>`
+    + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão <span class="muted">(palavras de exemplo)</span></span><div class="hz-prev stage" id="prev"></div></div>';
 }
 
 function wheelForm(s) {
@@ -171,8 +207,11 @@ const A = {
     sel = Math.max(0, Math.min(sel, ev.steps.length - 1));
     save(true); renderList(); renderForm(); toast('Etapa excluída.');
   },
+  season(v) { ev.season = v; save(); renderSeason(); },
   setp(v, el) {
     const p = el.dataset.p, s = cur();
+    // ao escolher "Escrever as opções", começa com as opções que já estavam (dá para apagar e escrever outras)
+    if (p === 'mode' && v === 'custom' && !HZ.customOptions(s.opts).length) s.opts = HZ.opinionOptions({ ...s, doubt: false }).join('\n');
     s[p] = v;
     save(); renderList(); renderForm();
   },
@@ -213,7 +252,7 @@ document.addEventListener('input', e => {
   if (!s) return;
   s[t.dataset.p] = t.type === 'checkbox' ? t.checked : t.value;
   save();
-  if (['title', 'names', 'prizes'].includes(t.dataset.p) || t.tagName === 'SELECT') renderList();
+  if (['title', 'names', 'prizes', 'opts'].includes(t.dataset.p) || t.tagName === 'SELECT' || t.type === 'checkbox') renderList();
   if (t.tagName === 'SELECT' || t.type === 'checkbox') renderForm();
   else renderPreview();
 });
@@ -362,4 +401,5 @@ addEventListener('focus', () => { const s = cur(); if (s && s.type === 'quiz' &&
 addEventListener('storage', e => { if (e.key && e.key.startsWith('quiz_q_')) { renderList(); renderProblems(); } });
 
 $('#evT').value = ev.title;
+renderSeason();
 renderAdd(); renderList(); renderForm(); renderProblems();

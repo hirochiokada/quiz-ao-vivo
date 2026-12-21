@@ -388,3 +388,202 @@ test('lista da roleta do Excel/CSV: coluna "Nome" se existir, senão a primeira;
   assert.strictEqual(many.items.length, 1000);
   assert.strictEqual(many.more, true);
 });
+
+test('5.1: QR no telão quando o apresentador quiser; o celular não recebe; volta com a cópia de segurança', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(makeEvent());
+  const ana = fakeSocket();
+  const r1 = s.join(ana, { name: 'Ana' });
+  s.action('next');
+  assert.strictEqual(s.hostView().ev.showJoin, false);
+  assert.strictEqual(s.action('showJoin', { on: true }), true);
+  assert.strictEqual(s.action('showJoin', { on: true }), false, 'repetido não muda nada');
+  assert.strictEqual(s.hostView().ev.showJoin, true);
+  assert.strictEqual(s.displayView().ev.showJoin, true);
+  assert.strictEqual(s.baseView('player').ev.showJoin, undefined);
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.strictEqual(r.showJoin, true);
+  // quem já está na sala volta com o mesmo token, sem virar outra pessoa
+  const again = fakeSocket();
+  const r2 = r.join(again, { token: r1.token });
+  assert.strictEqual(r2.ok, true); assert.strictEqual(r2.name, 'Ana'); assert.strictEqual(r.participants.size, 1);
+  assert.match(r.join(fakeSocket(), { name: 'ana' }).error, /já está em uso/);
+});
+
+const cloudEvent = (extra = {}) => normalizeEvent({ id: 'evc', title: 'Nuvem', steps: [{ id: 'c1', type: 'cloud', title: 'Como você se sente?', ...extra }, { id: 's9', type: 'slide', kind: 'texto', title: 'Fim' }] });
+test('5.1 nuvem: normaliza, exige pergunta, filtro de palavrões', () => {
+  const { isBadWord, cloudWord } = require('./event');
+  const ev = cloudEvent();
+  assert.deepStrictEqual(ev.steps[0], { id: 'c1', type: 'cloud', title: 'Como você se sente?', max: 3, mod: true });
+  assert.deepStrictEqual(normalizeEvent({ title: 'X', steps: [{ type: 'cloud', title: 'Q', max: '1', mod: false }] }).steps[0].max, 1);
+  assert.match(validateEvent(normalizeEvent({ title: 'X', steps: [{ type: 'cloud', title: '' }] }))[0], /nuvem de palavras/);
+  for (const w of ['porra', 'P0RR4', 'caralhooo', 'filho da puta', 'merda', 'vsf', 'Cu']) assert.strictEqual(isBadWord(w), true, w);
+  for (const w of ['ansioso', 'curioso', 'computador', 'feliz', 'cuidado', 'disputa', 'reputação', 'apaixonado']) assert.strictEqual(isBadWord(w), false, w);
+  assert.strictEqual(cloudWord('  Ansioso!!  '), 'ansioso');
+  assert.strictEqual(cloudWord('Frio   na barriga'), 'frio na barriga');
+});
+
+test('5.1 nuvem com aprovação: fila, aprovar, esconder, aprovar todas, limite por pessoa', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(cloudEvent({ max: 2 }));
+  const [a, b, c] = [fakeSocket(), fakeSocket(), fakeSocket()];
+  s.join(a, { name: 'Ana' }); s.join(b, { name: 'Bia' }); s.join(c, { name: 'Caio' });
+  assert.match(s.playerAction(a, 'word', { step: 'c1', text: 'oi' }).error, /terminou/);
+  s.action('next');
+  assert.strictEqual(s.phase, 'cloud');
+  assert.deepStrictEqual(s.playerAction(a, 'word', { step: 'c1', text: 'Ansioso' }).words, ['ansioso']);
+  assert.match(s.playerAction(a, 'word', { step: 'c1', text: 'ansioso' }).error, /já mandou essa/);
+  s.playerAction(a, 'word', { step: 'c1', text: 'feliz' });
+  assert.match(s.playerAction(a, 'word', { step: 'c1', text: 'calmo' }).error, /as 2 palavras/);
+  s.playerAction(b, 'word', { step: 'c1', text: 'ANSIOSO' });
+  s.playerAction(c, 'word', { step: 'c1', text: 'porra' });
+  let h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, []);
+  assert.deepStrictEqual(h.pending, [['ansioso', 2, false], ['feliz', 1, false], ['porra', 1, true]]);
+  assert.strictEqual(h.received, 4); assert.strictEqual(h.people, 3);
+  assert.strictEqual(s.displayView().ev.step.pending, undefined, 'a fila só vai para o controle');
+  assert.strictEqual(s.baseView('player').ev.step.words, undefined, 'o celular não recebe a nuvem');
+  assert.deepStrictEqual(s.viewFor(s.participants.get(a.data.pid)).me.words, ['ansioso', 'feliz']);
+  assert.strictEqual(s.action('cloudOk', { w: 'ansioso' }), true);
+  assert.strictEqual(s.action('cloudNo', { w: 'feliz' }), true);
+  assert.strictEqual(s.action('cloudAll'), false, 'o que o filtro segurou não entra no "aprovar todas"');
+  h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, [['ansioso', 2]]);
+  assert.deepStrictEqual(h.pending, [['porra', 1, true]]);
+  // escondida não volta; aprovada soma direto
+  s.playerAction(c, 'word', { step: 'c1', text: 'feliz' });
+  const d = fakeSocket(); s.join(d, { name: 'Davi' });
+  s.playerAction(d, 'word', { step: 'c1', text: 'ansioso' });
+  h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, [['ansioso', 3]]); assert.strictEqual(h.pendingCount, 1);
+  // cópia de segurança
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.deepStrictEqual(r.hostView().ev.step.words, [['ansioso', 3]]);
+  assert.deepStrictEqual(r.hostView().ev.step.pending, [['porra', 1, true]]);
+  assert.match(r.playerAction(a, 'word', { step: 'c1', text: 'calmo' }).error, /as 2 palavras/, 'o limite por pessoa volta com a cópia');
+  // resultado
+  s.action('next');
+  const res = s.toResult();
+  assert.deepStrictEqual(res.steps[0].cloud, { words: [['ansioso', 3]], received: 6, people: 4 });
+});
+
+test('5.1 nuvem sem aprovação: entra direto, menos o que o filtro segura', () => {
+  const s = new SessionManager(fakeIo()).createEvent(cloudEvent({ mod: false }));
+  const a = fakeSocket(); s.join(a, { name: 'Ana' }); s.action('next');
+  s.playerAction(a, 'word', { step: 'c1', text: 'feliz' });
+  s.playerAction(a, 'word', { step: 'c1', text: 'merda' });
+  const h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, [['feliz', 1]]);
+  assert.deepStrictEqual(h.pending, [['merda', 1, true]]);
+  assert.deepStrictEqual(s.displayView().ev.step.words, [['feliz', 1]]);
+});
+
+test('5.1 intervalo: relógio começa ao entrar, +1/−1 min, continua ao voltar e com a cópia de segurança', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evb', title: 'Pausa', steps: [{ id: 'b1', type: 'break', title: '', min: 10 }, { id: 's2', type: 'slide', kind: 'texto', title: 'Volta' }] }));
+  assert.deepStrictEqual(s.ev.steps[0], { id: 'b1', type: 'break', title: 'Intervalo', min: 10 });
+  assert.strictEqual(normalizeEvent({ title: 'X', steps: [{ type: 'break', min: 999 }] }).steps[0].min, 15);
+  const a = fakeSocket(); s.join(a, { name: 'Ana' });
+  s.action('next');
+  assert.strictEqual(s.phase, 'break');
+  const left = () => s.hostView().ev.step.endsIn;
+  assert.ok(left() > 599e3 && left() <= 600e3);
+  assert.ok(s.viewFor(s.participants.get(a.data.pid)).ev.step.endsIn > 599e3, 'o celular também conta');
+  assert.strictEqual(s.action('breakAdd', { min: 1 }), true);
+  assert.ok(left() > 659e3);
+  assert.strictEqual(s.action('breakAdd', { min: 7 }), false);
+  s.action('breakAdd', { min: -5 }); s.action('breakAdd', { min: -5 }); s.action('breakAdd', { min: -5 });
+  assert.strictEqual(left(), 0, 'nunca negativo');
+  s.action('breakAdd', { min: 1 });
+  assert.ok(left() > 59e3 && left() <= 60e3, 'depois de acabar, +1 min conta a partir de agora');
+  const end = s.stepState.b1.endsAt;
+  s.action('next'); s.action('prev');
+  assert.strictEqual(s.stepState.b1.endsAt, end, 'voltar ao intervalo não reinicia o relógio');
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.strictEqual(r.stepState.b1.endsAt, end);
+  assert.deepStrictEqual(s.toResult().steps[0].breakMin, 10);
+});
+
+test('5.1 corrida: avatar com nome, largada com até 10 boias, 3 ganhadores com código só depois da chegada', async () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evr', title: 'Corrida', steps: [{ id: 'b1', type: 'break', title: 'Intervalo', min: 15 }] }));
+  const socks = [];
+  for (let i = 0; i < 13; i++) { const k = fakeSocket(); s.join(k, { name: 'Pessoa' + i }); socks.push(k); s.participants.get(k.data.pid).sockets.add(k.id); }
+  s.action('next');
+  assert.throws(() => s.action('raceStart'), /Ninguém montou/);
+  const av = { p: 'pato', c: '#ffd23f', b: '#2f6fec', e: 'feliz', a: 'bone' };
+  assert.match(s.playerAction(socks[0], 'avatar', { av: { ...av, p: 'dragao' } }).error, /personagem/);
+  assert.deepStrictEqual(s.playerAction(socks[0], 'avatar', { av, name: 'Ana Souza' }), { ok: true, av, name: 'Ana Souza' });
+  assert.match(s.playerAction(socks[1], 'avatar', { av, name: 'ana souza' }).error, /Já tem alguém/);
+  assert.match(s.playerAction(socks[1], 'avatar', { av, name: 'Pessoa2' }).error, /Já tem alguém/, 'nem o apelido de outra pessoa');
+  assert.throws(() => s.action('raceStart'), /Só uma boia/);
+  for (let i = 1; i < 12; i++) s.playerAction(socks[i], 'avatar', { av });
+  let h = s.hostView().ev.step;
+  assert.strictEqual(h.ready, 12); assert.strictEqual(h.avatars, 12);
+  const me0 = () => s.viewFor(s.participants.get(socks[0].data.pid));
+  assert.strictEqual(me0().me.raceName, 'Ana Souza');
+  assert.strictEqual(s.action('raceStart'), true);
+  assert.strictEqual(s.action('raceStart'), false, 'não larga de novo durante a corrida');
+  h = s.hostView().ev.step;
+  assert.strictEqual(h.view, 'race'); assert.strictEqual(h.race.runners.length, 10);
+  assert.deepStrictEqual(h.race.runners.map(x => x.r).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.strictEqual(h.race.runners[0].pid, undefined, 'o telão não recebe ids');
+  assert.strictEqual(s.winners.length, 3);
+  assert.ok(s.winners.every(w => /^Corrida: Intervalo, [123]º lugar$/.test(w.origin)));
+  // antes da chegada ninguém vê o resultado no celular
+  for (const k of socks) { const v = s.viewFor(s.participants.get(k.data.pid)); assert.strictEqual(v.me.place, undefined); assert.deepStrictEqual(v.me.prizes, []); assert.strictEqual(v.ev.step.race.top, undefined); }
+  assert.strictEqual(s.action('raceClock'), false);
+  // chegada
+  s.stepState.b1.race.revealAt = Date.now() - 1; s.winners.forEach(w => { w.revealAt = Date.now() - 1; });
+  const first = s.stepState.b1.race.runners.find(x => x.r === 0);
+  const fs = socks.find(k => k.data.pid === first.pid);
+  const v = s.viewFor(s.participants.get(fs.data.pid));
+  assert.strictEqual(v.me.place, 1); assert.match(v.me.raceCode, /^HZ-\d{4}$/);
+  assert.strictEqual(v.ev.step.race.top.length, 3);
+  if (first.name === 'Ana Souza') assert.strictEqual(s.winners.find(w => w.pid === first.pid).name, 'Ana Souza (Pessoa0)');
+  // próxima largada: quem ganhou fica fora; pronto agora são 9
+  assert.strictEqual(s.hostView().ev.step.ready, 9);
+  assert.strictEqual(s.action('raceClock'), true);
+  assert.strictEqual(s.hostView().ev.step.view, 'clock');
+  // cópia de segurança: avatares e última corrida
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.strictEqual(r.avatars[socks[0].data.pid].name, 'Ana Souza');
+  assert.strictEqual(r.stepState.b1.race.runners.length, 10);
+  assert.strictEqual(r.stepState.b1.races, 1);
+  assert.strictEqual(r.toResult().steps[0].races, 1);
+});
+
+test('5.1 visual do período: vai para o telão e o celular, acessório da época só com época', () => {
+  assert.strictEqual(normalizeEvent({ title: 'x', steps: [] }).season, 'padrao');
+  assert.strictEqual(normalizeEvent({ title: 'x', season: 'pascoa', steps: [] }).season, 'padrao');
+  const m = new SessionManager(fakeIo());
+  const av = { p: 'foca', c: '#ffd23f', b: '#2f6fec', e: 'feliz', a: 'epoca' };
+  const mk = (id, season) => {
+    const s = m.createEvent(normalizeEvent({ id, title: 'T', season, steps: [{ id: 'b1', type: 'break', title: 'Intervalo', min: 15 }] }));
+    const k = fakeSocket(); s.join(k, { name: 'Ana' }); s.action('next');
+    return { s, k };
+  };
+  const a = mk('eva', 'natal');
+  assert.strictEqual(a.s.hostView().ev.season, 'natal');
+  assert.strictEqual(a.s.viewFor(a.s.participants.get(a.k.data.pid)).ev.season, 'natal');
+  assert.strictEqual(a.s.playerAction(a.k, 'avatar', { av }).av.a, 'epoca');
+  const r = m.restore(roundTrip(a.s.snapshot())).session;
+  assert.strictEqual(r.ev.season, 'natal');
+  const b = mk('evb', 'padrao');
+  assert.strictEqual(b.s.playerAction(b.k, 'avatar', { av }).av.a, 'nada', 'sem época, vira "nada"');
+});
+
+test('5.1 opinião com opções escritas pelo apresentador', () => {
+  const st = normalizeEvent({ title: 'T', steps: [{ id: 'o1', type: 'opinion', title: 'Qual turno?', mode: 'custom', opts: 'Manhã\n tarde \nmanhã\n\nNoite', doubt: true }] }).steps[0];
+  assert.deepStrictEqual(st.opts, ['Manhã', 'tarde', 'Noite']);
+  assert.deepStrictEqual(validateEvent({ title: 'T', steps: [st] }), []);
+  assert.match(validateEvent(normalizeEvent({ title: 'T', steps: [{ type: 'opinion', title: 'x', mode: 'custom', opts: ['Só uma'] }] }))[0], /2 opções/);
+  assert.strictEqual(normalizeEvent({ title: 'T', steps: [{ type: 'opinion', title: 'x', mode: 'custom', opts: Array.from({ length: 9 }, (_, i) => 'Op ' + i) }] }).steps[0].opts.length, 6);
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evo', title: 'T', steps: [st] }));
+  const k = fakeSocket(); s.join(k, { name: 'Ana' }); s.action('next');
+  assert.deepStrictEqual(s.viewFor(s.participants.get(k.data.pid)).ev.step.options, ['Manhã', 'tarde', 'Noite', 'Em dúvida']);
+  assert.strictEqual(s.playerAction(k, 'vote', { step: 'o1', option: 3 }).ok, true);
+  assert.match(s.playerAction(k, 'vote', { step: 'o1', option: 4 }).error, /Escolha/);
+  assert.deepStrictEqual(s.hostView().ev.step.counts, [0, 0, 0, 1]);
+});

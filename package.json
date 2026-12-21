@@ -1,6 +1,6 @@
 {
   "name": "quiz-ao-vivo",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "description": "Hirozilla: eventos ao vivo com slides, opinião, quiz e roleta de sorteio para até 250 participantes",
   "main": "server.js",
   "scripts": {

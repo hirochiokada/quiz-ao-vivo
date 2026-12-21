@@ -184,7 +184,7 @@ test('E08: nenhuma função do editor da 4.2 sumiu (todos os campos e botões co
   for (const v of ['auto', 'none', 'white']) assert.match(html, new RegExp(`name="bPlate" value="${v}"`));
 });
 
-test('E08: quizzes e backups da 3.x e 4.x continuam idênticos (sem mudança de formato) e versão 5.0.0', () => {
+test('E08: quizzes e backups da 3.x e 4.x continuam idênticos (sem mudança de formato) e versão 5.1.0', () => {
   const v31 = { id: 'a', title: 'Antigo 3.1', settings: { speedScoring: true }, branding: { enabled: true, bg: '#0b4fa8', logo: null },
     questions: [Q('q1', 'Um'), Q('q2', 'Dois')] };
   const v42 = normalizeQuiz({ title: 'Da 4.2', branding: { enabled: true, theme: 'night' }, settings: { showQuestionOnPhone: false }, questions: [Q('q1', 'Um')] });
@@ -194,6 +194,6 @@ test('E08: quizzes e backups da 3.x e 4.x continuam idênticos (sem mudança de 
   // backup: o mesmo envelope do /admin (nada novo no editor)
   assert.match(read('admin.html'), /const data = \{ app: 'quiz-ao-vivo', version: 1, exportedAt: new Date\(\)\.toISOString\(\), quizzes: QuizStore\.list\(\) \};/);
   assert.match(ed, /const data = quizToStore\(\);\s*const ok = QuizStore\.save\(data, true\);/);
-  assert.strictEqual(require('./package.json').version, '5.0.0');
+  assert.strictEqual(require('./package.json').version, '5.1.0');
   assert.match(read('README.md'), /## Editor de quiz \(4\.3\.0\)/);
 });
