@@ -5,7 +5,7 @@
 // Slides nunca passam pelo servidor: daqui só sai o tipo e o título da etapa (o telão roda no navegador do apresentador).
 const crypto = require('crypto');
 const { nanoid } = require('nanoid');
-const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_MS } = require('./session');
+const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_MS, cleanName } = require('./session');
 const { normalizeQuiz, dropBlankQuestions, validateForLive } = require('./quiz');
 const { rank } = require('./scoring');
 
@@ -59,6 +59,25 @@ function normalizeEvent(input) {
   const seen = new Set();
   for (const s of steps) { while (seen.has(s.id)) s.id = nanoid(10); seen.add(s.id); }
   return { id: str(input.id, 40) || nanoid(10), title: str(input.title, 120), steps };
+}
+
+// ---------- corrida das boias (5.1): avatar escolhido no celular; o servidor define a chegada antes da largada
+const AVATAR = {
+  p: ['foca', 'pato', 'cavalo', 'duende', 'robo'],
+  c: ['#7f93ad', '#ffd23f', '#ff8fa3', '#7fd069', '#ffa75e', '#b79bff', '#5cc8c0', '#ee82d8'],
+  b: ['#c8102e', '#2f6fec', '#e9a100', '#0b7f3e', '#8e4ec6'],
+  e: ['feliz', 'bravo', 'sono', 'amor'],
+  a: ['nada', 'oculos', 'bone', 'coroa', 'fone', 'cachecol', 'epoca'],
+};
+const RACE_LANES = 10;      // boias por largada (as outras entram na próxima)
+const RACE_MS = 12000;      // duração da animação no telão
+const RACE_REVEAL = RACE_MS + 900;
+const RACE_WINNERS = 3;
+function cleanAvatar(v) {
+  v = v && typeof v === 'object' ? v : {};
+  const o = {};
+  for (const k of Object.keys(AVATAR)) { if (!AVATAR[k].includes(v[k])) return null; o[k] = v[k]; }
+  return o;
 }
 
 // ---------- nuvem de palavras (5.1)
@@ -133,6 +152,7 @@ class EventSession extends LiveSession {
     this.winners = [];
     this.excludeWinners = true;
     this.showJoin = false;  // 5.1: QR da sala por cima de qualquer etapa, quando o apresentador quiser
+    this.avatars = {};      // 5.1: pid -> { av, name } (corrida das boias)
   }
 
   _stepKey() { return `${this.sessionId}|${this.cur}|${this.phase}|${this.index}|${this._sub()}`; }
@@ -172,6 +192,8 @@ class EventSession extends LiveSession {
       case 'cloudNo': return this.cloudModerate('no', payload.w);
       case 'cloudAll': return this.cloudModerate('all');
       case 'breakAdd': return this.breakAdd(Number(payload.min));
+      case 'raceStart': return this.raceStart();
+      case 'raceClock': return this.raceClock();
       case 'showJoin': { const on = !!payload.on; if (on === this.showJoin) return false; this.showJoin = on; this.pushHost(); return true; }
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
@@ -384,6 +406,78 @@ class EventSession extends LiveSession {
     return true;
   }
 
+  // ---------------- corrida das boias (5.1), dentro do intervalo
+  // O participante monta o avatar e confirma o nome que aparece na boia (é o nome da lista de ganhadores).
+  setAvatar(socket, data) {
+    const p = this.participants.get(socket.data.pid);
+    if (!p) return { error: 'Participante não encontrado.' };
+    data = data && typeof data === 'object' ? data : {};
+    const av = cleanAvatar(data.av);
+    if (!av) return { error: 'Escolha o personagem.' };
+    const name = cleanName(data.name || p.name).slice(0, 24);
+    if (name.length < 2) return { error: 'Escreva seu nome com pelo menos 2 letras.' };
+    const low = name.toLocaleLowerCase('pt-BR');
+    for (const q of this.participants.values()) {
+      if (q.id === p.id) continue;
+      const other = (this.avatars[q.id] && this.avatars[q.id].name) || q.name;
+      if (other.toLocaleLowerCase('pt-BR') === low) return { error: 'Já tem alguém com esse nome na sala. Escreva de outro jeito (por exemplo, com o sobrenome).' };
+    }
+    this.avatars[p.id] = { av, name };
+    for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
+    this.pushHost();
+    return { ok: true, av, name };
+  }
+
+  raceName(p) { return (this.avatars[p.id] && this.avatars[p.id].name) || p.name; }
+
+  // quem está pronto para correr agora: conectado, com avatar e (se ligado) sem brinde ainda
+  raceReady() {
+    return [...this.participants.values()].filter(p => p.sockets.size && this.avatars[p.id] && !(this.excludeWinners && (this.won(p.name, p.id) || this.won(this.raceName(p)))));
+  }
+
+  raceStart() {
+    const s = this.step;
+    if (!s || s.type !== 'break' || this.phase !== 'break') return false;
+    const st = this._br(s), now = Date.now();
+    if (st.race && now < st.race.revealAt) return false;
+    const ready = this.raceReady();
+    if (ready.length < 2) throw Object.assign(new Error(ready.length ? 'Só uma boia está pronta. Peça para mais gente montar o avatar no celular.' : 'Ninguém montou o avatar ainda. No celular, cada um escolhe o bicho e confirma o nome.'), { userMessage: true });
+    // sorteio das boias (até 10) e da ordem de chegada: tudo aqui, antes da animação
+    const pool = [...ready];
+    for (let i = pool.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    const go = pool.slice(0, RACE_LANES);
+    const order = go.map((_, i) => i);
+    for (let i = order.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+    const revealAt = now + RACE_REVEAL;
+    st.races = (st.races || 0) + 1;
+    const runners = go.map((p, i) => ({ pid: p.id, name: this.raceName(p), av: this.avatars[p.id].av, r: order[i], a: Math.round(Math.random() * 600) / 100, s: Math.round((3 + Math.random() * 5) * 100) / 100 }));
+    const prizes = [];
+    for (let k = 0; k < Math.min(RACE_WINNERS, runners.length); k++) {
+      const x = runners.find(y => y.r === k), p = this.participants.get(x.pid);
+      const label = p && p.name.toLocaleLowerCase('pt-BR') !== x.name.toLocaleLowerCase('pt-BR') ? `${x.name} (${p.name})` : x.name;
+      const w = this.addWinner({ name: label, origin: `Corrida: ${s.title || 'Intervalo'}, ${k + 1}º lugar`, pid: x.pid, revealAt });
+      if (w) prizes.push({ place: k + 1, pid: x.pid, code: w.code });
+    }
+    st.race = { id: st.races, startedAt: now, revealAt, runners, prizes };
+    st.view = 'race';
+    clearTimeout(this._raceTimer);
+    this._raceTimer = setTimeout(() => { this.pushAll(); this.pushHost(); }, RACE_REVEAL + 30);
+    if (this._raceTimer.unref) this._raceTimer.unref();
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // volta o telão para o relógio (depois de a corrida terminar)
+  raceClock() {
+    const s = this.step;
+    if (!s || s.type !== 'break' || this.phase !== 'break') return false;
+    const st = this._br(s);
+    if (st.view !== 'race' || (st.race && Date.now() < st.race.revealAt)) return false;
+    st.view = 'clock';
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
   // ---------------- roleta (o servidor sorteia antes da animação; o telão só revela)
   // Estado por etapa: source (pode trocar ao vivo), draws, current = giro em andamento ou o último.
   _wh(s) {
@@ -519,6 +613,7 @@ class EventSession extends LiveSession {
   playerAction(socket, type, data) {
     if (type === 'vote') return this.vote(socket, data);
     if (type === 'word') return this.sendWord(socket, data);
+    if (type === 'avatar') return this.setAvatar(socket, data);
     return { error: 'Ação desconhecida.' };
   }
 
@@ -612,7 +707,18 @@ class EventSession extends LiveSession {
       if (s.type === 'slide') v.step.kind = s.kind;
       if (s.type === 'break') {
         const st = this._br(s);
-        Object.assign(v.step, { min: s.min, endsIn: Math.max(0, st.endsAt - Date.now()) });
+        const now = Date.now(), r = st.race;
+        Object.assign(v.step, { min: s.min, endsIn: Math.max(0, st.endsAt - now), view: st.view || 'clock' });
+        if (r) {
+          const done = now >= r.revealAt;
+          v.step.race = { id: r.id, done };
+          if (target !== 'player') {
+            Object.assign(v.step.race, { elapsed: now - r.startedAt, ms: RACE_MS, revealIn: Math.max(0, r.revealAt - now), runners: r.runners.map(({ pid, ...x }) => x) });
+          } else if (done) {
+            v.step.race.top = r.runners.filter(x => x.r < RACE_WINNERS).sort((a, b) => a.r - b.r).map(x => ({ name: x.name, av: x.av, r: x.r }));
+          }
+        }
+        if (target !== 'player') { v.step.ready = this.raceReady().length; v.step.avatars = Object.keys(this.avatars).filter(pid => this.participants.has(pid)).length; v.step.exclude = this.excludeWinners; }
       }
       if (s.type === 'cloud') {
         const st = this._cl(s);
@@ -657,6 +763,17 @@ class EventSession extends LiveSession {
   viewFor(p, base = this.baseView(), info = null) {
     const v = this.inQuiz() ? super.viewFor(p, base, info) : { ...base, me: { name: p.name } };
     const s = this.step;
+    if (s && s.type === 'break' && this.phase === 'break') {
+      const a = this.avatars[p.id];
+      v.me.av = a ? a.av : null;
+      v.me.raceName = a ? a.name : p.name;
+      const r = this._br(s).race;
+      if (r) {
+        const mine = r.runners.find(x => x.pid === p.id);
+        v.me.inRace = !!mine;
+        if (mine && Date.now() >= r.revealAt) { v.me.place = mine.r + 1; const z = r.prizes.find(x => x.pid === p.id); v.me.raceCode = z ? z.code : null; }
+      }
+    }
     if (s && s.type === 'cloud' && this.phase === 'cloud') v.me.words = (this._cl(s).mine[p.id] || []).slice();
     if (s && s.type === 'opinion' && this.phase === 'opinion') { const mine = this._op(s).votes[p.id]; v.me.vote = mine == null ? null : mine; }
     v.me.prizes = this.prizesOf(p.id);
@@ -718,6 +835,7 @@ class EventSession extends LiveSession {
     snap.winners = this.winners;
     snap.excludeWinners = this.excludeWinners;
     snap.showJoin = this.showJoin;
+    snap.avatars = this.avatars;
     return snap;
   }
 
@@ -737,7 +855,17 @@ class EventSession extends LiveSession {
       }
       if (s.type === 'break') {
         const t = Number(x.endsAt);
-        if (Number.isFinite(t) && t > 0) this.stepState[s.id] = { endsAt: Math.min(t, Date.now() + 120 * 60e3), startedAt: Number(x.startedAt) || 0 };
+        if (Number.isFinite(t) && t > 0) {
+          const st = this.stepState[s.id] = { endsAt: Math.min(t, Date.now() + 120 * 60e3), startedAt: Number(x.startedAt) || 0, races: Number.isInteger(x.races) && x.races > 0 ? Math.min(x.races, 1e6) : 0, view: x.view === 'race' ? 'race' : 'clock' };
+          // a última corrida volta já terminada (só para mostrar o pódio)
+          const r = x.race;
+          if (r && typeof r === 'object' && Array.isArray(r.runners)) {
+            const runners = r.runners.slice(0, RACE_LANES).map(y => ({ pid: pids.has(y && y.pid) ? y.pid : null, name: cleanName(y && y.name).slice(0, 24), av: cleanAvatar(y && y.av), r: Number(y && y.r), a: Number(y && y.a) || 0, s: Number(y && y.s) || 4 }))
+              .filter(y => y.name && y.av && Number.isInteger(y.r) && y.r >= 0 && y.r < RACE_LANES);
+            if (runners.length) st.race = { id: Number(r.id) || st.races, startedAt: 0, revealAt: 0, runners, prizes: (Array.isArray(r.prizes) ? r.prizes : []).filter(z => z && pids.has(z.pid) && WIN_CODE_RE.test(z.code)).map(z => ({ place: Number(z.place) || 0, pid: z.pid, code: z.code })) };
+          }
+          if (!st.race) st.view = 'clock';
+        }
       }
       if (s.type === 'cloud') {
         const num = v => (Number.isInteger(v) && v > 0 ? Math.min(v, 1e6) : 0);
@@ -772,7 +900,10 @@ class EventSession extends LiveSession {
       return { opinion: st ? { options: opinionOptions(s), counts: this.opinionCounts(s) } : null };
     }
     if (s.type === 'wheel') return { draws: this.stepState[s.id] ? this.stepState[s.id].draws : 0 };
-    if (s.type === 'break') return { breakMin: s.min, ran: !!this.stepState[s.id] };
+    if (s.type === 'break') {
+      const st = this.stepState[s.id];
+      return { breakMin: s.min, ran: !!st, races: st ? st.races || 0 : 0 };
+    }
     if (s.type === 'cloud') {
       const st = this.stepState[s.id];
       return { cloud: st ? { words: this.cloudTop(s, 200), received: st.n, people: Object.keys(st.mine).length } : null };
@@ -864,6 +995,12 @@ function restoreEvent(manager, snap) {
   if (phase === 'ended') s.endedAt = d.endedAt || Date.now();
   s.excludeWinners = snap.excludeWinners !== false;
   s.showJoin = !!snap.showJoin;
+  s.avatars = {};
+  const pidSet = new Set(d.participants.map(p => p.id));
+  for (const [pid, a] of Object.entries(snap.avatars && typeof snap.avatars === 'object' ? snap.avatars : {})) {
+    const av = a && cleanAvatar(a.av), name = a && cleanName(a.name).slice(0, 24);
+    if (pidSet.has(pid) && av && name.length >= 2) s.avatars[pid] = { av, name };
+  }
   s.quizRuns = sanitizeRuns(snap.quizRuns, ev, d.participants);
   if (s._restoreState) s._restoreState(snap.stepState, d.participants);
   s.winners = sanitizeWinners(snap.winners, d.participants);
@@ -912,4 +1049,4 @@ function sanitizeWinners(list, participants) {
   }));
 }
 
-module.exports = { isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
+module.exports = { AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };

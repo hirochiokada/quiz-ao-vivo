@@ -141,3 +141,10 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Bloco 3: telão, controle e celular contam sozinhos a partir do que falta (o servidor não manda mensagem por segundo); cada tela mostra "Voltamos às" na hora do próprio aparelho.
 - Bloco 3: no controle, −1, +1 e +5 min; depois de zerar, +1 min conta a partir de agora. Zerado, o telão diz "Já vamos voltar" e espera o Avançar.
 - Bloco 3: a roleta "dentro do intervalo" do protótipo não entrou: para sortear na pausa, use uma etapa de roleta antes ou depois. A corrida entra no intervalo no bloco 4.
+- Bloco 4: a corrida acontece dentro de qualquer intervalo: o controle tem "Largar a corrida" quantas vezes quiser; o relógio continua no alto do telão.
+- Bloco 4: no intervalo, o celular abre "Monte sua boia": bicho, cor, boia, expressão, acessório e o nome na corrida (vem o apelido, pode trocar pelo nome completo). Esse nome aparece na boia e na lista de ganhadores, com o apelido entre parênteses quando é diferente.
+- Bloco 4: nome na corrida não pode repetir o de outra pessoa da sala (nem o apelido dela), para não confundir quem ganhou.
+- Bloco 4: até 10 boias por largada, sorteadas entre quem montou o avatar e está conectado; "Quem já ganhou fica fora" vale para corrida e roleta juntas. Precisa de pelo menos 2 boias.
+- Bloco 4: o servidor define a ordem de chegada antes da largada e guarda os 3 primeiros como ganhadores (Corrida: Intervalo, 1º lugar…); o celular só mostra o lugar e o código quando as boias chegam (12 s).
+- Bloco 4: depois da chegada o telão mostra o pódio com os avatares até o apresentador voltar para o relógio ou largar de novo.
+- Bloco 4: avatares e a última corrida voltam com a cópia de segurança; com movimento reduzido no sistema, as boias pulam direto para a chegada.

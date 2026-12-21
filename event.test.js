@@ -503,3 +503,52 @@ test('5.1 intervalo: relógio começa ao entrar, +1/−1 min, continua ao voltar
   assert.strictEqual(r.stepState.b1.endsAt, end);
   assert.deepStrictEqual(s.toResult().steps[0].breakMin, 10);
 });
+
+test('5.1 corrida: avatar com nome, largada com até 10 boias, 3 ganhadores com código só depois da chegada', async () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evr', title: 'Corrida', steps: [{ id: 'b1', type: 'break', title: 'Intervalo', min: 15 }] }));
+  const socks = [];
+  for (let i = 0; i < 13; i++) { const k = fakeSocket(); s.join(k, { name: 'Pessoa' + i }); socks.push(k); s.participants.get(k.data.pid).sockets.add(k.id); }
+  s.action('next');
+  assert.throws(() => s.action('raceStart'), /Ninguém montou/);
+  const av = { p: 'pato', c: '#ffd23f', b: '#2f6fec', e: 'feliz', a: 'bone' };
+  assert.match(s.playerAction(socks[0], 'avatar', { av: { ...av, p: 'dragao' } }).error, /personagem/);
+  assert.deepStrictEqual(s.playerAction(socks[0], 'avatar', { av, name: 'Ana Souza' }), { ok: true, av, name: 'Ana Souza' });
+  assert.match(s.playerAction(socks[1], 'avatar', { av, name: 'ana souza' }).error, /Já tem alguém/);
+  assert.match(s.playerAction(socks[1], 'avatar', { av, name: 'Pessoa2' }).error, /Já tem alguém/, 'nem o apelido de outra pessoa');
+  assert.throws(() => s.action('raceStart'), /Só uma boia/);
+  for (let i = 1; i < 12; i++) s.playerAction(socks[i], 'avatar', { av });
+  let h = s.hostView().ev.step;
+  assert.strictEqual(h.ready, 12); assert.strictEqual(h.avatars, 12);
+  const me0 = () => s.viewFor(s.participants.get(socks[0].data.pid));
+  assert.strictEqual(me0().me.raceName, 'Ana Souza');
+  assert.strictEqual(s.action('raceStart'), true);
+  assert.strictEqual(s.action('raceStart'), false, 'não larga de novo durante a corrida');
+  h = s.hostView().ev.step;
+  assert.strictEqual(h.view, 'race'); assert.strictEqual(h.race.runners.length, 10);
+  assert.deepStrictEqual(h.race.runners.map(x => x.r).sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  assert.strictEqual(h.race.runners[0].pid, undefined, 'o telão não recebe ids');
+  assert.strictEqual(s.winners.length, 3);
+  assert.ok(s.winners.every(w => /^Corrida: Intervalo, [123]º lugar$/.test(w.origin)));
+  // antes da chegada ninguém vê o resultado no celular
+  for (const k of socks) { const v = s.viewFor(s.participants.get(k.data.pid)); assert.strictEqual(v.me.place, undefined); assert.deepStrictEqual(v.me.prizes, []); assert.strictEqual(v.ev.step.race.top, undefined); }
+  assert.strictEqual(s.action('raceClock'), false);
+  // chegada
+  s.stepState.b1.race.revealAt = Date.now() - 1; s.winners.forEach(w => { w.revealAt = Date.now() - 1; });
+  const first = s.stepState.b1.race.runners.find(x => x.r === 0);
+  const fs = socks.find(k => k.data.pid === first.pid);
+  const v = s.viewFor(s.participants.get(fs.data.pid));
+  assert.strictEqual(v.me.place, 1); assert.match(v.me.raceCode, /^HZ-\d{4}$/);
+  assert.strictEqual(v.ev.step.race.top.length, 3);
+  if (first.name === 'Ana Souza') assert.strictEqual(s.winners.find(w => w.pid === first.pid).name, 'Ana Souza (Pessoa0)');
+  // próxima largada: quem ganhou fica fora; pronto agora são 9
+  assert.strictEqual(s.hostView().ev.step.ready, 9);
+  assert.strictEqual(s.action('raceClock'), true);
+  assert.strictEqual(s.hostView().ev.step.view, 'clock');
+  // cópia de segurança: avatares e última corrida
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.strictEqual(r.avatars[socks[0].data.pid].name, 'Ana Souza');
+  assert.strictEqual(r.stepState.b1.race.runners.length, 10);
+  assert.strictEqual(r.stepState.b1.races, 1);
+  assert.strictEqual(r.toResult().steps[0].races, 1);
+});

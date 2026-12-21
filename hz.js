@@ -313,6 +313,65 @@ const HZ = (() => {
       : '<span class="empty">As palavras aprovadas aparecem aqui</span>';
     return `<div class="sc">${top}<p class="sT">${esc(step.title)}</p><div class="cloud">${body}</div></div>`;
   }
+  // ---------- avatares da corrida das boias (desenho original do protótipo aprovado)
+  const AV_CHARS = { foca: 'Foca', pato: 'Pato', cavalo: 'Cavalo-marinho', duende: 'Duende', robo: 'Robô' };
+  const AV_COLORS = ['#7f93ad', '#ffd23f', '#ff8fa3', '#7fd069', '#ffa75e', '#b79bff', '#5cc8c0', '#ee82d8'];
+  const AV_BOIAS = ['#c8102e', '#2f6fec', '#e9a100', '#0b7f3e', '#8e4ec6'];
+  const AV_FACES = { feliz: 'Feliz', bravo: 'Bravo', sono: 'Com sono', amor: 'Apaixonado' };
+  const AV_ACC = { nada: 'Nada', oculos: 'Óculos', bone: 'Boné', coroa: 'Coroa', fone: 'Fone', cachecol: 'Cachecol' };
+  // acessório da época (bloco 5): { name, svg }; null = sem época
+  let season = null;
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const randomAvatar = () => ({ p: pick(Object.keys(AV_CHARS)), c: pick(AV_COLORS), b: pick(AV_BOIAS), e: pick(Object.keys(AV_FACES)), a: pick(Object.keys(AV_ACC)) });
+  function avatarInner(o, noBoia) {
+    const { p, c, e, a } = o, K = '#14142b', ey = p === 'robo' ? '#9ff3ff' : K;
+    const hat = a === 'bone' || a === 'coroa' || (a === 'epoca' && season && season.hat);
+    const body = {
+      foca: `<path d="M26 66C10 67 5 78 8 86c9 0 16-4 19-10zM74 66c16 1 21 12 18 20-9 0-16-4-19-10z" fill="${c}"/><path d="M22 90C19 58 26 15 50 15s31 43 28 75z" fill="${c}"/><path d="M35 90c-2-20 3-30 15-30s17 10 15 30z" fill="#fff7"/><path d="M36 49H19M36 52l-16 4M64 49h17M64 52l16 4" stroke="${K}" stroke-width="1.4"/><ellipse cx="43.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="56.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="50" cy="45" rx="5" ry="3.6" fill="${K}"/>`,
+      pato: `<path d="M24 70c-11 1-16 8-16 14 8 2 15-1 19-6zM76 70c11 1 16 8 16 14-8 2-15-1-19-6z" fill="${c}"/><path d="M22 90c-6-20 8-32 28-32s34 12 28 32z" fill="${c}"/><path d="M45 18c-6-8 1-12 4-7 3-6 10-2 6 7z" fill="${c}"/><circle cx="50" cy="38" r="23" fill="${c}"/><path d="M36 90c0-14 5-20 14-20s14 6 14 20z" fill="#fff6"/><ellipse cx="50" cy="51" rx="14" ry="6.5" fill="#f07a13"/><path d="M37 51c8 3 18 3 26 0" stroke="#a84c00" stroke-width="1.6" fill="none"/>`,
+      cavalo: `<path d="M28 30l-8-9 11-1-1-11 11 6 9-11 9 11 11-6-1 11 11 1-8 9z" fill="${c}"/><path d="M28 30l-8-9 11-1-1-11 11 6 9-11 9 11 11-6-1 11 11 1-8 9z" fill="#0002"/><path d="M32 62c-14-5-20 4-19 12 9 2 17-1 20-6zM68 62c14-5 20 4 19 12-9 2-17-1-20-6z" fill="#fff9"/><path d="M32 90c-5-14-3-28 4-36h28c7 8 9 22 4 36z" fill="${c}"/><path d="M38 66h24M36 74h28M36 82h28" stroke="#fff8" stroke-width="3.5" stroke-linecap="round"/><circle cx="50" cy="36" r="22" fill="${c}"/><rect x="41" y="43" width="18" height="17" rx="8" fill="${c}"/><rect x="41" y="43" width="18" height="17" rx="8" fill="#fff8"/><circle cx="46.5" cy="54" r="1.7"/><circle cx="53.5" cy="54" r="1.7"/>`,
+      duende: `<path d="M32 34L7 24c2 14 12 22 25 22zM68 34l25-10c-2 14-12 22-25 22z" fill="#9ccc78"/><path d="M24 90c-3-20 9-32 26-32s29 12 26 32z" fill="${c}"/><circle cx="50" cy="40" r="22" fill="#b9e09a"/>${hat ? '' : `<path d="M26 33C30 16 44 8 60-7c1 14 12 26 14 40-15-7-33-7-48 0z" fill="${c}"/><circle cx="60" cy="-6" r="5" fill="#ffd23f"/>`}<circle cx="50" cy="45" r="3.8" fill="#84b862"/>`,
+      robo: `${hat ? '' : '<path d="M50 18V3" stroke="#77748a" stroke-width="3"/><circle cx="50" cy="0" r="5.5" fill="#ffd23f"/>'}<path d="M27 68H14v16M73 68h13v16" stroke="#77748a" stroke-width="6" fill="none" stroke-linecap="round"/><rect x="27" y="58" width="46" height="34" rx="7" fill="${c}"/><circle cx="50" cy="72" r="6" fill="#fff9"/><rect x="23" y="15" width="54" height="44" rx="11" fill="${c}"/><rect x="29" y="23" width="42" height="30" rx="8" fill="${K}"/>`,
+    }[p] || '';
+    const heart = x => `<path d="M${x} 43c-9-6-6-12-2.5-11 1.5 0 2.5 2 2.5 2s1-2 2.5-2c3.5-1 6.5 5-2.5 11z" fill="#ff3b5c"/>`;
+    const dot = `<circle cx="40" cy="37" r="3.8" fill="${ey}"/><circle cx="60" cy="37" r="3.8" fill="${ey}"/>` + (p === 'robo' ? '' : '<circle cx="41.3" cy="35.7" r="1.2" fill="#fff"/><circle cx="61.3" cy="35.7" r="1.2" fill="#fff"/>');
+    const face = { feliz: dot, bravo: dot + `<path d="M33 29l11 4M67 29l-11 4" stroke="${ey}" stroke-width="3" stroke-linecap="round"/>`, sono: `<path d="M35 37q5 4 10 0M55 37q5 4 10 0" stroke="${ey}" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M79 14h8l-8 9h8" stroke="#14142b" stroke-width="2.4" fill="none"/>`, amor: heart(40) + heart(60) }[e] || dot;
+    const my = p === 'foca' ? 54 : p === 'duende' ? 52 : p === 'robo' ? 46 : 0;
+    const mouth = my ? `<path d="M44 ${my}q6 ${e === 'bravo' ? -4 : e === 'sono' ? 0 : 5} 12 0" stroke="${ey}" stroke-width="2.2" fill="none" stroke-linecap="round"/>` : '';
+    const acc = { nada: '', oculos: '<path d="M28 32h44M30 32h17v6c0 8-17 8-17 0zM53 32h17v6c0 8-17 8-17 0z" fill="#14142b" stroke="#14142b" stroke-width="2"/><path d="M34 35l4 0M57 35l4 0" stroke="#fff" stroke-width="2"/>', bone: '<path d="M27 25C27 3 73 3 73 25z" fill="#2f6fec"/><path d="M50 20h34c5 0 5 7 0 7H50z" fill="#1c4fb5"/><circle cx="50" cy="9" r="2.5" fill="#fff"/>', coroa: '<path d="M30 22V2l10 9 10-13 10 13 10-9v20z" fill="#ffc928" stroke="#a86400" stroke-width="1.5"/><circle cx="50" cy="14" r="3" fill="#c8102e"/>', fone: '<path d="M25 38C22 2 78 2 75 38" fill="none" stroke="#14142b" stroke-width="5"/><rect x="18" y="31" width="11" height="18" rx="5" fill="#c8102e"/><rect x="71" y="31" width="11" height="18" rx="5" fill="#c8102e"/>', cachecol: '<path d="M27 58c14 8 32 8 46 0l3 9c-16 9-36 9-52 0z" fill="#c8102e"/><path d="M60 66l10-2 3 18-11 2z" fill="#a30d25"/>', epoca: season ? season.svg : '' }[a] || '';
+    const boia = noBoia ? '' : `<g fill="none"><ellipse cx="50" cy="88" rx="38" ry="8" stroke="${o.b}" stroke-width="13"/><ellipse cx="50" cy="88" rx="38" ry="8" stroke="#fff" stroke-width="13" stroke-dasharray="13 24.5"/></g>`;
+    return body + face + mouth + acc + boia;
+  }
+  const avatar = (o, noBoia) => (o ? `<svg viewBox="0 -14 100 118" aria-hidden="true">${avatarInner(o, noBoia)}</svg>` : '');
+
+  // ---------- corrida das boias no telão. race = { elapsed, ms, runners: [{ name, av, r, a, s }] } (r = ordem de chegada)
+  const raceX = (x, t) => Math.max(0, (x.r ? 0.96 - x.r * 0.045 : 1) * t + Math.sin(x.a + t * x.s * 4) * 0.07 * Math.sin(Math.PI * t));
+  function raceStage(race, { head = '', mine = null } = {}) {
+    const lanes = [12, 31, 52, 74, 92].map(y => `<i class="wave" style="top:${y}%"></i>`).join('');
+    const n = race.runners.length, step = Math.min(8.6, 86 / Math.max(1, n));
+    return `<div class="sc pond"><div class="hd"><span>Corrida das boias</span><span>${head}</span></div><div class="lanes">${lanes}${race.runners.map((x, i) =>
+      `<div class="duck ${mine === x.name ? 'me' : ''}" data-dk="${i}" style="top:${i * step - 2}%;z-index:${i + 2};transform:translateX(10cqw)"><span>${esc(x.name)}</span>${avatar(x.av)}</div>`).join('')}</div></div>`;
+  }
+  // anima as boias até a chegada; devolve uma função para parar
+  function runRace(root, race) {
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const T = race.ms, t0 = performance.now() - race.elapsed;
+    let raf = 0;
+    const frame = now => {
+      let t = Math.min(1, (now - t0) / T);
+      if (reduce) t = t < 1 ? 0 : 1;
+      race.runners.forEach((x, i) => { const e = root.querySelector(`[data-dk="${i}"]`); if (e) e.style.transform = `translateX(${(raceX(x, t) * 76 + 10).toFixed(2)}cqw)`; });
+      if (t < 1) raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }
+  // pódio da corrida: top = [{ name, av, r }] já em ordem
+  function racePodium(top, { head = '' } = {}) {
+    const col = (i, h, c) => (top[i] ? `<div style="min-height:${h}cqw;background:${c}">${avatar(top[i].av)}<big>${i + 1}º</big>${esc(top[i].name)}<small>ganhou brinde</small></div>` : `<div style="min-height:${h}cqw;background:${c};opacity:.35"></div>`);
+    return `<div class="sc pond done"><div class="hd"><span>${top.length === 1 ? 'Ganhou um brinde!' : `Estes ${top.length === 2 ? 'dois' : 'três'} ganharam um brinde!`}</span><span>${head}</span></div><div class="pod rpod">${col(1, 17, '#c3ccd8')}${col(0, 23, '#f5b301')}${col(2, 14.5, '#dd9a61')}</div></div>`;
+  }
+
   // ---------- intervalo: relógio regressivo. Cada tela conta sozinha até data-end (hora deste aparelho).
   const clockText = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
   const backAt = end => new Date(end).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -409,5 +468,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceStage, runRace, racePodium, setSeason: s => { season = s; }, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

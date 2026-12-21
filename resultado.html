@@ -41,7 +41,7 @@ function stepBody(s, i) {
     const total = o.counts.reduce((a, b) => a + b, 0);
     return `<p class="small muted" style="margin:0">${plural(total, 'voto', 'votos')} · anônima</p>` + o.options.map((x, j) => bar(x, o.counts[j], total, HZ.OPINION_COLORS[j])).join('');
   }
-  if (s.type === 'break') return `<p class="muted" style="margin:0">${s.ran ? `Intervalo de ${s.breakMin} min` : 'Não foi ao ar.'}</p>`;
+  if (s.type === 'break') return `<p class="muted" style="margin:0">${s.ran ? `Intervalo de ${s.breakMin} min${s.races ? ` · ${plural(s.races, 'corrida', 'corridas')} das boias` : ''}` : 'Não foi ao ar.'}</p>`;
   if (s.type === 'cloud') {
     const c = s.cloud;
     if (!c) return '<p class="muted">Não foi ao ar.</p>';
