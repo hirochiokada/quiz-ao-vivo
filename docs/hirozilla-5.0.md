@@ -155,3 +155,4 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Ajuste: a opinião ganhou "Escrever as opções" (2 a 6 opções, uma por linha, sem repetir); começa com as opções que já estavam e "Em dúvida" continua opcional e sempre cinza.
 - Ajuste: com mais de 4 opções o telão usa título e barras menores para caber tudo.
 - Ajuste: no teste de carga os robôs também votam na opinião, mandam palavras na nuvem e montam a boia no intervalo (o nome na corrida é o nome do robô), cada um com atraso aleatório.
+- Ajuste: versão 5.1.0.
