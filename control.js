@@ -92,7 +92,11 @@ async function start() {
   if (room) { room.retry(); return; }
   room = openLiveRoom({
     code, role: 'control', remote,
-    onState: s => { $('#ctlLogin').classList.add('hidden'); showMsg(''); showApp(true); render(s); }, // login feito em outra aba: volta sozinho
+    onState: s => {
+      // 5.0: sala de evento do Hirozilla: o controle é o do Ao vivo (no celular, sem o telão)
+      if (s.ev) return location.replace(`/admin/ao-vivo/${code}${remote ? '?remoto=1' : ''}`);
+      $('#ctlLogin').classList.add('hidden'); showMsg(''); showApp(true); render(s);
+    }, // login feito em outra aba: volta sozinho
     onDisconnect: () => { showMsg('<div class="ctl-wait" role="status">Reconectando…</div>'); setBusy(true); },
     // B7: login e mensagem de espera nunca aparecem juntos
     onWaiting: msg => { showApp(false); $('#ctlLogin').classList.add('hidden'); showMsg(`<div class="ctl-wait" role="status">${esc(msg)}</div>`); },

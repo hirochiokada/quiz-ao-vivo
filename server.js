@@ -16,6 +16,7 @@ const { SessionManager, MAX_PARTICIPANTS } = require('./session');
 const { toCsv, toXlsx, fileName } = require('./export');
 const { readQuestionsSheet, buildTemplate, SheetFileError, MSG: SHEET_MSG, MAX_BYTES } = require('./sheet');
 const { loadConfig } = require('./config');
+const { normalizeEvent, validateEvent } = require('./event');
 const { createLoginLimiter } = require('./loginlimit');
 
 // configuração: o servidor NÃO sobe sem ADMIN_PASSWORD válida
@@ -141,9 +142,19 @@ app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
   const s = sessions.create(quiz);
   res.json({ code: s.code });
 });
+// 5.0: sala de um evento do Hirozilla (roteiro com slides e dinâmicas). Os slides não vêm: só o tipo e o título de cada etapa.
+app.post('/api/events', requireAdmin, bigJson, (req, res) => {
+  const ev = normalizeEvent((req.body && req.body.event) || {});
+  const errors = validateEvent(ev);
+  if (errors.length) return res.status(400).json({ error: 'Corrija o evento antes de apresentar.', errors });
+  const s = sessions.createEvent(ev);
+  console.log(`[evento] ${s.code} aberto: ${ev.steps.length} etapas.`);
+  res.json({ code: s.code });
+});
 const iso = t => (t ? new Date(t).toISOString() : null);
 app.get('/api/sessions', requireAdmin, (req, res) => res.json(sessions.list().map(s => ({
-  code: s.code, title: s.quiz.title, phase: s.phase, participants: s.participants.size,
+  code: s.code, title: s.kind === 'event' ? s.ev.title : s.quiz.title, phase: s.phase, participants: s.participants.size,
+  kind: s.kind || 'quiz', eventId: s.kind === 'event' ? s.ev.id : undefined,
   displays: s.displaysCount(), // telões (ou modo simples) conectados: situação na tela de lançamento (T01)
   questions: s.questions.length, // total de perguntas da sessão (3.3.0, Painel: selo e importação)
   sessionId: s.sessionId,
@@ -199,6 +210,7 @@ const sheetBody = express.raw({ type: () => true, limit: MAX_BYTES });
 const findLobby = (req, res, next) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sala não encontrada.', notFound: true }); // nenhuma sessão nova é criada
+  if (s.kind === 'event') return res.status(409).json({ error: 'Esta sala é de um evento. Edite o quiz em Montar.' });
   if (s.phase !== 'lobby') return res.status(409).json({ error: STARTED_MSG });
   req.liveSession = s;
   next();
@@ -284,6 +296,7 @@ app.get('/api/sessions/:code/info', (req, res) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sala não encontrada. Confira o código.' });
   // tema do celular (tela de nome e "Este quiz já foi encerrado"): visão sem imagem de fundo, em todas as fases (4.2, C01)
+  if (s.kind === 'event') return res.json({ code: s.code, title: s.ev.title, coverImage: null, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: null, event: true });
   res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: s.brandPlayer });
 });
 app.get('/api/sessions/:code/qr.svg', async (req, res) => {
@@ -308,6 +321,7 @@ const STATIC = {
   '/js/common.js': 'common.js', '/js/play-ui.js': 'play-ui.js', '/js/editor.js': 'editor.js', '/js/host.js': 'host.js',
   '/js/live.js': 'live.js', '/js/control.js': 'control.js',
   '/js/contrast.js': 'contrast.js', '/js/branding.js': 'branding.js',
+  '/js/hz.js': 'hz.js', '/js/evento.js': 'evento.js', '/js/aovivo.js': 'aovivo.js', '/css/hz.css': 'hz.css',
   '/exemplo.json': 'exemplo.json', '/favicon.svg': 'favicon.svg',
   // licenças das fontes (SIL OFL 1.1), distribuídas junto
   '/fonts/OFL.txt': 'fonts/OFL.txt', '/fonts/OFL-montserrat.txt': 'fonts/OFL-montserrat.txt',
@@ -331,6 +345,9 @@ app.get('/admin/quiz/:id', page('editor.html'));
 app.get('/admin/preview/:id', page('preview.html'));
 // 4.1: "Como você vai apresentar?" (T01), telão (T03; ?modo=simples = uma tela só, T08) e controle (T04/T07)
 app.get('/admin/sala/:code', page('launch.html'));
+// 5.0 (Hirozilla): montar o evento e apresentar (telão e controle na mesma janela; no celular, só o controle)
+app.get('/admin/evento/:id', page('evento.html'));
+app.get('/admin/ao-vivo/:code', page('aovivo.html'));
 app.get('/host/:code', page('host.html'));
 app.get('/controle/:code', page('control.html'));
 // teste de carga: desligado por padrão (ENABLE_LOAD_TEST). A página é só uma casca; o código dos robôs

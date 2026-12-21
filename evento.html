@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Montar evento · Hirozilla</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/hz.css">
+</head>
+<body class="presenter-area">
+<header class="topbar"><div class="inner">
+  <a class="logo hz-home" href="/admin" id="home"></a>
+  <div class="grow"></div>
+  <span class="small muted" id="saved" role="status"></span>
+  <a class="btn ghost small" href="/admin">Voltar aos eventos</a>
+  <button class="primary" id="runBtn">▶ Apresentar</button>
+</div></header>
+
+<main class="container">
+  <label for="evT">Nome do evento</label>
+  <input type="text" id="evT" maxlength="120" style="font-size:1.4rem;font-weight:800">
+  <div id="problems"></div>
+  <div class="hz-ed">
+    <div>
+      <h2 style="margin:0 0 .6rem">Roteiro</h2>
+      <div id="blks"></div>
+      <h3 style="margin:1rem 0 .5rem">Adicionar ao roteiro</h3>
+      <div class="hz-add" id="add"></div>
+      <div id="addMore"></div>
+    </div>
+    <section class="hz-form" id="form" aria-live="polite"></section>
+  </div>
+</main>
+<footer class="app-footer" id="appVersion"></footer>
+
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/hz.js"></script>
+<script src="/js/evento.js"></script>
+</body>
+</html>

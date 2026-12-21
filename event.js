@@ -1,0 +1,454 @@
+'use strict';
+// Hirozilla 5.0: sala de um EVENTO. O evento é uma lista ordenada de etapas (slide, opinião, quiz, roleta) conduzida por
+// um botão "Avançar". O participante entra uma vez e a tela dele muda a cada etapa.
+// O motor do quiz é o do KaHiro (session.js): EventSession herda LiveSession e roda cada etapa de quiz com ele.
+// Slides nunca passam pelo servidor: daqui só sai o tipo e o título da etapa (o telão roda no navegador do apresentador).
+const { nanoid } = require('nanoid');
+const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_MS } = require('./session');
+const { normalizeQuiz, dropBlankQuestions, validateForLive } = require('./quiz');
+const { rank } = require('./scoring');
+
+const STEP_TYPES = ['slide', 'opinion', 'quiz', 'wheel'];
+const SLIDE_KINDS = ['capa', 'texto', 'imagem', 'video'];
+const MAX_STEPS = 200;
+const QUIZ_PHASES = new Set(['question', 'reveal', 'leaderboard', 'podium']);
+const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'wheel', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
+
+const str = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
+const id = v => (typeof v === 'string' && /^[\w-]{1,24}$/.test(v) ? v : nanoid(10));
+
+// Etapa vinda do navegador do apresentador. Slide: só tipo, formato e título (o conteúdo fica no navegador).
+function normalizeStep(s) {
+  s = s && typeof s === 'object' ? s : {};
+  const type = STEP_TYPES.includes(s.type) ? s.type : null;
+  if (!type) return null;
+  const base = { id: id(s.id), type, title: str(s.title, 200) };
+  if (type === 'slide') return { ...base, title: str(s.title, 120), kind: SLIDE_KINDS.includes(s.kind) ? s.kind : 'texto' };
+  if (type === 'quiz') {
+    const q = dropBlankQuestions(normalizeQuiz(s.quiz && typeof s.quiz === 'object' ? s.quiz : {}, null));
+    q.branding = null; // no evento o quiz usa as cores do Hirozilla (o tema do KaHiro vale só no quiz avulso)
+    if (!q.title) q.title = base.title || 'Quiz';
+    return { ...base, title: base.title || q.title, quizRef: str(s.quizRef, 40), quiz: q };
+  }
+  return base;
+}
+
+function normalizeEvent(input) {
+  input = input && typeof input === 'object' ? input : {};
+  const steps = (Array.isArray(input.steps) ? input.steps : []).slice(0, MAX_STEPS).map(normalizeStep).filter(Boolean);
+  const seen = new Set();
+  for (const s of steps) { while (seen.has(s.id)) s.id = nanoid(10); seen.add(s.id); }
+  return { id: str(input.id, 40) || nanoid(10), title: str(input.title, 120), steps };
+}
+
+// Erros que impedem abrir a sala do evento
+function validateEvent(ev) {
+  const errors = [];
+  if (!ev.title) errors.push('O evento precisa de um nome.');
+  if (!ev.steps.length) errors.push('Adicione pelo menos uma etapa ao roteiro.');
+  ev.steps.forEach((s, i) => {
+    const n = `Etapa ${i + 1} (${s.title || s.type})`;
+    if (s.type === 'quiz') {
+      if (!s.quiz.questions.length) errors.push(`${n}: o quiz não tem perguntas.`);
+      else validateForLive(s.quiz).filter(e => !/contraste/i.test(e)).forEach(e => errors.push(`${n}: ${e}`));
+    }
+  });
+  return errors;
+}
+
+// Separa as imagens embutidas dos quizzes do evento (o mesmo das salas de quiz: servidas por URL curta)
+function extractEventImages(ev, code) {
+  const images = new Map();
+  const out = JSON.parse(JSON.stringify(ev));
+  for (const s of out.steps) {
+    if (s.type !== 'quiz') continue;
+    const r = extractImages(s.quiz, code);
+    s.quiz = r.quiz;
+    for (const [k, v] of r.images) images.set(k, v);
+  }
+  return { ev: out, images };
+}
+
+const blankQuiz = title => normalizeQuiz({ title: title || 'Evento', questions: [] }, null);
+const STAT_KEYS = ['score', 'correctCount', 'correctTimeMs', 'answers', 'lastResult', 'shownRank', 'prevRank', 'shownScore'];
+const zeroStats = () => ({ score: 0, correctCount: 0, correctTimeMs: 0, answers: {}, lastResult: null, shownRank: null, prevRank: null, shownScore: 0 });
+
+class EventSession extends LiveSession {
+  constructor(io, ev, code, images) {
+    super(io, blankQuiz(ev.title), code, images);
+    this.kind = 'event';
+    this.ev = ev;
+    this.quizId = null;
+  }
+
+  get step() { return (this.ev && this.ev.steps[this.cur]) || null; }
+
+  reset() {
+    super.reset();
+    this.cur = -1;
+    this.quizRuns = {};     // id da etapa de quiz -> { questions, index, done, stats: { pid: {...} } }
+    this.stepState = {};    // id da etapa -> estado da dinâmica (opinião, roleta)
+    this.winners = [];
+    this.excludeWinners = true;
+  }
+
+  _stepKey() { return `${this.sessionId}|${this.cur}|${this.phase}|${this.index}`; }
+
+  // Trava contra comando repetido (T05 do KaHiro), agora com a etapa do roteiro
+  isAt(from) {
+    if (!from || typeof from !== 'object') return true;
+    if (from.sessionId != null && String(from.sessionId) !== this.sessionId) return false;
+    if (from.step != null && Number(from.step) !== this.cur) return false;
+    if (from.phase !== this.phase) return false;
+    if (['question', 'reveal', 'leaderboard'].includes(this.phase)) return Number(from.index) === this.index;
+    return true;
+  }
+
+  action(action, payload = {}) {
+    payload = payload && typeof payload === 'object' ? payload : {};
+    const from = payload.from;
+    if (['next', 'prev', 'goto', 'closeQuestion', 'pause', 'resume', 'end', 'restart'].includes(action) && !this.isAt(from)) return false;
+    switch (action) {
+      case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
+      case 'prev': {
+        if (this.phase === 'lobby') return false;
+        this.goto(this.phase === 'ended' ? this.ev.steps.length - 1 : this.cur - 1);
+        return true;
+      }
+      case 'goto': {
+        const to = Number(payload.to);
+        if (!Number.isInteger(to) || to < -1 || to >= this.ev.steps.length || (to === this.cur && this.phase !== 'ended')) return false;
+        this.goto(to);
+        return true;
+      }
+      case 'restart': this.reset(); this.pushAll(); this.pushHost(); return true;
+      default: return super.action(action, payload);
+    }
+  }
+
+  join(socket, data) {
+    const r = super.join(socket, data);
+    if (r && r.error === 'Este quiz já foi encerrado.') return { error: 'Este evento já foi encerrado.' };
+    return r;
+  }
+
+  // ---------------- roteiro
+  next() {
+    if (this.phase === 'ended') return;
+    if (this.phase === 'lobby') return this.goto(0);
+    if (QUIZ_PHASES.has(this.phase)) {
+      if (this.phase === 'question') return this.closeQuestion();
+      if (this.phase !== 'podium') {
+        const last = this.index >= this.questions.length - 1;
+        if (this.phase === 'reveal' && this.showsRankingAfter(this.index)) {
+          this.phase = 'leaderboard';
+          this.markShownRanks();
+          this.pushAll(); this.pushHost();
+          return;
+        }
+        if (!last) return this.openQuestion(this.index + 1);
+        this.phase = 'podium';
+        this.pushAll(); this.pushHost();
+        return;
+      }
+    }
+    if (this._stepNext && this._stepNext()) return; // a dinâmica consome o Avançar (ex.: mostrar o resultado)
+    this.goto(this.cur + 1);
+  }
+
+  // Vai para a etapa i (-1 = sala de espera; depois da última = encerramento). A dinâmica abre sozinha.
+  goto(i) {
+    this._leaveStep();
+    if (i >= this.ev.steps.length) return this.end();
+    if (!this.startedAt && i >= 0) this.startedAt = Date.now();
+    this.endedAt = null;
+    this.cur = Math.max(-1, i);
+    const s = this.step;
+    if (!s) this.phase = 'lobby';
+    else if (s.type === 'quiz') return this._enterQuiz(s);
+    else this._enterStep(s);
+    this.pushAll(); this.pushHost();
+  }
+
+  _enterStep(s) { this.phase = s.type; }
+
+  _leaveStep() {
+    const s = this.step;
+    if (s && s.type === 'quiz' && QUIZ_PHASES.has(this.phase)) this._saveQuizRun(s);
+  }
+
+  // ---------------- quiz como etapa (o KaHiro de sempre, com pódio no fim)
+  _enterQuiz(s) {
+    clearTimeout(this._qTimer);
+    this.paused = false;
+    this.quiz = JSON.parse(JSON.stringify(s.quiz));
+    const run = this.quizRuns[s.id];
+    for (const p of this.participants.values()) Object.assign(p, zeroStats(), run && run.stats[p.id] ? JSON.parse(JSON.stringify(run.stats[p.id])) : {});
+    if (run) {
+      // volta a um quiz já aberto: continua de onde parou (resultado da última pergunta mostrada, ou o pódio)
+      this.questions = run.questions;
+      this.index = run.index;
+      this.phase = run.done ? 'podium' : 'reveal';
+      this.pushAll(); this.pushHost();
+      return;
+    }
+    this.questions = this._prepareQuestions();
+    this.index = -1;
+    this.openQuestion(0);
+  }
+
+  _saveQuizRun(s) {
+    if (this.phase === 'question') this.closeQuestion();
+    clearTimeout(this._qTimer);
+    const stats = {};
+    for (const p of this.participants.values()) {
+      const x = {};
+      for (const k of STAT_KEYS) x[k] = JSON.parse(JSON.stringify(p[k] == null ? null : p[k]));
+      stats[p.id] = x;
+    }
+    this.quizRuns[s.id] = { questions: this.questions, index: this.index, done: this.phase === 'podium', stats };
+  }
+
+  canSeeRanking() {
+    const m = this.settings.rankingMode;
+    return (m === 'during' && this.phase === 'leaderboard') || (m !== 'never' && this.phase === 'podium');
+  }
+
+  end() {
+    if (this.phase === 'ended') return;
+    this._leaveStep();
+    clearTimeout(this._qTimer);
+    this.paused = false;
+    this.phase = 'ended';
+    this.cur = this.ev.steps.length;
+    this.endedAt = Date.now();
+    this.pushAll(); this.pushHost();
+    console.log(JSON.stringify(this.metrics()));
+  }
+
+  metrics() {
+    const by = t => this.ev.steps.filter(s => s.type === t).length;
+    return {
+      metrica: 'evento_encerrado', data: new Date(this.endedAt || Date.now()).toISOString(), participantes: this.participants.size,
+      etapas: this.ev.steps.length, slides: by('slide'), opinioes: by('opinion'), quizzes: by('quiz'), roletas: by('wheel'), ganhadores: this.winners.length,
+    };
+  }
+
+  // ---------------- visões
+  inQuiz() { return QUIZ_PHASES.has(this.phase); }
+
+  baseView(target = 'player') {
+    const asking = ['question', 'reveal', 'leaderboard'].includes(this.phase);
+    return {
+      code: this.code,
+      phase: this.phase,
+      paused: this.paused,
+      locked: this.locked,
+      serverNow: Date.now(),
+      quiz: {
+        title: this.inQuiz() ? this.quiz.title : this.ev.title,
+        description: '', coverImage: null, openingMessage: '', closingMessage: '',
+        total: this.inQuiz() ? this.questions.length : 0,
+        branding: null,
+      },
+      question: asking ? this.publicQuestion(target) : null,
+      reveal: this.phase === 'reveal' || this.phase === 'leaderboard' ? (target === 'player' ? this.playerReveal() : this.revealInfo()) : null,
+      ev: this.eventView(target),
+    };
+  }
+
+  // O que o participante e o telão sabem do roteiro. O celular nunca recebe a lista de etapas.
+  eventView(target) {
+    const s = this.step;
+    const v = { title: this.ev.title, cur: this.cur, total: this.ev.steps.length };
+    if (target !== 'player') v.id = this.ev.id;
+    if (s) {
+      v.step = { id: s.id, type: s.type, title: s.type === 'slide' && target === 'player' ? '' : s.title };
+      if (s.type === 'slide') v.step.kind = s.kind;
+    }
+    return v;
+  }
+
+  viewFor(p, base = this.baseView(), info = null) {
+    const v = this.inQuiz() ? super.viewFor(p, base, info) : { ...base, me: { name: p.name } };
+    if (this.phase === 'podium') {
+      v.me.podium = true;
+      if (this.settings.showPersonalScore) v.me.score = p.score;
+    }
+    return v;
+  }
+
+  podium() {
+    return this.ranking().slice(0, 3).map(({ p, rank: r }) => ({ rank: r, name: p.name, score: p.score, pid: p.id }));
+  }
+
+  hostView() {
+    const v = super.hostView();
+    if (!this.inQuiz()) {
+      v.participants = v.participants.map(p => ({ ...p, answered: false, score: 0 }));
+      v.answered = 0;
+    }
+    v.leaderboard = this.phase === 'leaderboard' ? this.leaderboard() : this.phase === 'podium' ? this.leaderboard(0) : null;
+    if (this.phase === 'podium') v.podium = this.podium().map(({ pid, ...x }) => x);
+    v.kind = 'event';
+    v.ev = {
+      ...this.eventView('host'),
+      steps: this.ev.steps.map(s => ({ id: s.id, type: s.type, title: s.title, kind: s.kind, done: s.type === 'quiz' ? !!(this.quizRuns[s.id] && this.quizRuns[s.id].done) : undefined })),
+    };
+    return v;
+  }
+
+  displayView() {
+    const v = super.displayView();
+    if (this.phase === 'podium') { v.leaderboard = this.leaderboard(0); v.podium = this.podium().map(({ pid, ...x }) => x); }
+    v.kind = 'event';
+    v.ev = this.eventView('host');
+    return v;
+  }
+
+  // ---------------- cópia de segurança e resultado
+  snapshot() {
+    const snap = super.snapshot();
+    snap.kind = 'event';
+    snap.ev = this.ev;
+    snap.cur = this.cur;
+    snap.phase = this.phase;
+    snap.quizRuns = this.quizRuns;
+    snap.stepState = this._stateForSnapshot ? this._stateForSnapshot() : {};
+    snap.winners = this.winners;
+    snap.excludeWinners = this.excludeWinners;
+    return snap;
+  }
+
+  // Resultado de um quiz do roteiro (mesmo formato do KaHiro: vai para a aba do quiz no Excel)
+  quizResult(s) {
+    const run = this.step === s && this.inQuiz()
+      ? { questions: this.questions, stats: Object.fromEntries([...this.participants.values()].map(p => [p.id, p])) }
+      : this.quizRuns[s.id];
+    if (!run) return null;
+    const people = [...this.participants.values()].map(p => ({ ...zeroStats(), ...(run.stats[p.id] || {}), id: p.id, name: p.name, joinedAt: p.joinedAt }));
+    const qs = run.questions;
+    return {
+      title: s.title,
+      speedScoring: s.quiz.settings.speedScoring,
+      questions: qs.map(q => ({ id: q.id, text: q.text, points: q.points, timeLimit: q.timeLimit, multiple: q.multiple, options: q.options.map(o => ({ id: o.id, text: o.text, correct: o.correct })) })),
+      participants: rank(people).filter(({ p }) => Object.keys(p.answers || {}).length).map(({ p, rank: r }) => ({
+        rank: r, name: p.name, score: p.score, correctCount: p.correctCount, joinedAt: new Date(p.joinedAt).toISOString(),
+        answers: JSON.parse(JSON.stringify(p.answers || {})),
+      })),
+    };
+  }
+
+  toResult() {
+    const iso = t => (t ? new Date(t).toISOString() : null);
+    return {
+      kind: 'event',
+      sessionId: this.sessionId,
+      code: this.code,
+      eventId: this.ev.id,
+      quizTitle: this.ev.title, // nome usado nas listas de resultados do /admin
+      eventTitle: this.ev.title,
+      startedAt: iso(this.startedAt),
+      endedAt: iso(this.endedAt),
+      questions: [],
+      participants: [...this.participants.values()].sort((a, b) => a.joinedAt - b.joinedAt).map(p => ({ name: p.name, joinedAt: iso(p.joinedAt), answers: {} })),
+      steps: this.ev.steps.map(s => {
+        const r = { id: s.id, type: s.type, title: s.title };
+        if (s.type === 'quiz') r.quiz = this.quizResult(s);
+        if (this._stepResult) Object.assign(r, this._stepResult(s));
+        return r;
+      }),
+      winners: this.winners.map(w => ({ name: w.name, prize: w.prize || '', origin: w.origin, code: w.code, at: iso(w.at) })),
+    };
+  }
+}
+
+function createEventSession(io, ev, code) {
+  const { ev: e, images } = extractEventImages(ev, code);
+  return new EventSession(io, e, code, images);
+}
+
+// Restaura um evento a partir da cópia guardada no navegador do apresentador (servidor reiniciou ou "dormiu")
+function restoreEvent(manager, snap) {
+  const bad = msg => Object.assign(new Error(msg), { status: 400 });
+  const ev = normalizeEvent(snap.ev);
+  if (!ev.steps.length) throw bad('Cópia do evento inválida (roteiro vazio).');
+  let phase = EVENT_PHASES.includes(snap.phase) ? snap.phase : 'lobby';
+  let cur = Number.isInteger(snap.cur) ? snap.cur : -1;
+  if (phase === 'ended') cur = ev.steps.length;
+  else if (phase === 'lobby') cur = -1;
+  else if (cur < 0 || cur >= ev.steps.length) { phase = 'lobby'; cur = -1; }
+  const step = ev.steps[cur];
+  if (step && (QUIZ_PHASES.has(phase) !== (step.type === 'quiz') || (!QUIZ_PHASES.has(phase) && phase !== step.type))) { phase = 'lobby'; cur = -1; }
+  // a parte do quiz em andamento passa pela mesma validação das salas de quiz
+  const quizPhase = QUIZ_PHASES.has(phase);
+  const d = sanitizeSnapshot({ ...snap, phase: quizPhase ? (phase === 'podium' ? 'reveal' : phase) : 'lobby', quiz: quizPhase ? snap.quiz : { title: ev.title, questions: [] } });
+  const code = d.code;
+  const cur0 = manager.sessions.get(code);
+  if (cur0) {
+    if (cur0.sessionId === d.sessionId) return { session: cur0, restored: false };
+    throw Object.assign(new Error('Já existe outra sessão ativa com esse código.'), { status: 409 });
+  }
+  if (Date.now() - d.createdAt > MAX_AGE_MS) throw Object.assign(new Error('Esta sessão tem mais de 24 horas e não pode ser restaurada.'), { status: 410 });
+  const s = createEventSession(manager.io, ev, code);
+  if (quizPhase) {
+    const { quiz, images } = extractImages(d.quiz, code);
+    quiz.branding = null;
+    for (const [k, v] of images) s.images.set(k, v);
+    s.quiz = quiz;
+  }
+  s.applySnapshot(d);
+  if (quizPhase) s.phase = phase;
+  else { s.phase = phase; s.index = -1; }
+  s.cur = cur;
+  if (phase === 'ended') s.endedAt = d.endedAt || Date.now();
+  s.excludeWinners = snap.excludeWinners !== false;
+  s.quizRuns = sanitizeRuns(snap.quizRuns, ev, d.participants);
+  if (s._restoreState) s._restoreState(snap.stepState, d.participants);
+  s.winners = sanitizeWinners(snap.winners, d.participants);
+  manager.sessions.set(code, s);
+  return { session: s, restored: true };
+}
+
+function sanitizeRuns(runs, ev, participants) {
+  const out = {};
+  if (!runs || typeof runs !== 'object') return out;
+  const pids = new Set(participants.map(p => p.id));
+  for (const s of ev.steps) {
+    const r = runs[s.id];
+    if (s.type !== 'quiz' || !r || typeof r !== 'object' || !Array.isArray(r.questions)) continue;
+    // as perguntas da rodada (na ordem sorteada) precisam ser as do quiz da etapa
+    const byId = new Map(s.quiz.questions.map(q => [q.id, q]));
+    const qs = r.questions.map(q => q && byId.get(q.id)).filter(Boolean);
+    if (!qs.length) continue;
+    const stats = {};
+    if (r.stats && typeof r.stats === 'object') {
+      for (const [pid, x] of Object.entries(r.stats)) {
+        if (!pids.has(pid) || !x || typeof x !== 'object') continue;
+        const num = v => (Number.isFinite(v) && v >= 0 ? Math.min(v, 1e10) : 0);
+        const answers = {};
+        for (const [qid, a] of Object.entries(x.answers && typeof x.answers === 'object' ? x.answers : {})) {
+          const q = byId.get(qid);
+          if (!q || !a || !Array.isArray(a.ids)) continue;
+          const valid = new Set(q.options.map(o => o.id));
+          const ids = a.ids.map(String).filter(i => valid.has(i));
+          if (ids.length) answers[qid] = { ids, elapsedMs: num(a.elapsedMs), correct: !!a.correct, points: Math.round(num(a.points)) };
+        }
+        stats[pid] = { ...zeroStats(), score: Math.round(num(x.score)), correctCount: Math.round(num(x.correctCount)), correctTimeMs: num(x.correctTimeMs), answers, shownScore: Math.round(num(x.shownScore)) };
+      }
+    }
+    out[s.id] = { questions: qs, index: Math.min(Math.max(Number.isInteger(r.index) ? r.index : 0, 0), qs.length - 1), done: !!r.done, stats };
+  }
+  return out;
+}
+
+const WIN_CODE_RE = /^HZ-\d{4,6}$/;
+function sanitizeWinners(list, participants) {
+  const pids = new Set(participants.map(p => p.id));
+  return (Array.isArray(list) ? list : []).slice(0, 1000).filter(w => w && typeof w === 'object' && WIN_CODE_RE.test(w.code) && str(w.name, 80)).map(w => ({
+    name: str(w.name, 80), prize: str(w.prize, 80), origin: str(w.origin, 80), code: w.code,
+    pid: pids.has(w.pid) ? w.pid : null, at: Number.isFinite(w.at) ? w.at : Date.now(), revealAt: 0,
+  }));
+}
+
+module.exports = { normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };

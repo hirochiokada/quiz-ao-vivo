@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Ao vivo · Hirozilla</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/hz.css">
+</head>
+<body class="presenter-area hz-room">
+<header class="hz-top" id="top"><div class="inner">
+  <a href="/admin" class="hz-home" id="home" aria-label="Voltar aos eventos" style="text-decoration:none;border:0"></a>
+  <span class="t grow" id="evTitle"></span>
+  <span class="code" id="codePill" title="Código da sala"></span>
+  <span id="people" class="small" role="status"></span>
+  <button class="small only-notebook" id="ctlQr" title="Comande o evento pelo celular (QR de uso único, vale 10 min)">📱 Controle no celular</button>
+</div></header>
+
+<main class="hz-live" id="live">
+  <section id="sBox" aria-label="Telão">
+    <div class="hz-ppt" id="ppt">
+      <div class="pbar"><span class="grow small" id="pbarTxt">Telão: compartilhe esta janela no Teams e use Ampliar</span>
+        <button class="small" id="winBtn" title="Abre só o telão numa janela própria (para projetor ou segunda tela)">Telão em outra janela ↗</button>
+        <button class="small" id="bigBtn" aria-pressed="false">Ampliar</button></div>
+      <div class="stage" id="stage" aria-live="off"></div>
+      <div class="pnav"><button id="prevBtn" aria-label="Voltar uma etapa">‹ Voltar</button><span class="small tnum" id="pos" role="status"></span><button id="nextBtn">Avançar ›</button></div>
+    </div>
+  </section>
+  <section id="cBox" class="hz-ctl" aria-label="Controle do apresentador"></section>
+</main>
+<p class="sr-only" id="announce" role="status" aria-live="polite"></p>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/hz.js"></script>
+<script src="/js/live.js"></script>
+<script src="/js/aovivo.js"></script>
+</body>
+</html>

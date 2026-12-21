@@ -303,7 +303,7 @@ const QH_TOKEN_RE = /--qh-/;
 
 test('K01: títulos das abas e favicon com o nome KaHiro; celular continua "Participar do quiz"', () => {
   const titles = {
-    'admin.html': 'KaHiro · Administração', 'editor.html': 'Editar quiz · KaHiro', 'host.html': 'Apresentação · KaHiro',
+    'admin.html': 'Hirozilla · Administração' /* 5.0: a área de eventos já leva o nome novo */, 'editor.html': 'Editar quiz · KaHiro', 'host.html': 'Apresentação · KaHiro',
     'preview.html': 'Pré-visualização · KaHiro', 'stress.html': 'Teste de carga · KaHiro', 'play.html': 'Participar do quiz',
   };
   for (const [f, t] of Object.entries(titles)) assert.strictEqual((/<title>([^<]*)<\/title>/.exec(read(f)) || [])[1], t, f);

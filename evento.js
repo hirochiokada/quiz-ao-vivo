@@ -1,0 +1,231 @@
+// Hirozilla 5.0: Montar o evento (roteiro de slides e dinâmicas). Salva sozinho neste navegador.
+const evId = location.pathname.split('/').pop();
+let ev = HZ.Events.get(evId);
+let sel = 0;
+const stepTypes = ['slide', 'quiz'];
+
+if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
+$('#home').innerHTML = HZ.wordmark();
+fetch('/api/version').then(r => r.json()).then(v => { $('#appVersion').textContent = `Hirozilla ${v.version}`; }).catch(() => {});
+
+if (!ev) {
+  $('main').innerHTML = '<div class="card empty">Evento não encontrado neste navegador. <a href="/admin">Voltar aos eventos</a></div>';
+  $('#runBtn').disabled = true;
+  throw new Error('evento não encontrado');
+}
+
+// ---------- salvar (automático)
+let saveTimer = null;
+function save(now) {
+  clearTimeout(saveTimer);
+  const go = () => {
+    if (HZ.Events.save(ev)) $('#saved').textContent = 'Salvo automaticamente às ' + new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    else $('#saved').textContent = '⚠ Não foi possível salvar (espaço cheio)';
+    renderProblems();
+  };
+  if (now) go(); else saveTimer = setTimeout(go, 350);
+}
+addEventListener('beforeunload', () => { if (saveTimer) { clearTimeout(saveTimer); HZ.Events.save(ev); } });
+
+// ---------- roteiro
+const cur = () => ev.steps[sel];
+function subtitle(s) {
+  if (s.type === 'slide') return `Slide · ${HZ.SLIDE_KINDS[s.kind]}`;
+  if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); return q ? `Quiz · ${withoutBlankQuestions(q).questions.length} perguntas` : 'Quiz · escolha o quiz'; }
+  if (s.type === 'opinion') return `Opinião · ${HZ.opinionOptions(s).join(' / ')}`;
+  return HZ.TYPES[s.type].name;
+}
+function renderList() {
+  const n = ev.steps.length;
+  const bad = new Set(HZ.problems(ev).map(p => p.step).filter(x => x != null));
+  $('#blks').innerHTML = n ? ev.steps.map((s, i) => `<div class="hz-blk ${i === sel ? 'on' : ''}">${HZ.ic(s.type)}
+    <button class="nm" data-a="sel" data-v="${i}" ${i === sel ? 'aria-current="true"' : ''}>${esc(HZ.stepLabel(s))}<small>${i + 1}. ${esc(subtitle(s))}</small></button>
+    ${bad.has(i) ? '<span class="warn-dot" title="Pendência"></span>' : ''}
+    <button class="mv" data-a="up" data-v="${i}" aria-label="Subir a etapa ${i + 1}" ${i ? '' : 'disabled'}>↑</button>
+    <button class="mv" data-a="dn" data-v="${i}" aria-label="Descer a etapa ${i + 1}" ${i < n - 1 ? '' : 'disabled'}>↓</button></div>`).join('')
+    : '<p class="muted">Comece com um slide ou uma dinâmica abaixo.</p>';
+}
+function renderAdd() {
+  $('#add').innerHTML = stepTypes.map(t => `<button data-a="add" data-v="${t}">${HZ.ic(t)}${HZ.TYPES[t].name}</button>`).join('');
+}
+function renderProblems() {
+  const p = HZ.problems(ev);
+  $('#problems').innerHTML = p.length ? `<div class="hz-problems" role="status"><b>⚠ Antes de apresentar</b><ul>${p.map(x => `<li>${esc(x.msg)}</li>`).join('')}</ul></div>` : '';
+  $('#runBtn').disabled = !!p.length;
+  $('#runBtn').title = p.length ? 'Resolva as pendências acima' : 'Abre a sala e o modo Ao vivo';
+}
+
+// ---------- formulário da etapa selecionada
+const F = (p, l, v, extra = '') => `<div><label for="f-${p}">${l}</label><input type="text" id="f-${p}" data-p="${p}" value="${esc(v)}" ${extra}></div>`;
+const T = (p, l, v, rows = 4, extra = '') => `<div><label for="f-${p}">${l}</label><textarea id="f-${p}" data-p="${p}" rows="${rows}" ${extra}>${esc(v)}</textarea></div>`;
+const C = (p, l, v) => `<label class="check"><input type="checkbox" id="f-${p}" data-p="${p}" ${v ? 'checked' : ''}>${l}</label>`;
+const Seg = (p, v, opts, label) => `<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem" id="lbl-${p}">${label}</span><div class="hz-seg" role="group" aria-labelledby="lbl-${p}">${opts.map(([k, l]) => `<button type="button" data-a="setp" data-p="${p}" data-v="${k}" aria-pressed="${v === k}">${l}</button>`).join('')}</div></div>`;
+
+function renderForm() {
+  const s = cur();
+  if (!s) { $('#form').innerHTML = '<p class="muted" style="margin:0">As opções da etapa aparecem aqui.</p>'; return; }
+  let h = `<div class="row">${HZ.ic(s.type)}<h2 style="margin:0" class="grow">${HZ.TYPES[s.type].name}</h2>
+    <button class="small" data-a="dupstep">Duplicar</button><button class="small danger-outline" data-a="del"><span aria-hidden="true">🗑</span> Excluir</button></div>`;
+  if (s.type === 'slide') h += slideForm(s);
+  if (s.type === 'quiz') h += quizForm(s);
+  $('#form').innerHTML = h;
+  if (s.type === 'slide') renderPreview();
+}
+
+function slideForm(s) {
+  let h = Seg('kind', s.kind, Object.entries(HZ.SLIDE_KINDS), 'Formato') + F('title', 'Título', s.title, 'maxlength="120"');
+  if (s.kind === 'capa' || s.kind === 'texto') {
+    h += T('text', s.kind === 'capa' ? 'Subtítulo' : 'Tópicos, um por linha', s.text, s.kind === 'capa' ? 2 : 5);
+    h += `<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Cor</span><div class="hz-colors">${HZ.SLIDE_COLORS.map((c, i) => `<button type="button" data-a="setp" data-p="color" data-v="${c}" aria-pressed="${s.color === c}" aria-label="Cor ${i + 1}" style="background:${c}"></button>`).join('')}</div></div>`;
+  } else {
+    const img = s.kind === 'imagem';
+    h += `<div class="row"><label class="btn hz-file" style="margin:0">${s.media ? 'Trocar' : 'Escolher'} ${img ? 'imagem' : 'vídeo'}<input type="file" data-f="media" accept="${img ? 'image/*' : 'video/*'}"></label>
+      ${s.media ? `<button class="small" data-a="rmmedia">Remover ${img ? 'imagem' : 'vídeo'}</button>` : ''}</div>
+      <p class="muted small" style="margin:0">${img ? 'A imagem fica guardada neste navegador e vai junto no backup do evento.' : 'O vídeo fica guardado neste navegador (prefira MP4) e toca no telão. Ele vai junto no backup do evento, que fica maior.'}</p>`;
+  }
+  return h + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão</span><div class="hz-prev stage" id="prev"></div></div>';
+}
+let prevSeq = 0;
+async function renderPreview() {
+  const s = cur(), box = $('#prev');
+  if (!s || s.type !== 'slide' || !box) return;
+  const my = ++prevSeq;
+  const url = s.media ? await HZ.Media.url(s.media) : null;
+  if (my !== prevSeq || !$('#prev')) return;
+  $('#prev').innerHTML = HZ.slideHtml(s, url, { muted: true });
+}
+
+function quizForm(s) {
+  const all = QuizStore.list();
+  const q = s.quizRef && QuizStore.get(s.quizRef);
+  let h = F('title', 'Título no roteiro', s.title, 'maxlength="120"');
+  h += `<div><label for="f-quizRef">Quiz</label><select id="f-quizRef" data-p="quizRef"><option value="">Escolha um quiz salvo…</option>${all.map(x => `<option value="${esc(x.id)}" ${x.id === s.quizRef ? 'selected' : ''}>${esc(x.title || 'Sem título')} (${withoutBlankQuestions(x).questions.length} perg.)</option>`).join('')}</select></div>`;
+  h += `<div class="row"><button data-a="newquiz">+ Criar quiz novo</button>${q ? `<a class="btn" href="/admin/quiz/${esc(q.id)}" target="_blank">Editar perguntas ↗</a>` : ''}</div>`;
+  if (q) {
+    const errs = validateQuiz(withoutBlankQuestions(q)).filter(e => !/contraste/i.test(e));
+    h += errs.length ? `<p class="hz-problems" style="margin:0">⚠ ${esc(errs[0])}${errs.length > 1 ? ` (e mais ${errs.length - 1})` : ''}</p>` : `<p class="badge ok" style="justify-self:start">Pronto: ${withoutBlankQuestions(q).questions.length} perguntas</p>`;
+  }
+  h += '<p class="muted small" style="margin:0">É o quiz do KaHiro: as perguntas são editadas no editor de quiz, com tempo, pontos e planilha. No evento ele abre sozinho quando chega a vez dele e termina com o pódio. As cores são as do Hirozilla.</p>';
+  return h;
+}
+
+// ---------- ações
+const A = {
+  sel(v) { sel = +v; renderList(); renderForm(); if (innerWidth < 761) $('#form').scrollIntoView({ behavior: 'smooth' }); },
+  up(v) { move(+v, -1); },
+  dn(v) { move(+v, 1); },
+  add(t) {
+    const s = HZ.newStep(t);
+    const at = ev.steps.length ? sel + 1 : 0;
+    ev.steps.splice(at, 0, s);
+    sel = at;
+    save(true); renderList(); renderForm();
+    if (innerWidth < 761) $('#form').scrollIntoView({ behavior: 'smooth' });
+  },
+  async dupstep() {
+    const s = cur();
+    const c = JSON.parse(JSON.stringify(s));
+    c.id = uid();
+    if (c.media) { const b = await HZ.Media.get(c.media).catch(() => null); c.media = b ? await HZ.Media.put(b) : null; }
+    ev.steps.splice(sel + 1, 0, c);
+    sel++;
+    save(true); renderList(); renderForm(); toast('Etapa duplicada.');
+  },
+  async del() {
+    const s = cur();
+    if (!await confirmDialog(`A etapa "${HZ.stepLabel(s)}" sai do roteiro.${s.type === 'quiz' ? ' O quiz continua salvo em Quizzes.' : ''}`, 'Excluir etapa', true, { title: 'Excluir esta etapa?' })) return;
+    ev.steps.splice(sel, 1);
+    await dropMedia(s.media);
+    sel = Math.max(0, Math.min(sel, ev.steps.length - 1));
+    save(true); renderList(); renderForm(); toast('Etapa excluída.');
+  },
+  setp(v, el) {
+    const p = el.dataset.p, s = cur();
+    s[p] = v;
+    save(); renderList(); renderForm();
+  },
+  async rmmedia() { const s = cur(); const m = s.media; s.media = null; save(true); await dropMedia(m); renderForm(); },
+  newquiz() {
+    const q = QuizStore.create({ title: cur().title && cur().title !== 'Quiz' ? cur().title : `Quiz: ${ev.title}`.slice(0, 120) });
+    if (!QuizStore.save(q)) return;
+    cur().quizRef = q.id;
+    save(true); renderList(); renderForm();
+    window.open('/admin/quiz/' + q.id, '_blank');
+  },
+};
+function move(i, k) {
+  const b = ev.steps;
+  if (i + k < 0 || i + k >= b.length) return;
+  [b[i], b[i + k]] = [b[i + k], b[i]];
+  if (sel === i) sel = i + k; else if (sel === i + k) sel = i;
+  save(true); renderList(); renderForm();
+  const btn = document.querySelector(`[data-a="${k < 0 ? 'up' : 'dn'}"][data-v="${i + k}"]`);
+  if (btn && !btn.disabled) btn.focus();
+}
+// a mídia só sai do navegador se nenhum evento usa
+async function dropMedia(id) {
+  if (!id) return;
+  const used = HZ.Events.list().some(e => e.steps.some(s => s.media === id)) || ev.steps.some(s => s.media === id);
+  if (!used) await HZ.Media.del(id).catch(() => {});
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (b && !b.disabled && A[b.dataset.a]) A[b.dataset.a](b.dataset.v, b);
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'evT') { ev.title = t.value; save(); return; }
+  if (!t.dataset.p || t.type === 'file') return;
+  const s = cur();
+  if (!s) return;
+  s[t.dataset.p] = t.type === 'checkbox' ? t.checked : t.value;
+  save();
+  if (t.dataset.p === 'title' || t.tagName === 'SELECT') renderList();
+  if (t.tagName === 'SELECT' || t.type === 'checkbox') renderForm();
+  else renderPreview();
+});
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.f !== 'media' || !t.files[0]) return;
+  const f = t.files[0], s = cur();
+  t.value = '';
+  try {
+    const blob = s.kind === 'imagem' ? await shrinkImage(f) : f;
+    if (s.kind === 'video' && !/^video\//.test(f.type)) return toast('Escolha um arquivo de vídeo (MP4, de preferência).', true);
+    const old = s.media;
+    s.media = await HZ.Media.put(blob);
+    save(true);
+    await dropMedia(old);
+    renderForm(); renderList();
+    toast(s.kind === 'imagem' ? 'Imagem adicionada.' : 'Vídeo adicionado.');
+  } catch (err) {
+    toast(/quota|espaço/i.test(String(err && err.message)) ? 'Espaço do navegador cheio. Use um arquivo menor ou exclua eventos antigos (faça backup antes).' : (err && err.message) || 'Não foi possível guardar o arquivo.', true);
+  }
+});
+// imagem grande demais é reduzida (lado maior 1920 px) para caber no navegador; GIF e SVG ficam como estão
+async function shrinkImage(f) {
+  if (!/^image\//.test(f.type)) throw new Error('Escolha um arquivo de imagem.');
+  if (/gif|svg/.test(f.type)) return f;
+  const img = await readImage(f);
+  const side = Math.max(img.naturalWidth, img.naturalHeight);
+  if (side <= 1920 && f.size < 1.5e6) return f;
+  const k = Math.min(1, 1920 / side), c = document.createElement('canvas');
+  c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(ok => c.toBlob(b => ok(b || f), 'image/jpeg', 0.88));
+}
+
+$('#runBtn').onclick = async () => {
+  clearTimeout(saveTimer); HZ.Events.save(ev);
+  $('#runBtn').disabled = true;
+  if (!await HZ.start(ev)) $('#runBtn').disabled = false;
+};
+// voltou do editor de quiz (outra aba): atualiza o resumo do quiz e as pendências
+addEventListener('focus', () => { const s = cur(); if (s && s.type === 'quiz' && !document.activeElement.matches('input,textarea,select')) renderForm(); renderList(); renderProblems(); });
+addEventListener('storage', e => { if (e.key && e.key.startsWith('quiz_q_')) { renderList(); renderProblems(); } });
+
+$('#evT').value = ev.title;
+renderAdd(); renderList(); renderForm(); renderProblems();
