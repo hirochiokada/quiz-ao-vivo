@@ -237,6 +237,34 @@ HZP.screens.wheel = (v, { md, prizes }) => {
   const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : `Saiu: <b>${esc(st.last.result)}</b>.`) : 'Olhe para a tela.';
   return md(esc(st.title || 'Sorteio'), last, SEAL() + prizes);
 };
+// nuvem de palavras (5.1): uma palavra por vez; o telão não mostra quem escreveu
+HZP.screens.cloud = (v, { md }) => {
+  const st = v.ev.step, mine = v.me.words || [], left = st.max - mine.length;
+  const sent = mine.length ? `<p>Enviadas: <b>${mine.map(esc).join(', ')}</b></p>` : '';
+  if (left <= 0) return md(esc(st.title), 'Pronto! Suas palavras foram enviadas. Olhe para o telão.', sent + SEAL());
+  return `<div class="md"><h1>${esc(st.title)}</h1>
+    <form id="wform" class="hz-wform" autocomplete="off"><label for="wd">Uma palavra por vez <span class="muted">(${left === 1 ? 'falta 1' : `faltam ${left}`})</span></label>
+      <input type="text" id="wd" maxlength="20" enterkeyhint="send" autocapitalize="none" spellcheck="false" required>
+      <button class="primary" id="wsend">Enviar</button></form>${sent}
+    <p class="muted small">${st.mod ? 'O apresentador aprova antes de aparecer no telão. ' : ''}O telão não mostra o seu nome.</p></div>`;
+};
+// não redesenha enquanto a pessoa digita (só quando muda o que ela já mandou)
+HZP.keep.cloud = v => 'cloud|' + v.ev.step.id + '|' + JSON.stringify(v.me.words || []);
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'wform') return;
+  e.preventDefault();
+  const v = evView, st = v && v.ev.step, inp = $('#wd'), btn = $('#wsend');
+  const text = inp.value.trim();
+  if (!st || st.type !== 'cloud' || text.length < 2 || btn.disabled) { if (text.length < 2) toast('Escreva uma palavra.', true); return; }
+  btn.disabled = true;
+  socket.timeout(8000).emit('hz', { type: 'word', data: { step: st.id, text } }, (err, r) => {
+    btn.disabled = false;
+    if (err || !r || r.error) return toast((r && r.error) || 'Sem conexão. Tente de novo.', true);
+    if (evView === v) { v.me.words = r.words; renderEvent(v); }
+    toast('Enviada!');
+    const n = $('#wd'); if (n) n.focus();
+  });
+});
 HZP.actions = HZP.actions || {};
 HZP.actions.vote = (val, btn) => {
   const v = evView, st = v && v.ev.step;

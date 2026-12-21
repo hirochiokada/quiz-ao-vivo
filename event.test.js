@@ -409,3 +409,71 @@ test('5.1: QR no telão quando o apresentador quiser; o celular não recebe; vol
   assert.strictEqual(r2.ok, true); assert.strictEqual(r2.name, 'Ana'); assert.strictEqual(r.participants.size, 1);
   assert.match(r.join(fakeSocket(), { name: 'ana' }).error, /já está em uso/);
 });
+
+const cloudEvent = (extra = {}) => normalizeEvent({ id: 'evc', title: 'Nuvem', steps: [{ id: 'c1', type: 'cloud', title: 'Como você se sente?', ...extra }, { id: 's9', type: 'slide', kind: 'texto', title: 'Fim' }] });
+test('5.1 nuvem: normaliza, exige pergunta, filtro de palavrões', () => {
+  const { isBadWord, cloudWord } = require('./event');
+  const ev = cloudEvent();
+  assert.deepStrictEqual(ev.steps[0], { id: 'c1', type: 'cloud', title: 'Como você se sente?', max: 3, mod: true });
+  assert.deepStrictEqual(normalizeEvent({ title: 'X', steps: [{ type: 'cloud', title: 'Q', max: '1', mod: false }] }).steps[0].max, 1);
+  assert.match(validateEvent(normalizeEvent({ title: 'X', steps: [{ type: 'cloud', title: '' }] }))[0], /nuvem de palavras/);
+  for (const w of ['porra', 'P0RR4', 'caralhooo', 'filho da puta', 'merda', 'vsf', 'Cu']) assert.strictEqual(isBadWord(w), true, w);
+  for (const w of ['ansioso', 'curioso', 'computador', 'feliz', 'cuidado', 'disputa', 'reputação', 'apaixonado']) assert.strictEqual(isBadWord(w), false, w);
+  assert.strictEqual(cloudWord('  Ansioso!!  '), 'ansioso');
+  assert.strictEqual(cloudWord('Frio   na barriga'), 'frio na barriga');
+});
+
+test('5.1 nuvem com aprovação: fila, aprovar, esconder, aprovar todas, limite por pessoa', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(cloudEvent({ max: 2 }));
+  const [a, b, c] = [fakeSocket(), fakeSocket(), fakeSocket()];
+  s.join(a, { name: 'Ana' }); s.join(b, { name: 'Bia' }); s.join(c, { name: 'Caio' });
+  assert.match(s.playerAction(a, 'word', { step: 'c1', text: 'oi' }).error, /terminou/);
+  s.action('next');
+  assert.strictEqual(s.phase, 'cloud');
+  assert.deepStrictEqual(s.playerAction(a, 'word', { step: 'c1', text: 'Ansioso' }).words, ['ansioso']);
+  assert.match(s.playerAction(a, 'word', { step: 'c1', text: 'ansioso' }).error, /já mandou essa/);
+  s.playerAction(a, 'word', { step: 'c1', text: 'feliz' });
+  assert.match(s.playerAction(a, 'word', { step: 'c1', text: 'calmo' }).error, /as 2 palavras/);
+  s.playerAction(b, 'word', { step: 'c1', text: 'ANSIOSO' });
+  s.playerAction(c, 'word', { step: 'c1', text: 'porra' });
+  let h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, []);
+  assert.deepStrictEqual(h.pending, [['ansioso', 2, false], ['feliz', 1, false], ['porra', 1, true]]);
+  assert.strictEqual(h.received, 4); assert.strictEqual(h.people, 3);
+  assert.strictEqual(s.displayView().ev.step.pending, undefined, 'a fila só vai para o controle');
+  assert.strictEqual(s.baseView('player').ev.step.words, undefined, 'o celular não recebe a nuvem');
+  assert.deepStrictEqual(s.viewFor(s.participants.get(a.data.pid)).me.words, ['ansioso', 'feliz']);
+  assert.strictEqual(s.action('cloudOk', { w: 'ansioso' }), true);
+  assert.strictEqual(s.action('cloudNo', { w: 'feliz' }), true);
+  assert.strictEqual(s.action('cloudAll'), false, 'o que o filtro segurou não entra no "aprovar todas"');
+  h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, [['ansioso', 2]]);
+  assert.deepStrictEqual(h.pending, [['porra', 1, true]]);
+  // escondida não volta; aprovada soma direto
+  s.playerAction(c, 'word', { step: 'c1', text: 'feliz' });
+  const d = fakeSocket(); s.join(d, { name: 'Davi' });
+  s.playerAction(d, 'word', { step: 'c1', text: 'ansioso' });
+  h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, [['ansioso', 3]]); assert.strictEqual(h.pendingCount, 1);
+  // cópia de segurança
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.deepStrictEqual(r.hostView().ev.step.words, [['ansioso', 3]]);
+  assert.deepStrictEqual(r.hostView().ev.step.pending, [['porra', 1, true]]);
+  assert.match(r.playerAction(a, 'word', { step: 'c1', text: 'calmo' }).error, /as 2 palavras/, 'o limite por pessoa volta com a cópia');
+  // resultado
+  s.action('next');
+  const res = s.toResult();
+  assert.deepStrictEqual(res.steps[0].cloud, { words: [['ansioso', 3]], received: 6, people: 4 });
+});
+
+test('5.1 nuvem sem aprovação: entra direto, menos o que o filtro segura', () => {
+  const s = new SessionManager(fakeIo()).createEvent(cloudEvent({ mod: false }));
+  const a = fakeSocket(); s.join(a, { name: 'Ana' }); s.action('next');
+  s.playerAction(a, 'word', { step: 'c1', text: 'feliz' });
+  s.playerAction(a, 'word', { step: 'c1', text: 'merda' });
+  const h = s.hostView().ev.step;
+  assert.deepStrictEqual(h.words, [['feliz', 1]]);
+  assert.deepStrictEqual(h.pending, [['merda', 1, true]]);
+  assert.deepStrictEqual(s.displayView().ev.step.words, [['feliz', 1]]);
+});

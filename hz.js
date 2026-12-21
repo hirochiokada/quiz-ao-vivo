@@ -7,6 +7,7 @@ const HZ = (() => {
   const TYPES = {
     slide: { name: 'Slide', color: '#14566b', icon: sv('<path d="M3 5h18v12H3zM9 21h6M12 17v4"/>') },
     opinion: { name: 'Opinião', color: '#2f6fec', icon: sv('<path d="M5 20V9M12 20V4M19 20v-7"/>') },
+    cloud: { name: 'Nuvem de palavras', color: '#7a45b8', icon: sv('<path d="M7 18h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.5 4.5 0 0 0 7 18z"/>') },
     quiz: { name: 'Quiz', color: '#c8303a', icon: sv('<path d="M8 8a4 4 0 1 1 5.5 3.7C12.4 12.3 12 13 12 15M12 20v.01"/>') },
     wheel: { name: 'Roleta de sorteio', color: '#b0388f', icon: sv('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>') },
   };
@@ -14,6 +15,7 @@ const HZ = (() => {
   const SLIDE_KINDS = { capa: 'Capa', texto: 'Texto', imagem: 'Imagem', video: 'Vídeo' };
   const SLIDE_COLORS = ['#174a5c', '#c8102e', '#4a2a7a', '#0b5f35', '#14142b'];
   const OPINION_COLORS = ['#0b7f3e', '#c8303a', '#6a6880'];
+  const CLOUD_COLORS = ['#c8102e', '#2f6fec', '#7a45b8', '#0b7f3e', '#a85a00', '#14566b'];
   const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
 
   // ---------- logo: foca gigante entre prédios (desenho original do protótipo)
@@ -124,6 +126,7 @@ const HZ = (() => {
       if (s.page) o.page = Number(s.page) || null;
     }
     if (s.type === 'opinion') { o.mode = s.mode === 'sn' ? 'sn' : 'cd'; o.doubt = !!s.doubt; o.live = s.live !== false; }
+    if (s.type === 'cloud') { o.max = [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3; o.mod = s.mod !== false; }
     if (s.type === 'quiz') o.quizRef = typeof s.quizRef === 'string' ? s.quizRef : null;
     if (s.type === 'wheel') {
       o.source = ['sala', 'lista', 'brindes'].includes(s.source) ? s.source : 'sala';
@@ -138,6 +141,7 @@ const HZ = (() => {
   const newStep = type => normalizeStep({
     slide: { type: 'slide', kind: 'texto', title: 'Título do slide', text: 'Primeiro ponto\nSegundo ponto' },
     opinion: { type: 'opinion', title: 'Escreva aqui a frase ou pergunta', mode: 'cd', doubt: false, live: true },
+    cloud: { type: 'cloud', title: 'Em uma palavra, como você está chegando?', max: 3, mod: true },
     quiz: { type: 'quiz', title: 'Quiz', quizRef: null },
     wheel: { type: 'wheel', title: 'Sorteio de brindes', source: 'sala' },
   }[type]);
@@ -152,6 +156,7 @@ const HZ = (() => {
         const o = { id: s.id, type: s.type, title: s.type === 'slide' ? str(s.title, 120) : s.title };
         if (s.type === 'slide') o.kind = s.kind;
         if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; }
+        if (s.type === 'cloud') { o.max = s.max; o.mod = s.mod !== false; }
         if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); }
         if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); o.quizRef = s.quizRef; o.quiz = q ? withoutBlankQuestions(q) : { title: s.title, questions: [] }; }
         return o;
@@ -165,6 +170,7 @@ const HZ = (() => {
     if (!ev.steps.length) out.push({ msg: 'Adicione pelo menos uma etapa ao roteiro.' });
     ev.steps.forEach((s, i) => {
       if (s.type === 'opinion' && !(s.title || '').trim()) return out.push({ step: i, msg: `Etapa ${i + 1}: escreva a pergunta ou frase da opinião.` });
+      if (s.type === 'cloud' && !(s.title || '').trim()) return out.push({ step: i, msg: `Etapa ${i + 1}: escreva a pergunta da nuvem de palavras.` });
       if (s.type !== 'quiz') return;
       const q = s.quizRef && QuizStore.get(s.quizRef);
       if (!q) return out.push({ step: i, msg: `Etapa ${i + 1}: escolha ou crie o quiz.` });
@@ -287,6 +293,29 @@ const HZ = (() => {
       : '<p class="sT" style="text-align:center">Vote agora pelo celular</p><p style="text-align:center">O resultado aparece quando a votação encerrar</p>';
     return `<div class="sc op">${top}<p class="sT">${esc(step.title)}</p><div class="sMid">${mid}</div></div>`;
   }
+  // palco da nuvem (telão e prévia do Montar). words = [[palavra, vezes]], as mais repetidas primeiro.
+  // A posição de cada palavra vem do próprio texto (não pula de lugar quando chega outra); as maiores ficam no meio.
+  function cloudStage(step, { words = [], top = '' } = {}) {
+    const max = Math.max(1, ...words.map(w => w[1]));
+    const h = w => { let x = 7; for (const c of w) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
+    const big = words.slice(0, 12), rest = words.slice(12).sort((a, b) => h(a[0]) - h(b[0]));
+    const mid = [];
+    big.forEach((w, i) => (i % 2 ? mid.push(w) : mid.unshift(w)));
+    const half = Math.ceil(rest.length / 2);
+    const list = [...rest.slice(0, half), ...mid, ...rest.slice(half)];
+    const fs = n => (words.length > 40 ? 2.6 + 4.4 * n / max : 3.4 + 6 * n / max).toFixed(1);
+    const body = list.length
+      ? list.map(([w, n]) => `<span style="font-size:${fs(n)}cqw;color:${CLOUD_COLORS[h(w) % CLOUD_COLORS.length]}" title="${n}">${esc(w)}</span>`).join('')
+      : '<span class="empty">As palavras aprovadas aparecem aqui</span>';
+    return `<div class="sc">${top}<p class="sT">${esc(step.title)}</p><div class="cloud">${body}</div></div>`;
+  }
+  // diminui a nuvem até caber (em cqw: continua cabendo ao ampliar o telão)
+  function fitCloud(root) {
+    const c = root && root.querySelector('.cloud');
+    if (!c) return;
+    const spans = [...c.querySelectorAll('span[style]')];
+    for (let i = 0; i < 14 && c.scrollHeight > c.clientHeight + 1; i++) spans.forEach(s => { s.style.fontSize = (parseFloat(s.style.fontSize) * 0.9).toFixed(2) + 'cqw'; });
+  }
   // atualiza as barras sem redesenhar (a largura anima)
   function patchOpinion(root, counts) {
     const n = counts.reduce((a, b) => a + b, 0);
@@ -361,5 +390,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

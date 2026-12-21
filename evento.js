@@ -2,7 +2,7 @@
 const evId = location.pathname.split('/').pop();
 let ev = HZ.Events.get(evId);
 let sel = 0;
-const stepTypes = ['slide', 'opinion', 'quiz', 'wheel'];
+const stepTypes = ['slide', 'opinion', 'cloud', 'quiz', 'wheel'];
 
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
 $('#home').innerHTML = HZ.wordmark();
@@ -33,6 +33,7 @@ function subtitle(s) {
   if (s.type === 'slide') return s.page && s.kind === 'imagem' ? `Slide · página ${s.page} do PDF` : `Slide · ${HZ.SLIDE_KINDS[s.kind]}`;
   if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); return q ? `Quiz · ${withoutBlankQuestions(q).questions.length} perguntas` : 'Quiz · escolha o quiz'; }
   if (s.type === 'opinion') return `Opinião · ${HZ.opinionOptions(s).join(' / ')}`;
+  if (s.type === 'cloud') return `Nuvem · ${Number(s.max) === 1 ? '1 palavra' : `${s.max} palavras`} por pessoa${s.mod !== false ? ' · com aprovação' : ''}`;
   if (s.type === 'wheel') { const n = HZ.lines(s.source === 'brindes' ? s.prizes : s.names).length; return `Roleta · ${s.source === 'sala' ? 'pessoas da sala' : s.source === 'lista' ? `lista (${n})` : `brindes (${n})`}`; }
   return HZ.TYPES[s.type].name;
 }
@@ -70,9 +71,10 @@ function renderForm() {
   if (s.type === 'slide') h += slideForm(s);
   if (s.type === 'quiz') h += quizForm(s);
   if (s.type === 'opinion') h += opinionForm(s);
+  if (s.type === 'cloud') h += cloudForm(s);
   if (s.type === 'wheel') h += wheelForm(s);
   $('#form').innerHTML = h;
-  if (s.type === 'slide' || s.type === 'opinion') renderPreview();
+  if (s.type === 'slide' || s.type === 'opinion' || s.type === 'cloud') renderPreview();
 }
 
 function slideForm(s) {
@@ -97,6 +99,12 @@ async function renderPreview() {
     box.innerHTML = HZ.opinionStage({ title: s.title, options }, { counts: [14, 6, 3].slice(0, options.length), show: s.live !== false });
     return;
   }
+  if (s.type === 'cloud') {
+    const sample = [['ansioso', 9], ['curioso', 7], ['animado', 6], ['cansado', 3], ['feliz', 3], ['nervoso', 2], ['tranquilo', 2], ['com sono', 1], ['motivado', 1], ['focado', 1]];
+    box.innerHTML = HZ.cloudStage({ title: s.title }, { words: sample });
+    HZ.fitCloud(box);
+    return;
+  }
   if (s.type !== 'slide') return;
   const my = ++prevSeq;
   const url = s.media ? await HZ.Media.url(s.media) : null;
@@ -111,6 +119,15 @@ function opinionForm(s) {
     + C('live', 'Mostrar o resultado enquanto votam', s.live !== false)
     + `<p class="small muted" style="margin:0">${s.live !== false ? 'O telão mostra as porcentagens enquanto as pessoas votam.' : 'O telão mostra "Vote agora". O primeiro Avançar mostra o resultado e encerra a votação.'} Sem pontos; o voto é anônimo.</p>`
     + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão <span class="muted">(votos de exemplo)</span></span><div class="hz-prev stage" id="prev"></div></div>';
+}
+
+function cloudForm(s) {
+  const mod = s.mod !== false;
+  return F('title', 'Pergunta', s.title, 'maxlength="200"')
+    + Seg('max', String(s.max || 3), [['1', '1'], ['2', '2'], ['3', '3']], 'Palavras por pessoa')
+    + C('mod', 'Aprovar as palavras antes de aparecerem', mod)
+    + `<p class="small muted" style="margin:0">${mod ? 'As palavras chegam ao seu controle e só vão para o telão quando você aprovar (uma a uma ou todas).' : 'Sem aprovação, o filtro ainda segura palavrões, mas pode deixar passar algum.'} Anônima: o telão não mostra quem escreveu. Palavras iguais ficam maiores.</p>`
+    + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão <span class="muted">(palavras de exemplo)</span></span><div class="hz-prev stage" id="prev"></div></div>';
 }
 
 function wheelForm(s) {
@@ -213,7 +230,7 @@ document.addEventListener('input', e => {
   if (!s) return;
   s[t.dataset.p] = t.type === 'checkbox' ? t.checked : t.value;
   save();
-  if (['title', 'names', 'prizes'].includes(t.dataset.p) || t.tagName === 'SELECT') renderList();
+  if (['title', 'names', 'prizes'].includes(t.dataset.p) || t.tagName === 'SELECT' || t.type === 'checkbox') renderList();
   if (t.tagName === 'SELECT' || t.type === 'checkbox') renderForm();
   else renderPreview();
 });

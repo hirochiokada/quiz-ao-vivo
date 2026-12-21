@@ -9,7 +9,7 @@ const { LiveSession, sanitizeSnapshot, extractImages, MAX_PARTICIPANTS, MAX_AGE_
 const { normalizeQuiz, dropBlankQuestions, validateForLive } = require('./quiz');
 const { rank } = require('./scoring');
 
-const STEP_TYPES = ['slide', 'opinion', 'quiz', 'wheel'];
+const STEP_TYPES = ['slide', 'opinion', 'cloud', 'quiz', 'wheel'];
 const SLIDE_KINDS = ['capa', 'texto', 'imagem', 'video'];
 const MAX_STEPS = 200;
 const WHEEL_SOURCES = ['sala', 'lista', 'brindes'];
@@ -18,7 +18,7 @@ const SPIN_MS = 5000;       // duração da animação da roleta (o resultado j�
 const MAX_WINNERS = 1000;
 const WHEEL_LABELS = 60;    // até quantos nomes o telão recebe (acima disso a roleta mostra só as cores)
 const QUIZ_PHASES = new Set(['question', 'reveal', 'leaderboard', 'podium']);
-const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'wheel', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
+const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'cloud', 'wheel', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
 
 const str = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
 const id = v => (typeof v === 'string' && /^[\w-]{1,24}$/.test(v) ? v : nanoid(10));
@@ -37,6 +37,7 @@ function normalizeStep(s) {
     return { ...base, title: base.title || q.title, quizRef: str(s.quizRef, 40), quiz: q };
   }
   if (type === 'opinion') return { ...base, mode: s.mode === 'sn' ? 'sn' : 'cd', doubt: !!s.doubt, live: s.live !== false };
+  if (type === 'cloud') return { ...base, max: [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3, mod: s.mod !== false };
   if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes) };
   return base;
 }
@@ -59,6 +60,26 @@ function normalizeEvent(input) {
   return { id: str(input.id, 40) || nanoid(10), title: str(input.title, 120), steps };
 }
 
+// ---------- nuvem de palavras (5.1)
+const CLOUD_WORD = 20;      // caracteres por palavra (como no protótipo)
+const CLOUD_MAX = 1000;     // palavras diferentes por nuvem (aprovadas + esperando)
+const CLOUD_STAGE = 60;     // quantas o telão recebe (as mais repetidas)
+const cloudWord = v => str(v, 60).replace(/\s+/g, ' ').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '').toLocaleLowerCase('pt-BR').slice(0, CLOUD_WORD).trim();
+// Filtro de palavrões: segura a palavra para o apresentador decidir, mesmo sem aprovação ligada.
+// Compara sem acento, com números trocados por letras (p0rr4) e letras repetidas juntadas (porraaa).
+const BAD_EXACT = new Set(['cu', 'cus', 'pau', 'rola', 'vsf', 'vtnc', 'tnc', 'fdp', 'pqp', 'krl', 'crl', 'prr', 'puta', 'puto', 'bicha', 'corno', 'corna', 'cuzao', 'foda', 'bosta', 'viado']);
+const BAD_ROOTS = ['porr', 'caralh', 'cacet', 'bucet', 'xoxot', 'xerec', 'merd', 'fode', 'foder', 'fodi', 'fodas', 'fuder', 'fudid', 'putari', 'putinh', 'arrombad', 'vagabund', 'desgrac', 'piroc', 'boquet', 'punhet', 'siriric', 'escrot', 'babac', 'otari', 'imbecil', 'idiot', 'retardad', 'viadinh', 'filhodaput', 'filhadaput', 'bost', 'cuza', 'chup'];
+function isBadWord(w) {
+  const base = String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[0@4]/g, m => ({ 0: 'o', '@': 'a', 4: 'a' }[m])).replace(/1/g, 'i').replace(/3/g, 'e').replace(/5/g, 's').replace(/7/g, 't');
+  // com as letras repetidas como vieram (porra) e juntadas (porraaa -> pora; caralhooo -> caralho)
+  return [base, base.replace(/(.)\1+/g, '$1$1'), base.replace(/(.)\1+/g, '$1')].some(t => {
+    const tokens = t.split(/[^a-z]+/).filter(Boolean);
+    const joined = tokens.join('');
+    return tokens.some(x => BAD_EXACT.has(x) || BAD_ROOTS.some(r => x.startsWith(r))) || BAD_ROOTS.some(r => r.length >= 6 && joined.includes(r));
+  });
+}
+
 // Erros que impedem abrir a sala do evento
 function validateEvent(ev) {
   const errors = [];
@@ -67,6 +88,7 @@ function validateEvent(ev) {
   ev.steps.forEach((s, i) => {
     const n = `Etapa ${i + 1} (${s.title || s.type})`;
     if (s.type === 'opinion' && !s.title) errors.push(`${n}: escreva a pergunta ou frase da opinião.`);
+    if (s.type === 'cloud' && !s.title) errors.push(`${n}: escreva a pergunta da nuvem de palavras.`);
     if (s.type === 'quiz') {
       if (!s.quiz.questions.length) errors.push(`${n}: o quiz não tem perguntas.`);
       else validateForLive(s.quiz).filter(e => !/contraste/i.test(e)).forEach(e => errors.push(`${n}: ${e}`));
@@ -145,6 +167,9 @@ class EventSession extends LiveSession {
       case 'wheelList': return this.wheelSet({ names: payload.names, prizes: payload.prizes });
       case 'wheelExclude': { const on = !!payload.on; if (on === this.excludeWinners) return false; this.excludeWinners = on; this.pushHost(); return true; }
       case 'podiumPrize': return this.podiumPrize();
+      case 'cloudOk': return this.cloudModerate('ok', payload.w);
+      case 'cloudNo': return this.cloudModerate('no', payload.w);
+      case 'cloudAll': return this.cloudModerate('all');
       case 'showJoin': { const on = !!payload.on; if (on === this.showJoin) return false; this.showJoin = on; this.pushHost(); return true; }
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
@@ -210,6 +235,7 @@ class EventSession extends LiveSession {
   _enterStep(s) {
     this.phase = s.type;
     if (s.type === 'opinion') this._op(s);
+    if (s.type === 'cloud') this._cl(s);
     if (s.type === 'wheel') this._wh(s);
   }
 
@@ -268,6 +294,73 @@ class EventSession extends LiveSession {
     for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
     this.pushHost();
     return { ok: true, vote: i };
+  }
+
+  // ---------------- nuvem de palavras (5.1): anônima no telão; cada pessoa manda até "max" palavras.
+  // Estado por etapa: words = aprovadas { palavra: vezes }, pending = esperando o apresentador { palavra: { n, bad } },
+  // hidden = escondidas (se alguém mandar de novo, não volta), mine = { pid: [palavras] } só para o limite por pessoa.
+  _cl(s) {
+    if (!this.stepState[s.id]) this.stepState[s.id] = { words: {}, pending: {}, hidden: [], mine: {}, n: 0 };
+    return this.stepState[s.id];
+  }
+
+  sendWord(socket, data) {
+    const p = this.participants.get(socket.data.pid);
+    if (!p) return { error: 'Participante não encontrado.' };
+    data = data && typeof data === 'object' ? data : {};
+    const s = this.step;
+    if (!s || s.type !== 'cloud' || this.phase !== 'cloud' || String(data.step) !== s.id) return { error: 'Esta etapa já terminou.' };
+    const st = this._cl(s);
+    const mine = st.mine[p.id] || [];
+    if (mine.length >= s.max) return { error: s.max === 1 ? 'Você já mandou sua palavra.' : `Você já mandou as ${s.max} palavras.` };
+    const w = cloudWord(data.text);
+    if (w.length < 2) return { error: 'Escreva uma palavra.' };
+    if (mine.includes(w)) return { error: 'Você já mandou essa palavra.' };
+    const known = st.words[w] != null || st.pending[w] != null || st.hidden.includes(w);
+    if (!known && Object.keys(st.words).length + Object.keys(st.pending).length >= CLOUD_MAX) return { error: 'A nuvem já está cheia. Obrigado!' };
+    st.mine[p.id] = [...mine, w];
+    st.n++;
+    if (st.hidden.includes(w)) { /* escondida pelo apresentador: conta para a pessoa, não aparece */ }
+    else if (st.words[w] != null) st.words[w]++;
+    else if (st.pending[w]) st.pending[w].n++;
+    else {
+      const bad = isBadWord(w);
+      if (s.mod || bad) st.pending[w] = { n: 1, bad };
+      else st.words[w] = 1;
+    }
+    for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
+    this.pushHost();
+    return { ok: true, words: st.mine[p.id] };
+  }
+
+  // aprovar (ok), esconder (no: tira da fila ou da nuvem) ou aprovar todas da fila, menos as seguras pelo filtro
+  cloudModerate(op, w) {
+    const s = this.step;
+    if (!s || s.type !== 'cloud' || this.phase !== 'cloud') return false;
+    const st = this._cl(s);
+    if (op === 'all') {
+      const ok = Object.entries(st.pending).filter(([, x]) => !x.bad);
+      if (!ok.length) return false;
+      for (const [k, x] of ok) { st.words[k] = (st.words[k] || 0) + x.n; delete st.pending[k]; }
+    } else {
+      w = cloudWord(w);
+      if (op === 'ok') {
+        if (!st.pending[w]) return false;
+        st.words[w] = (st.words[w] || 0) + st.pending[w].n;
+        delete st.pending[w];
+      } else {
+        if (!st.pending[w] && st.words[w] == null) return false;
+        delete st.pending[w]; delete st.words[w];
+        if (!st.hidden.includes(w)) st.hidden.push(w);
+      }
+    }
+    this.pushHost();
+    return true;
+  }
+
+  cloudTop(s, max = CLOUD_STAGE) {
+    const st = this.stepState[s.id];
+    return st ? Object.entries(st.words).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, max) : [];
   }
 
   // ---------------- roleta (o servidor sorteia antes da animação; o telão só revela)
@@ -404,6 +497,7 @@ class EventSession extends LiveSession {
   // o celular envia ações das dinâmicas do evento por um só canal ('hz')
   playerAction(socket, type, data) {
     if (type === 'vote') return this.vote(socket, data);
+    if (type === 'word') return this.sendWord(socket, data);
     return { error: 'Ação desconhecida.' };
   }
 
@@ -460,7 +554,7 @@ class EventSession extends LiveSession {
     const by = t => this.ev.steps.filter(s => s.type === t).length;
     return {
       metrica: 'evento_encerrado', data: new Date(this.endedAt || Date.now()).toISOString(), participantes: this.participants.size,
-      etapas: this.ev.steps.length, slides: by('slide'), opinioes: by('opinion'), quizzes: by('quiz'), roletas: by('wheel'), ganhadores: this.winners.length,
+      etapas: this.ev.steps.length, slides: by('slide'), opinioes: by('opinion'), nuvens: by('cloud'), quizzes: by('quiz'), roletas: by('wheel'), ganhadores: this.winners.length,
     };
   }
 
@@ -495,6 +589,19 @@ class EventSession extends LiveSession {
     if (s) {
       v.step = { id: s.id, type: s.type, title: s.type === 'slide' && target === 'player' ? '' : s.title };
       if (s.type === 'slide') v.step.kind = s.kind;
+      if (s.type === 'cloud') {
+        const st = this._cl(s);
+        Object.assign(v.step, { max: s.max, mod: s.mod });
+        if (target !== 'player') {
+          Object.assign(v.step, { words: this.cloudTop(s), received: st.n, people: Object.keys(st.mine).length });
+          if (target === 'host') {
+            const pend = Object.entries(st.pending);
+            v.step.pending = pend.slice(0, 80).map(([w, x]) => [w, x.n, x.bad]);
+            v.step.pendingCount = pend.length;
+            v.step.okCount = pend.filter(([, x]) => !x.bad).length;
+          }
+        }
+      }
       if (s.type === 'opinion') {
         const st = this._op(s);
         Object.assign(v.step, { options: opinionOptions(s), show: st.show, closed: st.closed, live: s.live });
@@ -525,6 +632,7 @@ class EventSession extends LiveSession {
   viewFor(p, base = this.baseView(), info = null) {
     const v = this.inQuiz() ? super.viewFor(p, base, info) : { ...base, me: { name: p.name } };
     const s = this.step;
+    if (s && s.type === 'cloud' && this.phase === 'cloud') v.me.words = (this._cl(s).mine[p.id] || []).slice();
     if (s && s.type === 'opinion' && this.phase === 'opinion') { const mine = this._op(s).votes[p.id]; v.me.vote = mine == null ? null : mine; }
     v.me.prizes = this.prizesOf(p.id);
     if (s && s.type === 'wheel' && this.phase === 'wheel') {
@@ -568,6 +676,8 @@ class EventSession extends LiveSession {
     if (this.phase === 'podium') { v.leaderboard = this.leaderboard(0); v.podium = this.podium().map(({ pid, ...x }) => x); }
     v.kind = 'event';
     v.ev = this.eventView('host');
+    // o telão (outra janela, compartilhada no Teams) não recebe a fila de aprovação da nuvem
+    if (v.ev.step && v.ev.step.pending) { delete v.ev.step.pending; delete v.ev.step.pendingCount; delete v.ev.step.okCount; }
     return v;
   }
 
@@ -600,6 +710,15 @@ class EventSession extends LiveSession {
         for (const [pid, i] of Object.entries(x.votes && typeof x.votes === 'object' ? x.votes : {})) if (pids.has(pid) && Number.isInteger(i) && i >= 0 && i < n) votes[pid] = i;
         this.stepState[s.id] = { votes, show: !!x.show, closed: !!x.closed };
       }
+      if (s.type === 'cloud') {
+        const num = v => (Number.isInteger(v) && v > 0 ? Math.min(v, 1e6) : 0);
+        const words = {}, pending = {}, mine = {};
+        for (const [w, n] of Object.entries(x.words && typeof x.words === 'object' ? x.words : {}).slice(0, CLOUD_MAX)) { const k = cloudWord(w); if (k && num(n)) words[k] = num(n); }
+        for (const [w, y] of Object.entries(x.pending && typeof x.pending === 'object' ? x.pending : {}).slice(0, CLOUD_MAX)) { const k = cloudWord(w); if (k && y && num(y.n) && words[k] == null) pending[k] = { n: num(y.n), bad: isBadWord(k) }; }
+        for (const [pid, l] of Object.entries(x.mine && typeof x.mine === 'object' ? x.mine : {})) if (pids.has(pid) && Array.isArray(l)) mine[pid] = l.slice(0, s.max).map(cloudWord).filter(Boolean);
+        const hidden = (Array.isArray(x.hidden) ? x.hidden : []).slice(0, CLOUD_MAX).map(cloudWord).filter(Boolean);
+        this.stepState[s.id] = { words, pending, hidden, mine, n: num(x.n) };
+      }
       if (s.type === 'wheel') {
         const c = x.current && typeof x.current === 'object' ? x.current : null;
         this.stepState[s.id] = {
@@ -624,6 +743,10 @@ class EventSession extends LiveSession {
       return { opinion: st ? { options: opinionOptions(s), counts: this.opinionCounts(s) } : null };
     }
     if (s.type === 'wheel') return { draws: this.stepState[s.id] ? this.stepState[s.id].draws : 0 };
+    if (s.type === 'cloud') {
+      const st = this.stepState[s.id];
+      return { cloud: st ? { words: this.cloudTop(s, 200), received: st.n, people: Object.keys(st.mine).length } : null };
+    }
     return {};
   }
 
@@ -759,4 +882,4 @@ function sanitizeWinners(list, participants) {
   }));
 }
 
-module.exports = { opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
+module.exports = { isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };

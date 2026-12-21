@@ -101,6 +101,21 @@ body.hz-remote .hz-ctl .pri { position: sticky; top: .5rem; z-index: 2; }
 .stage .sT { font-size: 5.2cqw; font-weight: 800; line-height: 1.12; overflow-wrap: anywhere; }
 .stage .sTop { display: flex; justify-content: space-between; gap: 2cqw; color: #55546a; font-weight: 700; font-size: 2.2cqw; margin-bottom: 2cqw; }
 .stage .sTop span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 5.1: nuvem de palavras */
+.stage .cloud { flex: 1; display: flex; flex-wrap: wrap; gap: .4cqw 3cqw; align-items: center; align-content: center; justify-content: center; font-weight: 800; line-height: 1.05; overflow: hidden; min-height: 0; text-align: center; }
+.stage .cloud span { overflow-wrap: anywhere; }
+.stage .cloud .empty { font-size: 3.6cqw; color: #55546a; font-weight: 700; }
+.hz-chips { display: flex; flex-wrap: wrap; gap: .4rem; }
+.hz-chip { display: inline-flex; align-items: center; border: 1px solid var(--line, #dcdae0); border-radius: 999px; padding-left: .75rem; font-weight: 700; background: var(--surface); }
+.hz-chip .w { overflow-wrap: anywhere; }
+.hz-chip small { font-weight: 600; color: var(--muted, #55546a); }
+.hz-chip button { border: 0; background: none; min-width: 40px; min-height: 40px; padding: 0; font-size: 1.05rem; justify-content: center; }
+.hz-chip button.ok { color: #0b7f3e; }
+.hz-chip button.no { color: #a3142a; }
+.hz-chip.bad { border-color: #c8102e; background: #fff1f2; }
+.hz-p .hz-wform { display: grid; gap: .6rem; width: 100%; text-align: left; }
+.hz-p .hz-wform input { font-size: 1.25rem; min-height: 52px; }
+.hz-p .hz-wform button { min-height: 52px; justify-content: center; background: var(--hz-red); border-color: var(--hz-red); }
 .stage .sMid { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 1.8cqw; min-height: 0; }
 .stage .cen { align-items: center; text-align: center; }
 .stage img.full, .stage video.full { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }

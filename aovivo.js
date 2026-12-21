@@ -312,6 +312,36 @@ HZ_LIVE.ctl.opinion = () => {
 };
 HZ_LIVE.actions.opShow = () => act('opinionShow', { show: !S.ev.step.show });
 
+// ---------- nuvem de palavras (5.1): o telão mostra só as aprovadas; a fila de aprovação fica só no controle
+HZ_LIVE.key.cloud = () => JSON.stringify([S.ev.step.id, S.ev.step.words]);
+HZ_LIVE.stage.cloud = () => {
+  const st = S.ev.step;
+  return HZ.cloudStage(st, { words: st.words || [], top: topLine(`<span class="nw">${st.people || 0}</span> <span class="nwl">${st.people === 1 ? 'pessoa' : 'pessoas'}</span>`) });
+};
+HZ_LIVE.after = HZ_LIVE.after || {};
+HZ_LIVE.after.cloud = () => HZ.fitCloud(stage);
+HZ_LIVE.patch.cloud = () => {
+  const st = S.ev.step;
+  $$('.nw', stage).forEach(e => { e.textContent = st.people || 0; });
+  $$('.nwl', stage).forEach(e => { e.textContent = st.people === 1 ? 'pessoa' : 'pessoas'; });
+};
+HZ_LIVE.ctl.cloud = () => {
+  const st = S.ev.step, pend = st.pending || [], words = st.words || [];
+  const chip = ([w, n, bad]) => `<span class="hz-chip ${bad ? 'bad' : ''}"><span class="w">${esc(w)}${n > 1 ? ` <small>×${n}</small>` : ''}${bad ? ' <small>(filtro)</small>' : ''}</span>`
+    + `<button data-a="clOk" data-v="${esc(w)}" aria-label="Aprovar ${esc(w)}" class="ok">✓</button><button data-a="clNo" data-v="${esc(w)}" aria-label="Esconder ${esc(w)}" class="no">✕</button></span>`;
+  const queue = st.mod || pend.length
+    ? `<div class="row between" style="gap:.5rem"><h3>Esperando aprovação (${st.pendingCount || 0})</h3>${st.okCount ? `<button class="small" data-a="clAll">✓ Aprovar todas (${st.okCount})</button>` : ''}</div>
+      <div class="hz-chips">${pend.map(chip).join('') || '<span class="muted small">Nenhuma palavra esperando aprovação.</span>'}${st.pendingCount > pend.length ? `<span class="muted small">e mais ${st.pendingCount - pend.length}…</span>` : ''}</div>`
+    : '';
+  const shown = words.length ? `<details><summary>No telão (${words.length})</summary><div class="hz-chips" style="margin-top:.4rem">${words.map(([w, n]) =>
+    `<span class="hz-chip"><span class="w">${esc(w)} <small>×${n}</small></span><button data-a="clNo" data-v="${esc(w)}" aria-label="Tirar ${esc(w)} do telão" class="no">✕</button></span>`).join('')}</div></details>` : '';
+  return `<p style="margin:0"><b>${st.received || 0}</b> ${st.received === 1 ? 'palavra recebida' : 'palavras recebidas'} de ${plural(st.people || 0, 'pessoa', 'pessoas')} · até ${st.max} por pessoa</p>${queue}${shown}
+    ${st.mod ? '' : '<p class="hz-hint">Sem aprovação: as palavras vão direto para o telão. O filtro segura palavrões aqui para você decidir.</p>'}`;
+};
+HZ_LIVE.actions.clOk = v => act('cloudOk', { w: v });
+HZ_LIVE.actions.clNo = v => act('cloudNo', { w: v });
+HZ_LIVE.actions.clAll = () => act('cloudAll');
+
 // ---------- roleta (bloco 4): o servidor sorteia antes; o telão gira até a fatia sorteada e revela
 let spinSeen = 0, spinEnd = 0, spinTimer = null;
 const wheelDraft = { to: '', free: '', list: null, listFor: '' };

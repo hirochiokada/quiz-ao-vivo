@@ -130,3 +130,10 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Bloco 1: "Mostrar QR no telão" no controle (notebook e celular) põe o QR e o código num canto do telão em qualquer etapa, até esconder; some sozinho se as entradas forem bloqueadas. O celular do participante não recebe nada disso.
 - Bloco 1: permanecer na sala já existia: o celular guarda o lugar por sala; fechar e abrir o link ou o QR de novo volta como a mesma pessoa, com pontos e brindes. Nome repetido continua recusado.
 - Bloco 1: não há "entrar como Ana" para quem trocou de aparelho ou navegador: isso deixaria alguém pegar o lugar (e o brinde) de outra pessoa. Se precisar, o apresentador remove o nome antigo.
+- Bloco 2: nuvem de palavras é uma etapa do roteiro (pergunta, 1 a 3 palavras por pessoa, aprovação ligada por padrão), como no protótipo.
+- Bloco 2: palavra = até 20 caracteres, minúsculas, sem pontuação nas pontas; pode ter espaço ("frio na barriga"). A mesma pessoa não manda a mesma palavra duas vezes.
+- Bloco 2: a fila de aprovação junta palavras iguais (×2); aprovada uma vez, quem mandar de novo soma direto. Escondida não volta, nem se outra pessoa mandar.
+- Bloco 2: o filtro de palavrões (lista própria, sem acento, com p0rr4 e letras repetidas) sempre segura a palavra para o apresentador, mesmo sem aprovação; "Aprovar todas" não inclui o que o filtro segurou.
+- Bloco 2: o controle também lista o que já está no telão, com ✕ para tirar.
+- Bloco 2: o telão recebe só as 60 mais repetidas e diminui a letra até caber; as maiores ficam no meio. A fila de aprovação não vai para a janela do telão.
+- Bloco 2: resultado e Excel trazem as palavras que foram ao telão, com contagem e %.
