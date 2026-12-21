@@ -10,7 +10,7 @@
 </head>
 <body class="presenter-area">
 <header class="topbar"><div class="inner">
-  <a class="logo" href="/admin"><span class="sr-only">KaHiro</span><span class="wm" aria-hidden="true"><span class="wm-ka">Ka</span><span class="wm-hiro">Hiro</span><span class="wm-q">?</span></span></a>
+  <a class="logo" href="/admin"><span class="sr-only">Hirozilla</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/favicon.svg" alt="" width="36" height="36"><span class="wm-hiro">Hiro</span><span class="wm-zilla">zilla</span></span></a>
   <div class="grow"></div>
   <a class="btn ghost small" href="/join" target="_blank">Entrar como participante</a>
   <button id="logout" class="ghost small hidden">Sair</button>
@@ -587,7 +587,7 @@ function renderImportPanel() {
 setInterval(() => { if (!$('#dash').classList.contains('hidden') && !document.hidden) load().catch(() => {}); }, 10000);
 LiveStore.prune();
 boot();
-fetch('/api/version').then(r => r.json()).then(v => { if (v && v.version) $('#appVersion').textContent = `KaHiro ${v.version}`; }).catch(() => {});
+fetch('/api/version').then(r => r.json()).then(v => { if (v && v.version) $('#appVersion').textContent = `Hirozilla ${v.version}`; }).catch(() => {});
 </script>
 </body>
 </html>

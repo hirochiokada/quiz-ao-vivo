@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sala aberta · KaHiro</title>
+<title>Sala aberta · Hirozilla</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/app.css">
 </head>
 <body class="presenter-area">
 <header class="topbar"><div class="inner">
-  <a class="logo" href="/admin"><span class="sr-only">KaHiro</span><span class="wm" aria-hidden="true"><span class="wm-ka">Ka</span><span class="wm-hiro">Hiro</span><span class="wm-q">?</span></span></a>
+  <a class="logo" href="/admin"><span class="sr-only">Hirozilla</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/favicon.svg" alt="" width="36" height="36"><span class="wm-hiro">Hiro</span><span class="wm-zilla">zilla</span></span></a>
   <span class="ctl-title" id="lHead">Sala aberta</span>
   <div class="grow"></div>
   <a class="btn ghost small" href="/admin">Voltar ao painel</a>
@@ -113,7 +113,7 @@ async function refresh() {
     }
   }
   $('#lHead').textContent = `Sala aberta · ${s.title}`;
-  document.title = `Sala aberta · ${s.title} · KaHiro`;
+  document.title = `Sala aberta · ${s.title} · Hirozilla`;
   $('#lBadge').textContent = `Sala ${fmtCode(code)} pronta · ${s.questions ? plural(s.questions, 'pergunta', 'perguntas') : 'sem perguntas'}`;
   const on = s.displays > 0;
   if (on !== lastDisp) {

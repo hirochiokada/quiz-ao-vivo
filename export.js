@@ -90,7 +90,7 @@ async function toXlsxEvent(result) {
   head(win);
   win.columns = [{ width: 28 }, { width: 28 }, { width: 28 }, { width: 12 }];
 
-  // uma aba por quiz do roteiro, com a mesma classificação do KaHiro
+  // uma aba por quiz do roteiro, com a mesma classificação do quiz avulso
   const used = new Set(['Resumo', 'Dinâmicas', 'Ganhadores']);
   (result.steps || []).forEach((s, i) => {
     if (s.type !== 'quiz' || !s.quiz || !s.quiz.participants.length) return;
@@ -110,7 +110,7 @@ async function toXlsxEvent(result) {
 async function toXlsx(result) {
   if (isEvent(result)) return toXlsxEvent(result);
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'KaHiro';
+  wb.creator = 'Hirozilla';
   const bold = { bold: true, color: { argb: 'FFFFFFFF' } };
   const fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F46E5' } };
 

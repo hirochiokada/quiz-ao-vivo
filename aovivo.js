@@ -206,7 +206,8 @@ function renderCtl() {
   const s = S.ev.step;
   const title = S.phase === 'lobby' ? 'Sala aberta' : S.phase === 'ended' ? 'Evento encerrado' : S.phase === 'podium' ? `Pódio: ${S.quiz.title}` : label(stepAt(S.ev.cur)) || label(s);
   let x = '';
-  if (S.phase === 'lobby') x = `<p class="hz-hint">Os participantes entram com o QR ou o link. Quando estiver pronto, aperte o botão (ou → / passador de slides).</p>`;
+  if (S.phase === 'lobby') x = `<p class="hz-hint">Os participantes entram com o QR ou o link. Quando estiver pronto, aperte o botão (ou → / passador de slides).</p>
+    <button data-a="invite">✉ Convidar pelo WhatsApp ou Teams</button>`;
   if (S.phase === 'slide') x = `<p class="hz-hint">Os participantes veem "Olhe para a apresentação".</p>`;
   if (S.phase === 'question') {
     const q = S.question;
@@ -246,6 +247,7 @@ const A = {
   },
   async end() { if (await confirmDialog('O evento termina para todos e o resultado é salvo neste navegador.', 'Encerrar evento', true, { title: 'Encerrar o evento agora?', icon: '■' })) act('end'); },
   xlsx: () => downloadSessionExport(code, 'xlsx'),
+  invite: () => HZ.invite(code, S.ev.title),
   noticeRetry: () => noticeRetry && noticeRetry(),
 };
 document.addEventListener('click', e => {
@@ -257,6 +259,7 @@ document.addEventListener('click', e => {
 $('#nextBtn').onclick = () => advance();
 $('#prevBtn').onclick = () => act('prev');
 $('#ctlQr') && ($('#ctlQr').onclick = () => showControlQr(code));
+$('#invBtn') && ($('#invBtn').onclick = () => HZ.invite(code, S ? S.ev.title : ''));
 
 // ---------- ampliar (só o telão na janela) e tela cheia
 function setBig(on) {

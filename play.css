@@ -8,7 +8,7 @@ body.play { min-height: 100vh; min-height: 100dvh; }
 .pv-card :focus-visible { outline-color: var(--focus-ring); }
 .pv-card h1 { font-size: var(--fs-xl); }
 .pv-center { text-align: center; }
-.pv-center .pv-brand { display: flex; justify-content: center; min-height: 0; margin: 0 auto var(--space-2); font-size: 2rem; } /* wordmark "KaHiro?" só na tela de código (4.4.0) */
+.pv-center .pv-brand { display: flex; justify-content: center; min-height: 0; margin: 0 auto var(--space-2); font-size: 2rem; } /* wordmark "Hirozilla" só na tela de código (5.0) */
 .pv input[type=text] { font-size: 1.15rem; padding: .85rem 1rem; text-align: center; min-height: var(--tap-min-mobile); }
 .pv .code-input { letter-spacing: .3em; text-transform: uppercase; font-weight: var(--fw-black); }
 .pv button { min-height: var(--tap-min-mobile); }

@@ -203,3 +203,27 @@ body.hz-room { min-height: 100vh; }
 .hz-ctl .spin { width: 100%; justify-content: center; font-weight: 800; }
 .hz-wins td small { display: block; color: #55546a; font-size: .78rem; }
 .hz-ctl .hz-seg { display: grid; grid-template-columns: repeat(3, 1fr); }
+
+/* ---------- 5.0 bloco 5: convite */
+.hz-inv { display: grid; gap: 1.2rem; grid-template-columns: minmax(0, 1fr) 190px; align-items: start; }
+.modal:has(.hz-inv) { max-width: 680px; }
+.hz-inv > div { min-width: 0; }
+.hz-inv textarea { width: 100%; min-width: 0; box-sizing: border-box; resize: vertical; }
+.hz-inv .hz-wa { background: #1b7f45; border-color: #1b7f45; color: #fff; justify-content: center; }
+.hz-inv .hz-wa:hover { background: #146636; }
+.hz-inv-qr { text-align: center; }
+.hz-inv-qr .qr { background: #fff; border: 1px solid #dcdae0; border-radius: 10px; padding: 8px; }
+.hz-inv-qr .qr svg { width: 100%; height: auto; display: block; }
+.hz-inv-qr .cd { font-size: 1.8rem; font-weight: 800; margin: 0; letter-spacing: .04em; }
+@media (max-width: 640px) { .hz-inv { grid-template-columns: 1fr; } .hz-inv-qr { max-width: 220px; margin: 0 auto; } }
+
+/* ---------- 5.0 bloco 5: resultado do evento */
+.hz-res-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.hz-rb { display: grid; grid-template-columns: minmax(80px, 30%) 1fr auto; gap: .6rem; align-items: center; font-weight: 600; }
+.hz-rb > div { background: #ececf2; border-radius: 6px; height: 14px; overflow: hidden; }
+.hz-rb i { display: block; height: 100%; }
+.hz-rb b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hz-rb small { color: #55546a; font-weight: 600; }
+.hz-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+.hz-rank li { display: grid; grid-template-columns: 2.4rem 1fr auto; gap: .5rem; }
+.hz-rank span:first-child { font-weight: 800; color: #55546a; }

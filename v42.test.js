@@ -40,7 +40,7 @@ const end = s => { if (s.phase !== 'ended') s.action('end'); };
 test('C02 (a): temas prontos com os valores do PM (DC-02, cor sólida); Claro = palco padrão da 4.1', () => {
   assert.deepStrictEqual(B.THEME_IDS, ['claro', 'noite', 'oceano', 'quizhiro', 'custom']);
   assert.deepStrictEqual(Object.fromEntries(Object.entries(B.THEMES).map(([k, t]) => [k, [t.name, t.bg, t.textColor]])), {
-    claro: ['Claro', '#ffffff', '#14142b'], noite: ['Noite', '#1a1240', '#ffffff'], oceano: ['Oceano', '#0e4d64', '#ffffff'], quizhiro: ['KaHiro', '#7a0f24', '#ffffff'],
+    claro: ['Claro', '#ffffff', '#14142b'], noite: ['Noite', '#1a1240', '#ffffff'], oceano: ['Oceano', '#0e4d64', '#ffffff'], quizhiro: ['Vinho', '#7a0f24', '#ffffff'],
   });
   assert.strictEqual(B.THEMES.claro.bg, token('--stage-bg'));
   assert.strictEqual(B.THEMES.claro.textColor, token('--stage-ink'));
@@ -436,13 +436,15 @@ test('C08 (f): celular nunca recebe gabarito antes da revelação; com a regra d
 });
 
 // ---------- (g) C07: logo do produto só na tela de código
-test('C07 (g): o wordmark do produto só aparece em screenCode; nada de "KaHiro" dentro do quiz no celular', () => {
+test('C07 (g): o wordmark do produto só aparece em screenCode; nada de "Hirozilla" dentro do quiz no celular', () => {
   const play = read('play.html'), ui = read('play-ui.js');
   assert.strictEqual((play.match(/class="wm"/g) || []).length, 1);
   const codeFn = play.slice(play.indexOf('function screenCode'), play.indexOf('async function screenName'));
-  assert.match(codeFn, /class="logo pv-brand"><span class="sr-only">KaHiro<\/span><span class="wm" aria-hidden="true">/);
-  assert.doesNotMatch(play.replace(codeFn, ''), /logo-mark|KaHiro|class="wm/);
-  assert.doesNotMatch(ui, /logo-mark|KaHiro|class="wm/);
+  assert.match(codeFn, /class="logo pv-brand"><span class="sr-only">Hirozilla<\/span><span class="wm" aria-hidden="true">/);
+  // fora da tela de código, a marca só aparece nas telas de evento (renderEvent, cabeçalho do Hirozilla), nunca dentro do quiz
+  const outside = play.replace(codeFn, '').replace(/function renderEvent[\s\S]*?\n\}/, '');
+  assert.doesNotMatch(outside, /logo-mark|KaHiro|class="wm/);
+  assert.doesNotMatch(ui, /logo-mark|KaHiro|Hirozilla|class="wm/);
   assert.match(play, /<title>Participar do quiz<\/title>/);
   // o tema pronto "KaHiro" é só paleta: nenhum código especial no palco
   for (const f of ['play-ui.js', 'play.css']) assert.doesNotMatch(read(f), /quizhiro/i, f);

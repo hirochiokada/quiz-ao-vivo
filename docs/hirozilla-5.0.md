@@ -113,3 +113,10 @@ Evoluir o KaHiro 4.4 para o Hirozilla: um roteiro único com slides e dinâmicas
 - Bloco 4: Excel/CSV lidos no servidor, só em memória, com o mesmo leitor protegido da planilha de perguntas; .xls antigo pede para salvar como .xlsx ou .csv.
 - Bloco 4: "Dar brinde aos três" entra só quem pontuou; os três ficam na lista "a definir" e aparecem em "Brinde para quem?" da roleta de brindes.
 - Bloco 4: códigos HZ- com 4 dígitos, únicos na sala (5 ou 6 dígitos se faltar).
+- Bloco 5: o convite é uma janela no Ao vivo (botão "Convidar" no topo e na sala aberta), não uma página à parte; a mensagem é editável e vale para WhatsApp e Teams.
+- Bloco 5: "Copiar para o Teams" copia texto e HTML (link clicável); sem permissão de área de transferência, usa a cópia antiga do navegador.
+- Bloco 5: o favicon passou a ser o selo do Hirozilla; a marca no topo é selo + "Hiro" + "zilla" (em vermelho).
+- Bloco 5: o tema de cores "KaHiro" passou a se chamar "Vinho" (mesmas cores; quem já usava não perde nada).
+- Bloco 5: resultado de evento em /admin/resultado/:sessão, com ganhadores, resumo por dinâmica e o mesmo Excel/CSV.
+- Bloco 5: versão 5.0.0; quizzes, backups e resultados da 4.4 continuam abrindo.
+- Bloco 5: no celular (até 640px) os títulos de seção ficam acima dos botões.

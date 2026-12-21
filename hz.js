@@ -309,5 +309,57 @@ const HZ = (() => {
     return d;
   }
 
-  return { readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  // ---------- convite (WhatsApp, Teams, link, QR e código)
+  async function copyText(text, html) {
+    try {
+      if (html && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+      } else await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // navegador sem permissão para a área de transferência: cópia pela seleção
+      const t = document.createElement('textarea');
+      t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0';
+      document.body.append(t); t.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch {}
+      t.remove();
+      return ok;
+    }
+  }
+  const inviteText = (title, url, code) => `Oi! Nosso encontro "${title}" já tem sala.\nEntre por aqui, no celular ou no computador:\n${url}\nCódigo: ${fmtCode(code)}`;
+  async function invite(code, title) {
+    let info = null, qr = '';
+    try { [info, qr] = await Promise.all([fetch(`/api/sessions/${code}/info`).then(r => r.json()), fetch(`/api/sessions/${code}/qr.svg`).then(r => r.text())]); } catch {}
+    const url = (info && info.joinUrl) || `${location.origin}/j/${code}`;
+    const m = openModal(`<h2 id="inv-t" style="margin-top:0">Convide o grupo</h2>
+      <div class="hz-inv">
+        <div style="display:grid;gap:.6rem">
+          <label for="inv-msg">Mensagem do convite <span class="muted small">(pode editar)</span></label>
+          <textarea id="inv-msg" rows="6">${esc(inviteText(title, url, code))}</textarea>
+          <a class="btn primary hz-wa" id="inv-wa" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
+          <button data-inv="teams">Copiar convite para o Teams</button>
+          <button data-inv="link">Copiar só o link</button>
+          <p class="small muted" style="margin:0" id="inv-d">O mesmo link serve para celular e computador. Ninguém precisa de conta: só um apelido.</p>
+        </div>
+        <div class="hz-inv-qr"><div class="qr" aria-hidden="true">${qr}</div><p class="muted small" style="margin:.4rem 0 0">Código da sala</p><p class="cd">${esc(fmtCode(code))}</p><p class="small" style="overflow-wrap:anywhere;margin:0">${esc(url)}</p></div>
+      </div>
+      <div class="row end" style="margin-top:.8rem"><button class="primary" data-inv="close">Fechar</button></div>`, { labelledby: 'inv-t', describedby: 'inv-d', onDismiss: () => m.close() });
+    const msg = m.bg.querySelector('#inv-msg'), wa = m.bg.querySelector('#inv-wa');
+    const sync = () => { wa.href = 'https://wa.me/?text=' + encodeURIComponent(msg.value); };
+    sync(); msg.addEventListener('input', sync);
+    m.bg.addEventListener('click', async e => {
+      const b = e.target.closest('[data-inv]');
+      if (!b) return;
+      if (b.dataset.inv === 'close') return m.close();
+      if (b.dataset.inv === 'link') return toast(await copyText(url) ? 'Link copiado.' : `Não foi possível copiar. O link é ${url}`, false);
+      if (b.dataset.inv === 'teams') {
+        // no Teams o link fica clicável (cópia com HTML); em outros lugares vale o texto
+        const html = esc(msg.value).replace(/\n/g, '<br>').replace(esc(url), `<a href="${esc(url)}">${esc(url)}</a>`);
+        toast(await copyText(msg.value, html) ? 'Convite copiado. Cole na conversa ou no convite da reunião do Teams.' : 'Não foi possível copiar. Selecione o texto e copie.', false);
+      }
+    });
+    return m;
+  }
+
+  return { invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

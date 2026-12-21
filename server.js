@@ -1,5 +1,5 @@
 'use strict';
-// Servidor do KaHiro.
+// Servidor do Hirozilla (até a 4.4: KaHiro).
 // Não grava nada em disco: os quizzes ficam no navegador do apresentador e são enviados
 // ao iniciar uma sessão. Assim funciona em hospedagens gratuitas (ex.: Render), cujo disco é apagado.
 const fs = require('fs');
@@ -370,6 +370,7 @@ app.get('/admin/sala/:code', page('launch.html'));
 // 5.0 (Hirozilla): montar o evento e apresentar (telão e controle na mesma janela; no celular, só o controle)
 app.get('/admin/evento/:id', page('evento.html'));
 app.get('/admin/ao-vivo/:code', page('aovivo.html'));
+app.get('/admin/resultado/:sid', page('resultado.html')); // resultado de um evento (salvo no navegador)
 app.get('/host/:code', page('host.html'));
 app.get('/controle/:code', page('control.html'));
 // teste de carga: desligado por padrão (ENABLE_LOAD_TEST). A página é só uma casca; o código dos robôs
@@ -490,7 +491,7 @@ io.on('connection', socket => {
 
 // os testes importam o módulo e sobem o servidor numa porta livre
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`KaHiro ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
+  server.listen(PORT, () => console.log(`Hirozilla ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
     (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
 }
 // controlQrsForTest: o mapa dos QR do controle, só para os testes conferirem uso único e validade (roles.test.js)

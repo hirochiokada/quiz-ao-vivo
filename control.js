@@ -1,6 +1,6 @@
 // Controle da sala (4.1, T04 e T07): no notebook ("Abrir controle aqui") ou no celular (QR de uso único, T06).
 // Mostra só ao apresentador o que o público não pode ver: gabarito, votos parciais, situação do telão e avisos.
-// Área do apresentador: identidade KaHiro vermelha (body.presenter-area). Conexão e comandos em live.js.
+// Área do apresentador: identidade vermelha do Hirozilla (body.presenter-area). Conexão e comandos em live.js.
 const code = location.pathname.split('/').pop().toUpperCase();
 const REMOTE_KEY = 'quizhiro_ctl_remote_' + code;
 const QR_EXPIRED = 'Este QR do controle expirou. Gere outro no notebook, em Sala aberta.';
@@ -33,7 +33,7 @@ function applyDevice() {
 }
 applyDevice();
 $('#ctlTitle').textContent = fmtCode(code);
-document.title = `Controle · ${fmtCode(code)} · KaHiro`;
+document.title = `Controle · ${fmtCode(code)} · Hirozilla`;
 
 // ---------- mensagens fora do fluxo (login, espera, erro)
 function showMsg(html) { $('#ctlMsg').innerHTML = html; }
@@ -161,7 +161,7 @@ function render(s) {
   $('#ctlStep').textContent = stepLabel(s);
   // B7: "Sessão restaurada" sai ao reiniciar a sessão
   if (prev && prev.sessionId !== s.sessionId) { clearTimeout(restoredTimer); removeNotice('restored'); }
-  document.title = `Controle · ${s.quiz.title} · KaHiro`;
+  document.title = `Controle · ${s.quiz.title} · Hirozilla`;
   // fase anunciada a leitores de tela quando muda
   const pk = `${s.phase}|${s.question ? s.question.index : -1}|${s.paused}`;
   if (pk !== lastPhaseKey) {

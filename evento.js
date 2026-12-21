@@ -137,7 +137,7 @@ function quizForm(s) {
     const errs = validateQuiz(withoutBlankQuestions(q)).filter(e => !/contraste/i.test(e));
     h += errs.length ? `<p class="hz-problems" style="margin:0">⚠ ${esc(errs[0])}${errs.length > 1 ? ` (e mais ${errs.length - 1})` : ''}</p>` : `<p class="badge ok" style="justify-self:start">Pronto: ${withoutBlankQuestions(q).questions.length} perguntas</p>`;
   }
-  h += '<p class="muted small" style="margin:0">É o quiz do KaHiro: as perguntas são editadas no editor de quiz, com tempo, pontos e planilha. No evento ele abre sozinho quando chega a vez dele e termina com o pódio. As cores são as do Hirozilla.</p>';
+  h += '<p class="muted small" style="margin:0">É o quiz de sempre: as perguntas são editadas no editor de quiz, com tempo, pontos e planilha. No evento ele abre sozinho quando chega a vez dele e termina com o pódio. As cores são as do Hirozilla.</p>';
   return h;
 }
 

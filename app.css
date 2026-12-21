@@ -179,22 +179,18 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 .topbar { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
 /* em telas estreitas (360 px) os itens podem ir para uma segunda linha, sempre dentro da barra (PR-04) */
 .topbar .inner { max-width: 1100px; margin: 0 auto; padding: .8rem 1.25rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-/* logo 4.4.0 (KaHiro): só o wordmark "KaHiro?", sem símbolo. "Ka" (700, tinta), "Hiro" (900, vermelho da marca) e um "?" (900)
-   com as 4 cores do logo em faixas duras (--logo-1..4, de cima para baixo). A Montserrat só é baixada nas telas com este header. */
+/* logo 5.0 (Hirozilla): o selo (foca gigante entre os prédios, o mesmo do favicon) + "Hiro" (900, tinta) e "zilla" (900, vermelho
+   da marca). A Montserrat só é baixada nas telas com este header. */
 .logo { font-size: 1.5rem; line-height: 1.2; display: inline-flex; align-items: center; gap: .1rem; min-height: var(--tap-min); white-space: nowrap; flex-shrink: 0; color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
 .logo .wm { font-family: "Montserrat", var(--font-sans); letter-spacing: -0.02em; color: var(--ink); }
-.logo .wm-ka { font-weight: 700; color: var(--ink); }
-.logo .wm-hiro { font-weight: 900; color: var(--qh-red); }
-.logo .wm-q { font-weight: 900; color: var(--logo-1); margin-left: .04em; } /* alternativa sem suporte a background-clip:text: "?" na cor 1 */
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .logo .wm-q {
-    background: linear-gradient(180deg, var(--logo-1) 0 25%, var(--logo-2) 25% 50%, var(--logo-3) 50% 75%, var(--logo-4) 75% 100%);
-    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
-  }
-}
+.logo .wm { display: inline-flex; align-items: center; }
+.logo .wm-seal { width: 1.6em; height: 1.6em; margin-right: .4em; border-radius: 22%; flex: none; }
+.logo .wm-hiro { font-weight: 900; color: var(--ink); }
+.logo .wm-zilla { font-weight: 900; color: var(--qh-red); }
 .container { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
 .section-title { display: flex; align-items: center; justify-content: space-between; margin: 2rem 0 1rem; }
 .section-title:first-child { margin-top: 0; }
+@media (max-width: 640px) { .section-title { flex-direction: column; align-items: flex-start; gap: .6rem; } .section-title > .row { flex-wrap: wrap; } }
 
 .quiz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 1rem; }
 .quiz-card { display: flex; flex-direction: column; padding: 0; }
@@ -420,12 +416,8 @@ body.presenter-area {
 }
 /* cabeçalho sólido vermelho com o logo negativo */
 .presenter-area .topbar { background: var(--qh-red); border-bottom-color: var(--qh-red); color: var(--qh-on-red); }
-.presenter-area .topbar .logo .wm-ka { color: var(--qh-on-red-2); }
 .presenter-area .topbar .logo .wm-hiro { color: var(--qh-on-red); }
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  /* o "?" colorido numa placa branca arredondada: as 4 cores continuam legíveis sobre o vermelho */
-  .presenter-area .topbar .logo .wm-q { background: linear-gradient(180deg, var(--logo-1) 0 25%, var(--logo-2) 25% 50%, var(--logo-3) 50% 75%, var(--logo-4) 75% 100%), var(--surface); -webkit-background-clip: text, border-box; background-clip: text, border-box; padding: 0 .28em; border-radius: 30%; margin-left: .2em; }
-}
+.presenter-area .topbar .logo .wm-zilla { color: var(--qh-on-red-2); }
 .presenter-area .topbar .btn, .presenter-area .topbar button { color: var(--qh-on-red); background: transparent; border-color: transparent; }
 .presenter-area .topbar .btn:hover, .presenter-area .topbar button:hover, .presenter-area .topbar .btn:focus-visible, .presenter-area .topbar button:focus-visible, .presenter-area .topbar .logo:hover { background: var(--qh-red-hover); }
 .presenter-area .topbar .muted { color: var(--qh-on-red-2); }

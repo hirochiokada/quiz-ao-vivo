@@ -1,23 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="t">
-  <title id="t">KaHiro</title>
-  <defs>
-    <!-- faixas horizontais duras: azul, vermelho, amarelo, roxo (as 4 cores do logo) -->
-    <linearGradient id="q" gradientUnits="userSpaceOnUse" x1="0" y1="6" x2="0" y2="58">
-      <stop offset="0" class="c1"/><stop offset=".25" class="c1"/>
-      <stop offset=".25" class="c2"/><stop offset=".5" class="c2"/>
-      <stop offset=".5" class="c3"/><stop offset=".75" class="c3"/>
-      <stop offset=".75" class="c4"/><stop offset="1" class="c4"/>
-    </linearGradient>
-  </defs>
-  <style>
-    .bg { fill: #ffffff; stroke: #e4e4ee; stroke-width: 1; }
-    .c1 { stop-color: #3b3fd8; } .c2 { stop-color: #c8303a; } .c3 { stop-color: #e9a100; } .c4 { stop-color: #8e4ec6; }
-    @media (prefers-color-scheme: dark) {
-      .bg { fill: #14142b; stroke: #14142b; }
-      .c1 { stop-color: #a9abff; }
-    }
-  </style>
-  <rect class="bg" x="1" y="1" width="62" height="62" rx="14"/>
-  <path d="M21 22.5C21 15 26 11 32 11C38.5 11 43 15 43 21C43 28 32 29.5 32 39" fill="none" stroke="url(#q)" stroke-width="9" stroke-linecap="round"/>
-  <circle cx="32" cy="52" r="5" fill="url(#q)"/>
+  <title id="t">Hirozilla</title>
+  <!-- 5.0: a foca gigante entre os prédios (o mesmo desenho do logo em hz.js) -->
+  <defs><clipPath id="c"><rect width="64" height="64" rx="14"/></clipPath></defs>
+  <g clip-path="url(#c)"><rect width="64" height="64" fill="#ffd9a0"/><g transform="translate(5 9) scale(.54)"><path d="M26 66C10 67 5 78 8 86c9 0 16-4 19-10zM74 66c16 1 21 12 18 20-9 0-16-4-19-10z" fill="#5f7596"/><path d="M22 90C19 58 26 15 50 15s31 43 28 75z" fill="#5f7596"/><path d="M35 90c-2-20 3-30 15-30s17 10 15 30z" fill="#fff7"/><path d="M36 49H19M36 52l-16 4M64 49h17M64 52l16 4" stroke="#14142b" stroke-width="1.4"/><ellipse cx="43.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="56.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="50" cy="45" rx="5" ry="3.6" fill="#14142b"/><circle cx="40" cy="37" r="3.8" fill="#14142b"/><circle cx="60" cy="37" r="3.8" fill="#14142b"/><circle cx="41.3" cy="35.7" r="1.2" fill="#fff"/><circle cx="61.3" cy="35.7" r="1.2" fill="#fff"/><path d="M44 54q6 5 12 0" stroke="#14142b" stroke-width="2.2" fill="none" stroke-linecap="round"/></g><path d="M0 64V44h10v-7h9v18h8v-6h10v6h8V40h10v9h9v15z" fill="#3a1420"/><path d="M3 48h3v3H3zM12 41h3v3h-3zM12 48h3v3h-3zM49 44h3v3h-3zM49 51h3v3h-3zM58 53h3v3h-3z" fill="#ffd23f"/></g>
 </svg>

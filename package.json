@@ -1,7 +1,7 @@
 {
   "name": "quiz-ao-vivo",
-  "version": "4.4.0",
-  "description": "KaHiro: quiz interativo em tempo real para até 250 participantes",
+  "version": "5.0.0",
+  "description": "Hirozilla: eventos ao vivo com slides, opinião, quiz e roleta de sorteio para até 250 participantes",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
