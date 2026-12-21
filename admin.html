@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KaHiro · Administração</title>
+<title>Hirozilla · Administração</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/hz.css">
 </head>
 <body class="presenter-area">
 <header class="topbar"><div class="inner">
-  <a class="logo" href="/admin"><span class="sr-only">KaHiro</span><span class="wm" aria-hidden="true"><span class="wm-ka">Ka</span><span class="wm-hiro">Hiro</span><span class="wm-q">?</span></span></a>
+  <a class="logo" href="/admin"><span class="sr-only">Hirozilla</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/favicon.svg" alt="" width="36" height="36"><span class="wm-hiro">Hiro</span><span class="wm-zilla">zilla</span></span></a>
   <div class="grow"></div>
   <a class="btn ghost small" href="/join" target="_blank">Entrar como participante</a>
   <button id="logout" class="ghost small hidden">Sair</button>
@@ -35,7 +36,16 @@
     <input type="file" id="sheetFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     <section class="card import-panel hidden" id="importPanel" role="status" aria-live="polite"></section>
 
-    <div class="section-title"><h2>Meus quizzes</h2>
+    <div class="section-title"><h2>Seus eventos</h2>
+      <div class="row" style="gap:.5rem">
+        <label class="btn small hz-file" style="margin:0" title="Traz um evento de um arquivo de backup (.json), com os slides">⬆ Importar evento<input type="file" id="evImport" accept=".json,application/json"></label>
+        <button id="newEvent" class="primary">+ Novo evento</button>
+      </div></div>
+    <div class="hz-hero hidden" id="hzHero"></div>
+    <p class="muted small" style="margin-top:-.5rem">Um evento é um roteiro de slides e dinâmicas (opinião, quiz e roleta), conduzido por um botão. Fica salvo <b>neste navegador</b>, com os slides; para levar a outro computador, use <b>Backup do evento</b>.</p>
+    <div id="evList" class="hz-evs"></div>
+
+    <div class="section-title"><h2>Quizzes</h2>
       <div class="row" style="gap:.5rem">
         <button id="templateBtn" class="small" title="Baixa um Excel pronto para escrever as perguntas">⬇ Modelo de planilha</button>
         <button id="backupBtn" class="small" title="Baixa um arquivo com todos os quizzes">⬇ Backup</button>
@@ -66,8 +76,9 @@
 <script src="/js/contrast.js"></script>
 <script src="/js/branding.js"></script>
 <script src="/js/common.js"></script>
+<script src="/js/hz.js"></script>
 <script>
-const PHASES = { lobby: 'Sala de espera', question: 'Pergunta', reveal: 'Resposta', leaderboard: 'Classificação', ended: 'Encerrado' };
+const PHASES = { lobby: 'Sala de espera', question: 'Pergunta', reveal: 'Resposta', leaderboard: 'Classificação', ended: 'Encerrado', slide: 'Slide', opinion: 'Opinião', wheel: 'Roleta', podium: 'Pódio' };
 
 async function boot() {
   if (!Auth.token) return showLogin();
@@ -114,6 +125,7 @@ async function autoSave(live) {
 }
 
 function liveRow(s) {
+  if (s.kind === 'event') return eventLiveRow(s);
   const ended = s.phase === 'ended';
   let status = `<span class="badge ${ended ? '' : 'ok'}">${PHASES[s.phase] || s.phase}</span>`, note = '';
   const btns = [];
@@ -142,8 +154,27 @@ function liveRow(s) {
   return `<tr><td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)}</td><td>${status}${note}</td><td>${s.participants}</td>
     <td><div class="row end" style="gap:.3rem">${btns.join('')}</div></td></tr>`;
 }
+// 5.0: sala de um evento. Tudo é conduzido em Ao vivo (telão e controle na mesma janela).
+function eventLiveRow(s) {
+  const ended = s.phase === 'ended';
+  let status = `<span class="badge ${ended ? '' : 'ok'}">${PHASES[s.phase] || s.phase}</span>`;
+  const btns = [];
+  if (ended && s.startedAt) {
+    const saved = ResultStore.has(s.sessionId);
+    status = saved ? '<span class="badge ok">Encerrado · salvo</span>' : '<span class="badge warn">Encerrado · não salvo</span>';
+    if (!saved) btns.push(`<button class="small primary" data-save="${esc(s.code)}">Salvar resultado</button>`);
+    btns.push(`<button class="small" data-live-exp="xlsx" data-code="${esc(s.code)}">Excel</button>`);
+  }
+  btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/admin/ao-vivo/${esc(s.code)}" aria-label="Abrir ao vivo a sala ${esc(fmtCode(s.code))}">Abrir ao vivo</a>`);
+  return `<tr><td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)} <span class="badge">Evento</span></td><td>${status}</td><td>${s.participants}</td>
+    <td><div class="row end" style="gap:.3rem">${btns.join('')}</div></td></tr>`;
+}
 // sessão que tem cópia de segurança neste navegador mas sumiu do servidor (reinício, "sono" ou novo deploy)
-const interruptedRow = r => `<tr><td><b style="letter-spacing:.08em">${esc(r.code)}</b></td><td>${esc(r.snap.quiz && r.snap.quiz.title)}</td>
+const interruptedEventRow = r => `<tr><td><b style="letter-spacing:.08em">${esc(r.code)}</b></td><td>${esc(r.snap.ev && r.snap.ev.title)} <span class="badge">Evento</span></td>
+  <td><span class="badge warn">Interrompida</span><div class="small muted" style="margin-top:.3rem">O servidor reiniciou. Abra ao vivo para restaurar a sala com a cópia guardada neste navegador.</div></td>
+  <td>${(r.snap.participants || []).length}</td>
+  <td><div class="row end" style="gap:.3rem"><a class="btn small primary" href="/admin/ao-vivo/${esc(r.code)}">Abrir ao vivo para restaurar</a><button class="small danger-outline" data-discard="${esc(r.code)}" aria-label="Descartar a cópia da sessão ${esc(fmtCode(r.code))}"><span aria-hidden="true">🗑</span> Descartar</button></div></td></tr>`;
+const interruptedRow = r => r.snap && r.snap.kind === 'event' ? interruptedEventRow(r) : `<tr><td><b style="letter-spacing:.08em">${esc(r.code)}</b></td><td>${esc(r.snap.quiz && r.snap.quiz.title)}</td>
   <td><span class="badge warn">Interrompida</span><div class="small muted" style="margin-top:.3rem">O servidor reiniciou. Abra o controle (ou o telão) para restaurar a sessão com a cópia guardada neste navegador (cópia de ${fmtDate(r.updatedAt ? new Date(r.updatedAt).toISOString() : null)}).</div></td>
   <td>${(r.snap.participants || []).length}</td>
   <td><div class="row end" style="gap:.3rem"><a class="btn small primary" href="/controle/${esc(r.code)}" target="_blank">Abrir controle para restaurar</a><a class="btn small" href="/host/${esc(r.code)}" target="_blank" aria-label="Abrir telão da sala ${esc(fmtCode(r.code))} em nova janela">Abrir telão</a><button class="small danger-outline" data-discard="${esc(r.code)}" aria-label="Descartar a cópia da sessão ${esc(fmtCode(r.code))}"><span aria-hidden="true">🗑</span> Descartar</button></div></td></tr>`;
@@ -193,14 +224,70 @@ async function load() {
   $('#liveList').innerHTML = live.map(liveRow).join('') + interrupted.map(interruptedRow).join('');
   if (serverOk) { liveByCode = new Map(live.map(s => [s.code, s])); checkImportPanel(); }
 
+  renderEvents();
   $('#resultList').innerHTML = results.length ? results.map(r => `<tr>
-    <td>${fmtDate(r.endedAt)}</td><td>${esc(r.quizTitle)}</td><td>${esc(r.code)}</td><td>${r.participants.length}</td><td>${esc(r.participants[0] ? r.participants[0].name : '—')}</td>
+    <td>${fmtDate(r.endedAt)}</td><td>${esc(r.quizTitle)}${r.kind === 'event' ? ' <span class="badge">Evento</span>' : ''}</td><td>${esc(r.code)}</td><td>${r.participants.length}</td><td>${r.kind === 'event' ? eventResultCell(r) : esc(r.participants[0] ? r.participants[0].name : '—')}</td>
     <td class="row" style="gap:.3rem">
       <button class="small" data-exp="xlsx" data-sid="${esc(r.sessionId)}">Excel</button>
       <button class="small" data-exp="csv" data-sid="${esc(r.sessionId)}">CSV</button>
       <button class="small danger-outline" data-del-result="${esc(r.sessionId)}" aria-label="Excluir resultado de ${esc(fmtDate(r.endedAt))}"><span aria-hidden="true">🗑</span> Excluir</button>
-    </td></tr>`).join('') : '<tr><td colspan="6" class="empty">Os resultados aparecem aqui quando um quiz ao vivo é encerrado.</td></tr>';
+    </td></tr>`).join('') : '<tr><td colspan="6" class="empty">Os resultados aparecem aqui quando um evento termina ou quando um quiz ao vivo é encerrado.</td></tr>';
 }
+
+// ---------------- 5.0: eventos (Hirozilla)
+const eventResultCell = r => {
+  const n = (r.winners || []).length;
+  return `<a href="/admin/resultado/${esc(r.sessionId)}">${n ? `${n} ganhador${n === 1 ? '' : 'es'}` : 'Ver resumo'}</a>`;
+};
+let lastEvHtml = null;
+function renderEvents() {
+  const evs = HZ.Events.list();
+  const hero = $('#hzHero');
+  if (!hero.innerHTML) hero.innerHTML = HZ.scene();
+  hero.classList.toggle('hidden', !!evs.length && innerWidth < 640);
+  const html = evs.length ? evs.map(ev => {
+    const types = [...new Set(ev.steps.map(s => s.type))];
+    const probs = HZ.problems(ev);
+    const n = ev.steps.length;
+    return `<article class="card hz-ev" data-ev="${esc(ev.id)}">
+      <div class="mix" aria-hidden="true">${types.map(t => `<span style="background:${HZ.TYPES[t].color}">${HZ.TYPES[t].icon}</span>`).join('') || '<span style="background:#6a6880">Vazio</span>'}</div>
+      <div class="in"><h3>${esc(ev.title || 'Sem nome')}</h3>
+        <p class="muted small" style="margin:0">${n} ${n === 1 ? 'etapa' : 'etapas'} no roteiro · editado em ${fmtDate(ev.updatedAt)}</p>
+        ${probs.length ? `<p style="margin:0"><span class="badge warn" title="${esc(probs.map(p => p.msg).join('\n'))}">⚠ ${probs.length} pendência${probs.length > 1 ? 's' : ''}</span></p>` : ''}
+        <div class="row"><button class="primary small" data-evact="run" ${probs.length ? 'disabled title="Resolva as pendências em Editar"' : ''}>▶ Apresentar</button>
+          <a class="btn small" href="/admin/evento/${esc(ev.id)}">Editar</a>
+          <button class="small" data-evact="dup">Duplicar</button>
+          <button class="small" data-evact="backup" title="Baixa um arquivo com o evento, os slides e os quizzes">⬇ Backup do evento</button>
+          <button class="small danger-outline" data-evact="del" aria-label="Excluir o evento ${esc(ev.title)}"><span aria-hidden="true">🗑</span> Excluir</button></div>
+      </div></article>`;
+  }).join('') : '<div class="card empty" style="grid-column:1/-1">Nenhum evento ainda. Clique em <b>+ Novo evento</b> para montar o roteiro.</div>';
+  if (html !== lastEvHtml) { $('#evList').innerHTML = html; lastEvHtml = html; }
+}
+$('#newEvent').onclick = () => {
+  const ev = HZ.Events.create();
+  if (HZ.Events.save(ev)) location.href = '/admin/evento/' + ev.id;
+};
+$('#evImport').onchange = async e => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  try { const ev = await HZ.importBackup(f); toast(`Evento "${ev.title}" importado.`); lastEvHtml = null; load(); }
+  catch (err) { toast(err.message, true); }
+};
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-evact]');
+  if (!b) return;
+  const id = b.closest('[data-ev]').dataset.ev;
+  const ev = HZ.Events.get(id);
+  if (!ev) return;
+  const act = b.dataset.evact;
+  if (act === 'run') { b.disabled = true; if (!await HZ.start(ev)) b.disabled = false; }
+  if (act === 'dup') { b.disabled = true; if (await HZ.Events.duplicate(id)) toast('Evento duplicado.'); load(); }
+  if (act === 'backup') { b.disabled = true; try { await HZ.backup(id); } catch { toast('Não foi possível gerar o backup.', true); } b.disabled = false; }
+  if (act === 'del' && await confirmDialog(`O roteiro e os slides de "${ev.title}" serão apagados deste navegador. Os quizzes usados continuam em Quizzes, e os resultados em Resultados. Não dá para desfazer.`, 'Excluir evento', true, { title: `Excluir "${ev.title || 'Sem nome'}"?` })) {
+    await HZ.Events.remove(id); toast('Evento excluído.'); load();
+  }
+});
 
 $('#newQuiz').onclick = () => {
   const q = QuizStore.create();
@@ -500,7 +587,7 @@ function renderImportPanel() {
 setInterval(() => { if (!$('#dash').classList.contains('hidden') && !document.hidden) load().catch(() => {}); }, 10000);
 LiveStore.prune();
 boot();
-fetch('/api/version').then(r => r.json()).then(v => { if (v && v.version) $('#appVersion').textContent = `KaHiro ${v.version}`; }).catch(() => {});
+fetch('/api/version').then(r => r.json()).then(v => { if (v && v.version) $('#appVersion').textContent = `Hirozilla ${v.version}`; }).catch(() => {});
 </script>
 </body>
 </html>

@@ -628,7 +628,7 @@ class LiveSession {
   hostView() {
     const base = this.baseView('host');
     const q = this.question;
-    if (q && this.phase !== 'lobby' && this.phase !== 'ended') {
+    if (q && base.question && this.phase !== 'lobby' && this.phase !== 'ended') {
       // o apresentador sempre vê o gabarito no painel; o telão respeita a configuração
       base.question.correctIds = q.options.filter(o => o.correct).map(o => o.id);
       base.question.rankingNext = this.showsRankingAfter(this.index);
@@ -904,6 +904,8 @@ class SessionManager {
   // Recria uma sessão a partir da cópia guardada pelo telão (após reinício do servidor).
   // Mantém código da sala, participantes (com seus tokens de reconexão), pontuações e pergunta atual.
   restore(snap) {
+    // 5.0: cópia de um evento do Hirozilla (roteiro com slides e dinâmicas)
+    if (snap && typeof snap === 'object' && snap.kind === 'event') return require('./event').restoreEvent(this, snap);
     const d = sanitizeSnapshot(snap);
     const cur = this.sessions.get(d.code);
     if (cur) {
@@ -924,8 +926,15 @@ class SessionManager {
     this.sessions.set(code, s);
     return s;
   }
+  // 5.0: sala de um evento do Hirozilla (roteiro já normalizado por event.js)
+  createEvent(ev) {
+    const code = makeCode(this.sessions);
+    const s = require('./event').createEventSession(this.io, ev, code);
+    this.sessions.set(code, s);
+    return s;
+  }
   get(code) { return this.sessions.get(String(code || '').toUpperCase()) || null; }
   list() { return [...this.sessions.values()]; }
 }
 
-module.exports = { SessionManager, LiveSession, MAX_PARTICIPANTS, sanitizeSnapshot, ENDED_TTL_MS, MAX_AGE_MS, roleOf };
+module.exports = { SessionManager, LiveSession, MAX_PARTICIPANTS, sanitizeSnapshot, ENDED_TTL_MS, MAX_AGE_MS, roleOf, extractImages, cleanName, PHASES };

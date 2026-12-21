@@ -1,0 +1,365 @@
+// Hirozilla 5.0: utilitários do navegador do apresentador (carregar depois de common.js).
+// - Eventos ficam em localStorage ("hz_ev_{id}"); imagens, vídeos e páginas do PDF em IndexedDB (localStorage não comporta).
+// - Slides nunca vão ao servidor: para abrir a sala vai só o tipo e o título de cada etapa (e o quiz completo).
+const HZ = (() => {
+  // ---------- tipos de etapa (cores e ícones do protótipo aprovado)
+  const sv = p => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  const TYPES = {
+    slide: { name: 'Slide', color: '#14566b', icon: sv('<path d="M3 5h18v12H3zM9 21h6M12 17v4"/>') },
+    opinion: { name: 'Opinião', color: '#2f6fec', icon: sv('<path d="M5 20V9M12 20V4M19 20v-7"/>') },
+    quiz: { name: 'Quiz', color: '#c8303a', icon: sv('<path d="M8 8a4 4 0 1 1 5.5 3.7C12.4 12.3 12 13 12 15M12 20v.01"/>') },
+    wheel: { name: 'Roleta de sorteio', color: '#b0388f', icon: sv('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>') },
+  };
+  const ic = t => `<span class="hz-ic" style="background:${TYPES[t].color}">${TYPES[t].icon}</span>`;
+  const SLIDE_KINDS = { capa: 'Capa', texto: 'Texto', imagem: 'Imagem', video: 'Vídeo' };
+  const SLIDE_COLORS = ['#174a5c', '#c8102e', '#4a2a7a', '#0b5f35', '#14142b'];
+  const OPINION_COLORS = ['#0b7f3e', '#c8303a', '#6a6880'];
+  const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
+
+  // ---------- logo: foca gigante entre prédios (desenho original do protótipo)
+  const seal = `<path d="M26 66C10 67 5 78 8 86c9 0 16-4 19-10zM74 66c16 1 21 12 18 20-9 0-16-4-19-10z" fill="#5f7596"/><path d="M22 90C19 58 26 15 50 15s31 43 28 75z" fill="#5f7596"/><path d="M35 90c-2-20 3-30 15-30s17 10 15 30z" fill="#fff7"/><path d="M36 49H19M36 52l-16 4M64 49h17M64 52l16 4" stroke="#14142b" stroke-width="1.4"/><ellipse cx="43.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="56.5" cy="50" rx="9" ry="7" fill="#fffc"/><ellipse cx="50" cy="45" rx="5" ry="3.6" fill="#14142b"/><circle cx="40" cy="37" r="3.8" fill="#14142b"/><circle cx="60" cy="37" r="3.8" fill="#14142b"/><circle cx="41.3" cy="35.7" r="1.2" fill="#fff"/><circle cx="61.3" cy="35.7" r="1.2" fill="#fff"/><path d="M44 54q6 5 12 0" stroke="#14142b" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+  let logoSeq = 0;
+  function logo(label = 'Hirozilla') {
+    const id = 'hzlc' + (++logoSeq);
+    return `<svg class="hz-logo-svg" viewBox="0 0 64 64" role="img" aria-label="${esc(label)}"><defs><clipPath id="${id}"><rect width="64" height="64" rx="14"/></clipPath></defs><g clip-path="url(#${id})"><rect width="64" height="64" fill="#ffd9a0"/><g transform="translate(5 9) scale(.54)">${seal}</g><path d="M0 64V44h10v-7h9v18h8v-6h10v6h8V40h10v9h9v15z" fill="#3a1420"/><path d="M3 48h3v3H3zM12 41h3v3h-3zM12 48h3v3h-3zM49 44h3v3h-3zM49 51h3v3h-3zM58 53h3v3h-3z" fill="#ffd23f"/></g></svg>`;
+  }
+  const wordmark = () => `<span class="hz-wm"><span class="hz-wm-logo" aria-hidden="true">${logo()}</span><span>Hiro<b>zilla</b></span></span>`;
+  // cena do painel: a foca gigante entre os prédios
+  function scene() {
+    const bld = (x, y, w, h, c) => {
+      let o = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+      for (let i = x + 4; i < x + w - 5; i += 9) for (let j = y + 5; j < y + h - 6; j += 11) o += `<rect x="${i}" y="${j}" width="4.5" height="6" fill="${(i * 7 + j * 3) % 5 < 2 ? '#ffd98a' : '#fff3'}"/>`;
+      return o;
+    };
+    const back = [[0, 150, 90], [100, 110, 70], [190, 170, 100], [310, 130, 80], [800, 150, 70], [890, 100, 90], [1000, 160, 80], [1090, 120, 110]];
+    const front = [[0, 200, 80, '#5a1a2a'], [84, 170, 62, '#7b2438'], [150, 215, 90, '#4a1522'], [246, 185, 72, '#7b2438'], [322, 222, 96, '#5a1a2a'], [422, 240, 72, '#4a1522'], [498, 252, 90, '#7b2438'], [592, 246, 84, '#5a1a2a'], [680, 236, 70, '#4a1522'], [754, 205, 84, '#7b2438'], [842, 225, 70, '#5a1a2a'], [916, 180, 76, '#4a1522'], [996, 212, 90, '#7b2438'], [1090, 190, 110, '#5a1a2a']];
+    return `<svg viewBox="0 0 1200 290" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Foca gigante entre os prédios"><rect width="1200" height="290" fill="#ffd9a0"/><circle cx="820" cy="120" r="74" fill="#fff0c9"/>${back.map(([x, y, w]) => `<rect x="${x}" y="${y}" width="${w}" height="200" fill="#eaa98a"/>`).join('')}<g transform="translate(430 22) scale(3.2)">${seal}</g>${front.map(([x, y, w, c]) => bld(x, y, w, 290 - y, c)).join('')}</svg>`;
+  }
+
+  // ---------- mídia (imagens, vídeos, páginas do PDF): IndexedDB
+  const DB = 'hirozilla', STORE = 'media';
+  let dbp = null;
+  function db() {
+    if (!dbp) dbp = new Promise((ok, no) => {
+      const r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => { dbp = null; no(r.error || new Error('IndexedDB indisponível')); };
+    });
+    return dbp;
+  }
+  const tx = (mode, fn) => db().then(d => new Promise((ok, no) => {
+    const t = d.transaction(STORE, mode);
+    const out = fn(t.objectStore(STORE));
+    t.oncomplete = () => ok(out && 'result' in out ? out.result : undefined);
+    t.onerror = t.onabort = () => no(t.error || new Error('Falha ao gravar no navegador'));
+  }));
+  const urls = new Map();
+  const Media = {
+    async put(blob, id = 'm' + uid()) { await tx('readwrite', s => s.put(blob, id)); return id; },
+    get: id => tx('readonly', s => s.get(id)),
+    async del(id) { if (!id) return; if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); } await tx('readwrite', s => s.delete(id)); },
+    async url(id) {
+      if (!id) return null;
+      if (urls.has(id)) return urls.get(id);
+      const b = await Media.get(id).catch(() => null);
+      if (!b) return null;
+      const u = URL.createObjectURL(b);
+      urls.set(id, u);
+      return u;
+    },
+    async keys() { return tx('readonly', s => s.getAllKeys()); },
+  };
+  // pede ao navegador para não apagar os dados do apresentador quando faltar espaço
+  try { if (document.body.classList.contains('presenter-area') && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch {}
+
+  // ---------- eventos: localStorage
+  const PREFIX = 'hz_ev_';
+  const mediaIds = ev => ev.steps.map(s => s.media).filter(Boolean);
+  const Events = {
+    list() {
+      const out = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith(PREFIX)) { try { out.push(normalize(JSON.parse(localStorage.getItem(k)))); } catch {} }
+      }
+      return out.filter(Boolean).sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+    },
+    get(id) { try { return normalize(JSON.parse(localStorage.getItem(PREFIX + id))); } catch { return null; } },
+    save(ev, quiet) {
+      ev.updatedAt = new Date().toISOString();
+      try { localStorage.setItem(PREFIX + ev.id, JSON.stringify(ev)); return true; } catch { if (!quiet) toast(SPACE_FULL_MSG, true); return false; }
+    },
+    create(data = {}) {
+      return normalize({ id: uid(), title: 'Novo evento', steps: [], createdAt: new Date().toISOString(), ...data });
+    },
+    async remove(id) {
+      const ev = Events.get(id);
+      localStorage.removeItem(PREFIX + id);
+      if (!ev) return;
+      // a mídia só sai se nenhum outro evento usa
+      const used = new Set(Events.list().flatMap(mediaIds));
+      for (const m of mediaIds(ev)) if (!used.has(m)) await Media.del(m).catch(() => {});
+    },
+    async duplicate(id) {
+      const src = Events.get(id);
+      if (!src) return null;
+      const ev = JSON.parse(JSON.stringify(src));
+      ev.id = uid(); ev.title = (src.title + ' (cópia)').slice(0, 120); ev.createdAt = new Date().toISOString();
+      ev.steps.forEach(s => { s.id = uid(); });
+      for (const s of ev.steps) if (s.media) { const b = await Media.get(s.media).catch(() => null); s.media = b ? await Media.put(b) : null; }
+      Events.save(ev);
+      return ev;
+    },
+  };
+  const str = (v, max) => String(v == null ? '' : v).slice(0, max);
+  function normalizeStep(s) {
+    if (!s || !TYPES[s.type]) return null;
+    const o = { id: typeof s.id === 'string' && s.id ? s.id : uid(), type: s.type, title: str(s.title, 200) };
+    if (s.type === 'slide') {
+      o.kind = SLIDE_KINDS[s.kind] ? s.kind : 'texto';
+      o.text = str(s.text, 2000);
+      o.color = /^#[0-9a-f]{6}$/i.test(s.color) ? s.color : SLIDE_COLORS[0];
+      o.media = typeof s.media === 'string' ? s.media : null;
+      if (s.page) o.page = Number(s.page) || null;
+    }
+    if (s.type === 'opinion') { o.mode = s.mode === 'sn' ? 'sn' : 'cd'; o.doubt = !!s.doubt; o.live = s.live !== false; }
+    if (s.type === 'quiz') o.quizRef = typeof s.quizRef === 'string' ? s.quizRef : null;
+    if (s.type === 'wheel') {
+      o.source = ['sala', 'lista', 'brindes'].includes(s.source) ? s.source : 'sala';
+      o.names = str(s.names, 50000); o.prizes = str(s.prizes, 20000);
+    }
+    return o;
+  }
+  function normalize(ev) {
+    if (!ev || typeof ev !== 'object' || !ev.id) return null;
+    return { ...ev, title: str(ev.title, 120), steps: (Array.isArray(ev.steps) ? ev.steps : []).map(normalizeStep).filter(Boolean) };
+  }
+  const newStep = type => normalizeStep({
+    slide: { type: 'slide', kind: 'texto', title: 'Título do slide', text: 'Primeiro ponto\nSegundo ponto' },
+    opinion: { type: 'opinion', title: 'Escreva aqui a frase ou pergunta', mode: 'cd', doubt: false, live: true },
+    quiz: { type: 'quiz', title: 'Quiz', quizRef: null },
+    wheel: { type: 'wheel', title: 'Sorteio de brindes', source: 'sala' },
+  }[type]);
+  const stepLabel = s => s.title || (s.type === 'slide' ? `Slide (${SLIDE_KINDS[s.kind]})` : TYPES[s.type].name);
+
+  // ---------- abrir a sala do evento
+  // Para o servidor: etapas com tipo e título (slide: também o formato); quiz completo, do quiz salvo neste navegador.
+  function livePayload(ev) {
+    return {
+      id: ev.id, title: ev.title,
+      steps: ev.steps.map(s => {
+        const o = { id: s.id, type: s.type, title: s.type === 'slide' ? str(s.title, 120) : s.title };
+        if (s.type === 'slide') o.kind = s.kind;
+        if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; }
+        if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); }
+        if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); o.quizRef = s.quizRef; o.quiz = q ? withoutBlankQuestions(q) : { title: s.title, questions: [] }; }
+        return o;
+      }),
+    };
+  }
+  // pendências que impedem apresentar (as mesmas do servidor, para mostrar antes)
+  function problems(ev) {
+    const out = [];
+    if (!(ev.title || '').trim()) out.push({ msg: 'Dê um nome ao evento.' });
+    if (!ev.steps.length) out.push({ msg: 'Adicione pelo menos uma etapa ao roteiro.' });
+    ev.steps.forEach((s, i) => {
+      if (s.type === 'opinion' && !(s.title || '').trim()) return out.push({ step: i, msg: `Etapa ${i + 1}: escreva a pergunta ou frase da opinião.` });
+      if (s.type !== 'quiz') return;
+      const q = s.quizRef && QuizStore.get(s.quizRef);
+      if (!q) return out.push({ step: i, msg: `Etapa ${i + 1}: escolha ou crie o quiz.` });
+      const errs = validateQuiz(withoutBlankQuestions(q)).filter(e => !/contraste/i.test(e));
+      if (errs.length) out.push({ step: i, msg: `Etapa ${i + 1} (${q.title || 'quiz'}): ${errs[0]}` });
+    });
+    return out;
+  }
+  async function start(ev) {
+    const p = problems(ev);
+    if (p.length) { toast(p[0].msg, true); return false; }
+    try {
+      const r = await api('/api/events', { method: 'POST', body: JSON.stringify({ event: livePayload(ev) }) });
+      LiveStore.prune();
+      LiveStore.claim(r.code, null);
+      const rec = LiveStore.get(r.code);
+      LiveStore._put({ ...rec, eventId: ev.id });
+      location.href = '/admin/ao-vivo/' + r.code;
+      return true;
+    } catch (e) {
+      toast(e.data && e.data.errors ? e.data.errors[0] : e.message, true);
+      return false;
+    }
+  }
+
+  // ---------- backup de um evento (com slides, imagens, vídeos e os quizzes usados)
+  const blobToData = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(b); });
+  const dataToBlob = async d => (await fetch(d)).blob();
+  async function backup(id) {
+    const ev = Events.get(id);
+    if (!ev) return;
+    const media = {};
+    for (const m of mediaIds(ev)) { const b = await Media.get(m).catch(() => null); if (b) media[m] = await blobToData(b); }
+    const quizzes = ev.steps.filter(s => s.type === 'quiz' && s.quizRef).map(s => QuizStore.get(s.quizRef)).filter(Boolean);
+    const out = { app: 'hirozilla', kind: 'event', version: 1, exportedAt: new Date().toISOString(), event: ev, media, quizzes };
+    const name = `evento-${(ev.title || 'evento').normalize('NFD').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 40)}.json`;
+    downloadBlob(new Blob([JSON.stringify(out)], { type: 'application/json' }), name);
+  }
+  // Importa um backup de evento. Ids novos para evento, etapas e mídia (nunca sobrescreve o que existe aqui).
+  // Quiz com o mesmo id: se já existe e é igual, reaproveita; se é diferente, entra como cópia.
+  async function importBackup(file) {
+    let d;
+    try { d = JSON.parse(await file.text()); } catch { throw new Error('Arquivo inválido. Escolha um backup de evento (.json).'); }
+    if (!d || d.kind !== 'event' || !d.event || !Array.isArray(d.event.steps)) throw new Error('Este arquivo não é um backup de evento do Hirozilla.');
+    const quizMap = {};
+    for (const q of Array.isArray(d.quizzes) ? d.quizzes : []) {
+      if (!q || !q.id) continue;
+      const here = QuizStore.get(q.id);
+      if (here && JSON.stringify(here.questions) === JSON.stringify(q.questions)) { quizMap[q.id] = q.id; continue; }
+      const copy = withBranding(JSON.parse(JSON.stringify(q)));
+      if (here) copy.id = uid();
+      if (!QuizStore.save(copy)) throw new Error(SPACE_FULL_MSG);
+      quizMap[q.id] = copy.id;
+    }
+    const ev = normalize({ ...d.event, id: uid(), createdAt: new Date().toISOString() });
+    if (!ev) throw new Error('Este arquivo não é um backup de evento do Hirozilla.');
+    for (const s of ev.steps) {
+      s.id = uid();
+      if (s.type === 'quiz') s.quizRef = quizMap[s.quizRef] || null;
+      if (s.media) s.media = d.media && d.media[s.media] ? await Media.put(await dataToBlob(d.media[s.media])) : null;
+    }
+    if (Events.list().some(e => e.title === ev.title)) ev.title = (ev.title + ' (importado)').slice(0, 120);
+    if (!Events.save(ev)) throw new Error(SPACE_FULL_MSG);
+    return ev;
+  }
+
+  // ---------- desenho de um slide no palco (16:9). url = objeto da imagem ou do vídeo (IndexedDB), quando houver.
+  function slideHtml(s, url, opts = {}) {
+    const t = esc(s.title || '');
+    if (s.kind === 'capa') return `<div class="sc capa" style="background:${s.color}"><p class="t1">${t}</p>${s.text ? `<p class="t2">${esc(s.text)}</p>` : ''}</div>`;
+    if (s.kind === 'texto') {
+      const items = (s.text || '').split('\n').map(x => x.trim()).filter(Boolean);
+      return `<div class="sc txt" style="border-color:${s.color}"><p class="t1">${t}</p>${items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+    }
+    if (url && s.kind === 'imagem') return `<div class="sc"><img class="full" src="${esc(url)}" alt="${t}"></div>`;
+    if (url && s.kind === 'video') return `<div class="sc"><video class="full" src="${esc(url)}" controls playsinline preload="auto"${opts.muted ? ' muted' : ''}></video></div>`;
+    const what = s.kind === 'video' ? 'o vídeo' : 'a imagem';
+    return `<div class="sc cen sMid"><p class="sT">${t || (s.kind === 'video' ? 'Vídeo' : 'Imagem')}</p><p class="note">${s.media ? `Não encontramos ${what} neste navegador. Abra o evento no computador em que ele foi montado ou importe o backup do evento.` : `Escolha ${what} em Montar.`}</p></div>`;
+  }
+
+  const lines = t => String(t || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+
+  // ---------- roleta: o servidor já sorteou; aqui só se desenha e revela
+  const WHEEL_COLORS = ['#c8303a', '#2f6fec', '#8e4ec6', '#0b7f3e', '#a86400'];
+  // st = { source, count, labels }; spin = { index, count, labels, result, to, code } (ou nada); revealed: mostra o resultado
+  function wheelStage(st, { spin = null, revealed = false, top = '' } = {}) {
+    const src = spin ? spin.source || st.source : st.source;
+    const n = Math.max(1, spin ? spin.count : st.count || 0), labels = spin ? spin.labels : st.labels;
+    const seg = 360 / n;
+    const color = i => (i === n - 1 && n > 1 && i % 5 === 0 ? WHEEL_COLORS[2] : WHEEL_COLORS[i % 5]);
+    const grad = (spin ? spin.count : st.count) ? Array.from({ length: n }, (_, i) => `${color(i)} ${i * seg}deg ${(i + 1) * seg}deg`).join(',') : '#c9c7d1 0 360deg';
+    const names = labels && n <= 26 ? labels.map((x, i) => `<span style="transform:rotate(${(i + 0.5) * seg - 90}deg)">${esc(x)}</span>`).join('') : '';
+    const P = src === 'brindes';
+    let big, small;
+    if (spin && revealed) {
+      big = `${esc(spin.result)}!`;
+      small = P ? `é o brinde de <b>${esc(spin.to || '')}</b>` : 'ganhou o sorteio';
+      if (spin.code) small += `<br><span class="wcode">${esc(spin.code)}</span>`;
+    } else if (spin) {
+      big = P && spin.to ? `Para ${esc(spin.to)}…` : 'Sorteando…';
+      small = '';
+    } else {
+      big = P ? 'Qual brinde será?' : 'Quem será?';
+      const c = st.count || 0;
+      small = c ? `${c} ${P ? (c === 1 ? 'brinde' : 'brindes') : (c === 1 ? 'nome' : 'nomes')} na roleta` : (P ? 'Nenhum brinde na lista' : 'Ninguém para sortear ainda');
+    }
+    return `<div class="sc wh">${top}<div class="wheelw"><div style="position:relative"><i class="ptr"></i><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${names}</div></div>
+      <div class="wtxt ${spin && revealed ? 'won' : ''}" role="status"><p class="sT">${big}</p><p>${small}</p></div></div></div>`;
+  }
+  // ângulo final para o ponteiro (no alto) cair no meio da fatia sorteada
+  const wheelAngle = (index, count, turns = 6) => turns * 360 - (index + 0.5) * (360 / Math.max(1, count));
+
+  // palco da opinião (telão e prévia do Montar). step = { title, options }; counts = votos por opção (anônimos)
+  function opinionStage(step, { counts = null, show = true, top = '' } = {}) {
+    const opts = step.options || [];
+    const n = counts ? counts.reduce((a, b) => a + b, 0) : 0;
+    const pct = i => (n && counts ? Math.round(counts[i] * 100 / n) : 0);
+    const mid = show
+      ? opts.map((o, i) => `<div class="bar"><span>${esc(o)}</span><div><i data-b="${i}" style="background:${OPINION_COLORS[i]};width:${pct(i)}%"></i></div><b data-n="${i}">${pct(i)}%</b></div>`).join('')
+      : '<p class="sT" style="text-align:center">Vote agora pelo celular</p><p style="text-align:center">O resultado aparece quando a votação encerrar</p>';
+    return `<div class="sc op">${top}<p class="sT">${esc(step.title)}</p><div class="sMid">${mid}</div></div>`;
+  }
+  // atualiza as barras sem redesenhar (a largura anima)
+  function patchOpinion(root, counts) {
+    const n = counts.reduce((a, b) => a + b, 0);
+    counts.forEach((v, i) => {
+      const bar = root.querySelector(`[data-b="${i}"]`), num = root.querySelector(`[data-n="${i}"]`);
+      const pc = n ? Math.round(v * 100 / n) : 0;
+      if (bar) bar.style.width = pc + '%';
+      if (num) num.textContent = pc + '%';
+    });
+  }
+
+  // lista de nomes ou brindes de um .xlsx/.csv (lida no servidor, só em memória)
+  async function readList(f) {
+    if (/\.xls$/i.test(f.name)) throw new Error('Este é um Excel antigo (.xls). Salve como .xlsx ou .csv e tente de novo.');
+    if (f.size > 1024 * 1024) throw new Error('O arquivo passa de 1 MB. Deixe só a coluna dos nomes.');
+    if (/\.txt$/i.test(f.name)) return { items: lines(await f.text()).map(x => x.slice(0, 80)).slice(0, 1000), column: null };
+    const r = await fetch('/api/names/parse', { method: 'POST', headers: { authorization: 'Bearer ' + Auth.token, 'content-type': 'application/octet-stream' }, body: f });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || 'Não foi possível ler o arquivo.');
+    return d;
+  }
+
+  // ---------- convite (WhatsApp, Teams, link, QR e código)
+  async function copyText(text, html) {
+    try {
+      if (html && window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob([text], { type: 'text/plain' }), 'text/html': new Blob([html], { type: 'text/html' }) })]);
+      } else await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // navegador sem permissão para a área de transferência: cópia pela seleção
+      const t = document.createElement('textarea');
+      t.value = text; t.setAttribute('readonly', ''); t.style.cssText = 'position:fixed;opacity:0;top:0';
+      document.body.append(t); t.select();
+      let ok = false; try { ok = document.execCommand('copy'); } catch {}
+      t.remove();
+      return ok;
+    }
+  }
+  const inviteText = (title, url, code) => `Oi! Nosso encontro "${title}" já tem sala.\nEntre por aqui, no celular ou no computador:\n${url}\nCódigo: ${fmtCode(code)}`;
+  async function invite(code, title) {
+    let info = null, qr = '';
+    try { [info, qr] = await Promise.all([fetch(`/api/sessions/${code}/info`).then(r => r.json()), fetch(`/api/sessions/${code}/qr.svg`).then(r => r.text())]); } catch {}
+    const url = (info && info.joinUrl) || `${location.origin}/j/${code}`;
+    const m = openModal(`<h2 id="inv-t" style="margin-top:0">Convide o grupo</h2>
+      <div class="hz-inv">
+        <div style="display:grid;gap:.6rem">
+          <label for="inv-msg">Mensagem do convite <span class="muted small">(pode editar)</span></label>
+          <textarea id="inv-msg" rows="6">${esc(inviteText(title, url, code))}</textarea>
+          <a class="btn primary hz-wa" id="inv-wa" target="_blank" rel="noopener">Compartilhar no WhatsApp</a>
+          <button data-inv="teams">Copiar convite para o Teams</button>
+          <button data-inv="link">Copiar só o link</button>
+          <p class="small muted" style="margin:0" id="inv-d">O mesmo link serve para celular e computador. Ninguém precisa de conta: só um apelido.</p>
+        </div>
+        <div class="hz-inv-qr"><div class="qr" aria-hidden="true">${qr}</div><p class="muted small" style="margin:.4rem 0 0">Código da sala</p><p class="cd">${esc(fmtCode(code))}</p><p class="small" style="overflow-wrap:anywhere;margin:0">${esc(url)}</p></div>
+      </div>
+      <div class="row end" style="margin-top:.8rem"><button class="primary" data-inv="close">Fechar</button></div>`, { labelledby: 'inv-t', describedby: 'inv-d', onDismiss: () => m.close() });
+    const msg = m.bg.querySelector('#inv-msg'), wa = m.bg.querySelector('#inv-wa');
+    const sync = () => { wa.href = 'https://wa.me/?text=' + encodeURIComponent(msg.value); };
+    sync(); msg.addEventListener('input', sync);
+    m.bg.addEventListener('click', async e => {
+      const b = e.target.closest('[data-inv]');
+      if (!b) return;
+      if (b.dataset.inv === 'close') return m.close();
+      if (b.dataset.inv === 'link') return toast(await copyText(url) ? 'Link copiado.' : `Não foi possível copiar. O link é ${url}`, false);
+      if (b.dataset.inv === 'teams') {
+        // no Teams o link fica clicável (cópia com HTML); em outros lugares vale o texto
+        const html = esc(msg.value).replace(/\n/g, '<br>').replace(esc(url), `<a href="${esc(url)}">${esc(url)}</a>`);
+        toast(await copyText(msg.value, html) ? 'Convite copiado. Cole na conversa ou no convite da reunião do Teams.' : 'Não foi possível copiar. Selecione o texto e copie.', false);
+      }
+    });
+    return m;
+  }
+
+  return { invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+})();

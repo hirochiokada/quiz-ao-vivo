@@ -1,5 +1,5 @@
 'use strict';
-// Servidor do KaHiro.
+// Servidor do Hirozilla (até a 4.4: KaHiro).
 // Não grava nada em disco: os quizzes ficam no navegador do apresentador e são enviados
 // ao iniciar uma sessão. Assim funciona em hospedagens gratuitas (ex.: Render), cujo disco é apagado.
 const fs = require('fs');
@@ -14,8 +14,9 @@ const { nanoid } = require('nanoid');
 const { normalizeQuiz, validateForLive, dropBlankQuestions } = require('./quiz');
 const { SessionManager, MAX_PARTICIPANTS } = require('./session');
 const { toCsv, toXlsx, fileName } = require('./export');
-const { readQuestionsSheet, buildTemplate, SheetFileError, MSG: SHEET_MSG, MAX_BYTES } = require('./sheet');
+const { readNameList, readQuestionsSheet, buildTemplate, SheetFileError, MSG: SHEET_MSG, MAX_BYTES } = require('./sheet');
 const { loadConfig } = require('./config');
+const { normalizeEvent, validateEvent } = require('./event');
 const { createLoginLimiter } = require('./loginlimit');
 
 // configuração: o servidor NÃO sobe sem ADMIN_PASSWORD válida
@@ -141,9 +142,19 @@ app.post('/api/sessions', requireAdmin, bigJson, (req, res) => {
   const s = sessions.create(quiz);
   res.json({ code: s.code });
 });
+// 5.0: sala de um evento do Hirozilla (roteiro com slides e dinâmicas). Os slides não vêm: só o tipo e o título de cada etapa.
+app.post('/api/events', requireAdmin, bigJson, (req, res) => {
+  const ev = normalizeEvent((req.body && req.body.event) || {});
+  const errors = validateEvent(ev);
+  if (errors.length) return res.status(400).json({ error: 'Corrija o evento antes de apresentar.', errors });
+  const s = sessions.createEvent(ev);
+  console.log(`[evento] ${s.code} aberto: ${ev.steps.length} etapas.`);
+  res.json({ code: s.code });
+});
 const iso = t => (t ? new Date(t).toISOString() : null);
 app.get('/api/sessions', requireAdmin, (req, res) => res.json(sessions.list().map(s => ({
-  code: s.code, title: s.quiz.title, phase: s.phase, participants: s.participants.size,
+  code: s.code, title: s.kind === 'event' ? s.ev.title : s.quiz.title, phase: s.phase, participants: s.participants.size,
+  kind: s.kind || 'quiz', eventId: s.kind === 'event' ? s.ev.id : undefined,
   displays: s.displaysCount(), // telões (ou modo simples) conectados: situação na tela de lançamento (T01)
   questions: s.questions.length, // total de perguntas da sessão (3.3.0, Painel: selo e importação)
   sessionId: s.sessionId,
@@ -199,6 +210,7 @@ const sheetBody = express.raw({ type: () => true, limit: MAX_BYTES });
 const findLobby = (req, res, next) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sala não encontrada.', notFound: true }); // nenhuma sessão nova é criada
+  if (s.kind === 'event') return res.status(409).json({ error: 'Esta sala é de um evento. Edite o quiz em Montar.' });
   if (s.phase !== 'lobby') return res.status(409).json({ error: STARTED_MSG });
   req.liveSession = s;
   next();
@@ -238,6 +250,22 @@ app.post('/api/sessions/:code/import', requireAdmin, findLobby, readSheetBody, a
     shuffleQuestions: !!s.settings.shuffleQuestions,
     questions: out.questions, // na ordem da planilha, com os ids da sessão (para o quiz salvo no navegador, X12)
   });
+});
+// 5.0: lista de nomes ou brindes da roleta tirada de um .xlsx ou .csv (só lida em memória; nada fica no servidor)
+app.post('/api/names/parse', requireAdmin, (req, res, next) => sheetBody(req, res, err => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large' || err.status === 413) return res.status(413).json({ error: 'O arquivo passa de 1 MB. Deixe só a coluna dos nomes e envie de novo.' });
+  next(err);
+}), async (req, res) => {
+  try {
+    const r = await readNameList(Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+    if (!r.items.length) return res.status(400).json({ error: 'Não encontramos nomes. Deixe os nomes na primeira coluna (ou numa coluna chamada "Nome").' });
+    res.json(r);
+  } catch (e) {
+    if (e instanceof SheetFileError) return res.status(e.status).json({ error: e.message });
+    console.error(e);
+    res.status(400).json({ error: SHEET_MSG.unreadable });
+  }
 });
 // modelo de planilha para baixar (o token vai no cabeçalho, nunca na URL)
 app.get('/api/sheet-template.xlsx', requireAdmin, async (req, res) => {
@@ -284,6 +312,7 @@ app.get('/api/sessions/:code/info', (req, res) => {
   const s = sessions.get(req.params.code);
   if (!s) return res.status(404).json({ error: 'Sala não encontrada. Confira o código.' });
   // tema do celular (tela de nome e "Este quiz já foi encerrado"): visão sem imagem de fundo, em todas as fases (4.2, C01)
+  if (s.kind === 'event') return res.json({ code: s.code, title: s.ev.title, coverImage: null, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: null, event: true });
   res.json({ code: s.code, title: s.quiz.title, coverImage: s.quiz.coverImage, phase: s.phase, locked: s.locked, joinUrl: joinUrl(req, s.code), branding: s.brandPlayer });
 });
 app.get('/api/sessions/:code/qr.svg', async (req, res) => {
@@ -308,6 +337,7 @@ const STATIC = {
   '/js/common.js': 'common.js', '/js/play-ui.js': 'play-ui.js', '/js/editor.js': 'editor.js', '/js/host.js': 'host.js',
   '/js/live.js': 'live.js', '/js/control.js': 'control.js',
   '/js/contrast.js': 'contrast.js', '/js/branding.js': 'branding.js',
+  '/js/hz.js': 'hz.js', '/js/evento.js': 'evento.js', '/js/aovivo.js': 'aovivo.js', '/css/hz.css': 'hz.css',
   '/exemplo.json': 'exemplo.json', '/favicon.svg': 'favicon.svg',
   // licenças das fontes (SIL OFL 1.1), distribuídas junto
   '/fonts/OFL.txt': 'fonts/OFL.txt', '/fonts/OFL-montserrat.txt': 'fonts/OFL-montserrat.txt',
@@ -325,12 +355,22 @@ const FONTS = {
 for (const [url, file] of Object.entries(FONTS)) {
   app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=31536000, immutable').type('font/woff2').sendFile(path.join(pub, file)));
 }
+// 5.0: pdf.js (importar PowerPoint salvo em PDF) servido do pacote instalado; o PDF é lido só no navegador do apresentador.
+// Versão fixa no package.json: se mudar, o nome não muda, então o cache é curto.
+const PDFJS_DIR = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'legacy', 'build');
+for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+  app.get('/js/' + f, (req, res) => res.set('Cache-Control', 'public, max-age=86400').type('text/javascript').sendFile(path.join(PDFJS_DIR, f)));
+}
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', page('admin.html'));
 app.get('/admin/quiz/:id', page('editor.html'));
 app.get('/admin/preview/:id', page('preview.html'));
 // 4.1: "Como você vai apresentar?" (T01), telão (T03; ?modo=simples = uma tela só, T08) e controle (T04/T07)
 app.get('/admin/sala/:code', page('launch.html'));
+// 5.0 (Hirozilla): montar o evento e apresentar (telão e controle na mesma janela; no celular, só o controle)
+app.get('/admin/evento/:id', page('evento.html'));
+app.get('/admin/ao-vivo/:code', page('aovivo.html'));
+app.get('/admin/resultado/:sid', page('resultado.html')); // resultado de um evento (salvo no navegador)
 app.get('/host/:code', page('host.html'));
 app.get('/controle/:code', page('control.html'));
 // teste de carga: desligado por padrão (ENABLE_LOAD_TEST). A página é só uma casca; o código dos robôs
@@ -412,6 +452,7 @@ io.on('connection', socket => {
       // T05: repetido por outro controle (etapa já mudou) = ignorado, sem erro
       ack && ack(done === false ? { ok: true, ignored: true } : { ok: true });
     } catch (e) {
+      if (e && e.userMessage) return ack && ack({ error: e.message }); // ex.: roleta sem nomes
       console.error(e); ack && ack({ error: 'Falha ao executar a ação.' });
     }
   });
@@ -432,6 +473,15 @@ io.on('connection', socket => {
     ack(s.answer(socket, optionIds, trocas));
   });
 
+  // 5.0: ações do celular nas dinâmicas do evento (votar na opinião, ...)
+  socket.on('hz', ({ type, data } = {}, ack) => {
+    if (typeof ack !== 'function') return;
+    const s = socket.data.code && sessions.get(socket.data.code);
+    if (!s || !socket.data.pid) return ack({ error: 'Você não está em uma sala.' });
+    if (s.kind !== 'event') return ack({ error: 'Ação desconhecida.' });
+    ack(s.playerAction(socket, String(type), data));
+  });
+
   socket.on('disconnect', () => {
     const s = socket.data.code && sessions.get(socket.data.code);
     if (s) s.detach(socket);
@@ -441,7 +491,7 @@ io.on('connection', socket => {
 
 // os testes importam o módulo e sobem o servidor numa porta livre
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`KaHiro ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
+  server.listen(PORT, () => console.log(`Hirozilla ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
     (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
 }
 // controlQrsForTest: o mapa dos QR do controle, só para os testes conferirem uso único e validade (roles.test.js)

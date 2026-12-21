@@ -8,6 +8,7 @@
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/play.css">
+<link rel="stylesheet" href="/css/hz.css">
 </head>
 <body class="play">
 <script>
@@ -24,6 +25,7 @@ document.getElementById('themeColor').content = getComputedStyle(document.docume
 <script src="/js/branding.js"></script>
 <script src="/js/common.js"></script>
 <script src="/js/play-ui.js"></script>
+<script src="/js/hz.js"></script>
 <script>
 const root = $('#root');
 let code = (location.pathname.match(/^\/j\/([A-Za-z0-9]+)/) || [])[1];
@@ -32,7 +34,7 @@ const key = c => 'quiz_p_' + c;
 const saved = c => { try { return JSON.parse(localStorage.getItem(key(c)) || 'null'); } catch { return null; } };
 const remember = (c, d) => { try { d ? localStorage.setItem(key(c), JSON.stringify(d)) : localStorage.removeItem(key(c)); } catch {} };
 
-let socket = null, ui = null, joined = false;
+let socket = null, ui = null, joined = false, isEvent = false, evMode = false;
 // tema atual do quiz (4.2): usado nas mensagens (removido, encerrado, reconectando) e guardado junto do token
 let brandNow = null;
 const brandOf = b => (b && Branding.activeFor(b, 'entry') ? b : null);
@@ -45,7 +47,7 @@ const keepBrand = b => {
 function screenCode(err) {
   Branding.apply(document.body, null); // tela de código: ainda não se sabe o quiz, sempre o tema padrão
   root.innerHTML = `<div class="pv-main"><div class="pv-card pv-center">
-    <div class="logo pv-brand"><span class="sr-only">KaHiro</span><span class="wm" aria-hidden="true"><span class="wm-ka">Ka</span><span class="wm-hiro">Hiro</span><span class="wm-q">?</span></span></div>
+    <div class="logo pv-brand"><span class="sr-only">Hirozilla</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/favicon.svg" alt="" width="36" height="36"><span class="wm-hiro">Hiro</span><span class="wm-zilla">zilla</span></span></div>
     <h1>Entrar no quiz</h1><p class="muted">Digite o código exibido na tela</p>
     <form id="f"><label for="c" class="sr-only">Código da sala</label>
     <input class="code-input" id="c" type="text" maxlength="9" autocomplete="off" autocapitalize="characters" placeholder="CÓDIGO" required>
@@ -70,7 +72,9 @@ async function screenName(err) {
   const brand = brandOf(info.branding);
   brandNow = brand;
   Branding.apply(document.body, brand, { image: false });
-  if (info.phase === 'ended') return message('🏁', 'Este quiz já foi encerrado.', 'Obrigado pelo interesse!');
+  if (info.phase === 'ended') return message('🏁', info.event ? 'Este evento já foi encerrado.' : 'Este quiz já foi encerrado.', 'Obrigado pelo interesse!');
+  isEvent = !!info.event;
+  if (isEvent) return eventNameScreen(info, err);
   root.innerHTML = `<div class="pv-main">${Branding.logoHtml(brand, 'pv-logo')}<div class="pv-card pv-center">
     ${info.coverImage ? `<img class="pv-cover" src="${esc(info.coverImage)}" alt="">` : ''}
     <div class="muted small">Sala ${esc(info.code)}</div>
@@ -99,13 +103,20 @@ async function screenName(err) {
 // mensagens (encerrado, removido, reconectando): no tema do quiz quando ele é conhecido (4.2, C06), nunca com o logo do produto
 function message(emoji, title, sub) {
   Branding.apply(document.body, brandNow, { image: false });
+  evLastHtml = '';
   root.innerHTML = `<div class="pv-main pv-center" role="status"><div style="font-size:3rem" aria-hidden="true">${emoji}</div><div class="pv-big">${esc(title)}</div><div class="pv-sub">${esc(sub || '')}</div></div>`;
 }
 
 function connect(creds) {
   if (!socket) {
     socket = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 4000 });
-    socket.on('state', v => { if (!ui) ui = createPlayUI(root, { onAnswer, onBrand: keepBrand }); ui.render(v); });
+    socket.on('state', v => {
+      // 5.0: evento do Hirozilla. O quiz do roteiro usa a tela de quiz de sempre; as outras etapas, as telas do evento.
+      if (v.ev && !QUIZ_ASKING.has(v.phase)) { if (ui) { ui.destroy(); ui = null; } evMode = true; return renderEvent(v); }
+      if (evMode) { evMode = false; evLastHtml = ''; root.innerHTML = ''; root.className = 'pv'; }
+      if (!ui) ui = createPlayUI(root, { onAnswer, onBrand: keepBrand });
+      ui.render(v);
+    });
     socket.on('kicked', () => { remember(code, null); joined = false; socket.disconnect(); message('🚫', 'Você foi removido da sessão', 'Fale com o apresentador se achar que foi um engano.'); });
     socket.on('disconnect', () => { if (joined) $('#conn').classList.remove('hidden'); });
     socket.on('connect', () => {
@@ -156,6 +167,96 @@ function onAnswer(ids, trocas) {
     socket.emit('answer', { optionIds: ids, trocas }, r => { clearTimeout(t); resolve(r); });
   });
 }
+
+// ---------------- 5.0: telas do participante no evento do Hirozilla
+const QUIZ_ASKING = new Set(['question', 'reveal', 'leaderboard']);
+const SEAL = () => `<div class="seal" aria-hidden="true">${HZ.logo()}</div>`;
+function eventNameScreen(info, err) {
+  Branding.apply(document.body, null);
+  evLastHtml = '';
+  root.className = 'hz-root';
+  root.innerHTML = `<div class="hz-p"><header>${HZ.wordmark()}</header><main><div class="md">
+    <p class="muted small">Sala ${esc(fmtCode(info.code))}</p><h1>${esc(info.title)}</h1>
+    ${info.locked ? '<p class="pv-err">A entrada de novos participantes está bloqueada.</p>' : `
+    <form id="f" style="display:grid;gap:.8rem;width:100%;text-align:left"><div><label for="n">Como quer ser chamado?</label>
+      <input id="n" type="text" maxlength="24" autocomplete="nickname" enterkeyhint="go" placeholder="Seu apelido" required></div>
+      <p class="pv-err" id="err" role="alert">${esc(err || '')}</p>
+      <button class="primary big" id="go" style="justify-content:center;background:var(--hz-red);border-color:var(--hz-red)">Entrar na sala</button>
+      <p class="muted small">Use só um apelido. Não pedimos nome completo, e-mail nem telefone.</p></form>`}
+  </div></main></div>`;
+  const f = $('#f');
+  if (!f) return;
+  try { $('#n').value = localStorage.getItem('quiz_last_name') || ''; } catch {}
+  $('#n').focus();
+  f.onsubmit = e => {
+    e.preventDefault();
+    const name = $('#n').value.trim();
+    if (name.length < 2) { $('#err').textContent = 'Use um apelido com pelo menos 2 letras.'; return; }
+    $('#go').disabled = true; $('#go').textContent = 'Entrando…';
+    try { localStorage.setItem('quiz_last_name', name); } catch {}
+    connect({ name });
+  };
+}
+// extensões por dinâmica (opinião e roleta)
+const HZP = { screens: {}, keep: {} };
+let evLastHtml = '', evView = null;
+function renderEvent(v) {
+  evView = v;
+  root.className = 'hz-root';
+  Branding.apply(document.body, null);
+  const md = (h, p, x = '') => `<div class="md">${h ? `<h1>${h}</h1>` : ''}${p ? `<p>${p}</p>` : ''}${x}</div>`;
+  const prizes = (v.me.prizes || []).length ? `<div class="prizes"><p>Mostre ${v.me.prizes.length === 1 ? 'este código' : 'estes códigos'} para retirar o brinde:</p>${v.me.prizes.map(w => `<p><b>${esc(w.prize || 'Brinde')}</b></p><p class="code">${esc(w.code)}</p>`).join('')}</div>` : '';
+  let body;
+  if (HZP.screens[v.phase]) body = HZP.screens[v.phase](v, { md, SEAL, prizes });
+  else if (v.phase === 'lobby') body = md(`Você está na sala, ${esc(v.me.name)}!`, 'Deixe esta página aberta. A dinâmica aparece aqui sozinha.', SEAL());
+  else if (v.phase === 'slide') body = md('Olhe para a apresentação', 'A próxima dinâmica aparece aqui.', SEAL() + prizes);
+  else if (v.phase === 'podium') body = v.me.rank ? md(`${v.me.rank}º lugar`, `${v.me.score != null ? `${Number(v.me.score).toLocaleString('pt-BR')} pontos, ` : ''}de ${v.me.of} ${v.me.of === 1 ? 'pessoa' : 'pessoas'}`, SEAL() + prizes) : md('Olhe para o telão 👀', 'Veja quem subiu ao pódio.', SEAL() + prizes);
+  else if (v.phase === 'ended') body = md('Obrigado por participar!', '', SEAL() + prizes);
+  else body = md('Olhe para a apresentação', '', SEAL());
+  const html = `<div class="hz-p"><header>${HZ.wordmark()}<span class="me">${esc(v.me.name)}</span></header><main>${body}</main></div>`;
+  // não recria a tela se nada mudou (não perde o foco nem o que está sendo digitado)
+  const key = (HZP.keep[v.phase] && HZP.keep[v.phase](v)) || html;
+  if (key !== evLastHtml) { root.innerHTML = html; evLastHtml = key; if (HZP.after && HZP.after[v.phase]) HZP.after[v.phase](v); }
+}
+// opinião (bloco 3): o voto é anônimo no telão e pode mudar até a votação encerrar
+HZP.screens.opinion = (v, { md }) => {
+  const st = v.ev.step, mine = v.me.vote;
+  if (st.closed) return md(esc(st.title), mine != null ? `Você votou <b>${esc(st.options[mine])}</b>. A votação foi encerrada.` : 'A votação foi encerrada. Olhe para a apresentação.', SEAL());
+  return `<div class="md"><h1>${esc(st.title)}</h1><div class="ops ${st.options.length === 2 ? 'two' : ''}" role="group" aria-label="Seu voto">${st.options.map((o, i) =>
+    `<button class="op" style="background:${HZ.OPINION_COLORS[i]}" data-hz="vote" data-v="${i}" aria-pressed="${mine === i}">${mine === i ? '<span aria-hidden="true">✓ </span>' : ''}${esc(o)}</button>`).join('')}</div>
+    <p class="muted" role="status">${mine != null ? `Voto registrado: <b>${esc(st.options[mine])}</b>. Você pode mudar até encerrar.` : 'Seu voto não aparece com o seu nome.'}</p></div>`;
+};
+// roleta (bloco 4): o celular só fica sabendo do resultado quando a roleta para
+HZP.screens.wheel = (v, { md, prizes }) => {
+  const st = v.ev.step;
+  if (st.spinning) return md('A roleta está girando…', 'Olhe para a tela.', SEAL());
+  if (v.me.won) {
+    const mine = (v.me.prizes || []).find(w => w.code === v.me.code) || {};
+    return md(st.source === 'brindes' ? 'Seu brinde saiu! 🎁' : 'Deu você! 🎉', mine.prize ? `<b>${esc(mine.prize)}</b>` : 'Mostre o código para retirar o brinde.', `<p class="code">${esc(v.me.code)}</p>` + SEAL());
+  }
+  const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : `Saiu: <b>${esc(st.last.result)}</b>.`) : 'Olhe para a tela.';
+  return md(esc(st.title || 'Sorteio'), last, SEAL() + prizes);
+};
+HZP.actions = HZP.actions || {};
+HZP.actions.vote = (val, btn) => {
+  const v = evView, st = v && v.ev.step;
+  if (!st || st.type !== 'opinion' || st.closed) return;
+  const before = v.me.vote, option = Number(val);
+  if (before === option) return;
+  v.me.vote = option; // mostra na hora; volta atrás se o servidor recusar
+  renderEvent(v);
+  socket.timeout(8000).emit('hz', { type: 'vote', data: { step: st.id, option } }, (err, r) => {
+    if (err || !r || r.error) {
+      if (evView === v) { v.me.vote = before; renderEvent(v); }
+      toast((r && r.error) || 'Sem conexão. Tente de novo.', true);
+    }
+  });
+};
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-hz]');
+  if (b && !b.disabled && HZP.actions && HZP.actions[b.dataset.hz]) HZP.actions[b.dataset.hz](b.dataset.v, b);
+});
 
 if (!code) screenCode();
 // [Should] ao recarregar com a sala em andamento, "Reconectando…" já sai no tema guardado junto do token (sem piscar o padrão)

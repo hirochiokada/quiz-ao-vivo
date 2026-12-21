@@ -1,10 +1,21 @@
-# KaHiro
+# Hirozilla
 
-Quiz interativo em tempo real (até a versão 3.3 o produto se chamava "Quiz ao Vivo" e, da 4.0 à 4.3, "QuizHiro"; o nome técnico `quiz-ao-vivo` continua no repositório, no pacote, na imagem Docker e no endereço do Render). O apresentador projeta o QR Code e até **250 participantes** entram pelo celular, sem precisar de conta, e respondem ao vivo.
+Eventos ao vivo com slides, opinião, quiz e roleta de sorteio (até a versão 3.3 o produto se chamava "Quiz ao Vivo", da 4.0 à 4.3 "QuizHiro" e na 4.4 "KaHiro"; o nome técnico `quiz-ao-vivo` continua no repositório, no pacote, na imagem Docker e no endereço do Render). O apresentador projeta o QR Code e até **250 participantes** entram pelo celular, sem precisar de conta, só com um apelido.
 
 Stack: Node.js 18+ · Express · Socket.IO (WebSocket) · front-end em HTML/JS puro, sem etapa de build.
 
 **O servidor não grava nada em disco.** Os quizzes (com as imagens, já reduzidas) e os resultados ficam salvos no navegador do apresentador; para trocar de computador, use **⬇ Backup / ⬆ Restaurar backup** em /admin. Por isso o app roda em hospedagens gratuitas, cujo disco é apagado (ex.: Render Free).
+
+## Eventos (5.0)
+
+Em /admin, **Seus eventos › + Novo evento** abre a página **Montar**: o evento é um roteiro de etapas (Slide, Opinião, Quiz e Roleta) que se cria, reordena, duplica e exclui, e que salva sozinho neste navegador. **Apresentar** abre o **Ao vivo**: telão e controle na mesma janela (compartilhe no Teams e use **Ampliar**), um botão **Avançar** (ou →, Espaço, passador de slides) e o roteiro para voltar ou pular. O controle também vai para o celular (**📱 Controle no celular**).
+
+- **Slides:** capa, texto, imagem e vídeo, desenhados no navegador do apresentador (nunca passam pelo servidor; imagens, vídeos e páginas do PDF ficam no IndexedDB). **Importar PowerPoint (salvo em PDF)** transforma cada página num slide de imagem.
+- **Opinião:** Sim/Não ou Concordo/Discordo, com "Em dúvida" opcional; anônima no telão, sem pontos.
+- **Quiz:** o quiz de sempre como etapa, com pódio e **Dar brinde aos três**.
+- **Roleta:** sorteia pessoas da sala, uma lista (colada ou de um .xlsx/.csv) ou o brinde de um ganhador. O servidor sorteia antes da animação; quem ganha vê um código HZ-NNNN no celular. Os ganhadores vão para o controle, Resultados e Excel.
+- **Convite:** QR Code, código, WhatsApp, Teams e link na sala de espera do Ao vivo.
+- **Backup do evento** (em Seus eventos) leva os slides junto; **Importar evento** traz para outro navegador.
 
 ## Rodando localmente
 

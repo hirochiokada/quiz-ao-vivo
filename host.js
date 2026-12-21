@@ -59,6 +59,7 @@ const conn = on => { const c = $('#conn'); if (c) c.classList.toggle('hidden', !
 const room = openLiveRoom({
   code, role: SIMPLE ? 'simple' : 'display', interactive: SIMPLE,
   onState: s => {
+    if (s.ev) return location.replace(`/admin/ao-vivo/${code}${DISPLAY ? '?telao=1' : ''}`); // 5.0: sala de evento
     conn(false);
     fsHintVisible(true);
     const prevPhase = S && S.phase, prevIdx = S && S.question && S.question.index, prevPaused = S && S.paused;

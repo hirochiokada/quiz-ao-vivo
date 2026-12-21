@@ -124,7 +124,7 @@ const cellHasValue = cellXml => /<v>[^<]+<\/v>|<t[^>]*>[^<]*\S[^<]*<\/t>/.test(c
 // com valor (no máximo 20 células), porque aqui ainda não se sabe quais colunas são conhecidas: o leitor decide
 // depois se há pergunta além do limite (erro "Linha N: o limite é de 200 perguntas"), sem perder nada em silêncio.
 // Para quando as 20 colunas já têm valor depois da 201, no fim da aba ou no teto (aí `budget.incomplete`).
-async function trimSheet(entry, budget) {
+async function trimSheet(entry, budget, maxRow = MAX_ROW) {
   let xml = '', head = null, pos = 0, rowNo = 0, done = false;
   const rows = [];
   const beyond = new Map(); // coluna -> { row, xml }
@@ -154,7 +154,7 @@ async function trimSheet(entry, budget) {
       const m = /\br="(\d+)"/.exec(xml.slice(r, gt + 1));
       rowNo = m ? Number(m[1]) : rowNo + 1;
       pos = stop;
-      if (rowNo <= MAX_ROW) rows.push(trimRowCells(row, rowNo));
+      if (rowNo <= maxRow) rows.push(trimRowCells(row, rowNo));
       else {
         for (const c of rowCells(row, rowNo)) if (!beyond.has(c.col) && cellHasValue(c.xml)) beyond.set(c.col, { row: rowNo, xml: c.xml });
         if (beyond.size >= MAX_COL) return true;
@@ -209,7 +209,7 @@ function buildZip(files) {
 const KEEP = /^(\[Content_Types\]\.xml|_rels\/\.rels|xl\/workbook\.xml|xl\/_rels\/workbook\.xml\.rels|xl\/sharedStrings\.xml|xl\/styles\.xml)$/;
 const SHEET = /^xl\/worksheets\/sheet\d+\.xml$/;
 
-async function loadLimitedWorkbook(buf) {
+async function loadLimitedWorkbook(buf, maxRow = MAX_ROW) {
   if (!Buffer.isBuffer(buf) || buf.length === 0) throw new SheetFileError(400, MSG.unreadable);
   if (buf.length > MAX_BYTES) throw new SheetFileError(413, MSG.big);
   // .xls (OLE), .csv e outros formatos: reconhecidos pelo conteúdo, não pela extensão
@@ -228,7 +228,7 @@ async function loadLimitedWorkbook(buf) {
   const files = [];
   for (const e of entries) {
     if (SHEET.test(e.name)) {
-      files.push([e.name, await trimSheet(e, budget)]);
+      files.push([e.name, await trimSheet(e, budget, maxRow)]);
     } else if (KEEP.test(e.name)) {
       let text = '';
       const { capped } = await inflateText(e, budget, t => { text += t; });
@@ -394,7 +394,7 @@ async function readQuestionsSheet(buf) {
 // ---------------------------------------------------------------- modelo para baixar (CX §4)
 async function buildTemplate() {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'KaHiro';
+  wb.creator = 'Hirozilla';
   wb.views = [{ activeTab: 0, firstSheet: 0 }];
   const bold = { bold: true };
 
@@ -422,7 +422,7 @@ async function buildTemplate() {
   u.getColumn(1).alignment = { wrapText: true, vertical: 'top' };
   [
     'Como montar o quiz durante a reunião',
-    '1. No dia da reunião, crie o quiz no KaHiro (só o título basta) e clique em Abrir sala. Coloque o QR Code e o código no seu slide. A sala vale por 24 h.',
+    '1. No dia da reunião, crie o quiz no Hirozilla (só o título basta) e clique em Abrir sala. Coloque o QR Code e o código no seu slide. A sala vale por 24 h.',
     '2. Deixe o telão aberto até o fim da reunião. As pessoas podem entrar na sala quando quiserem.',
     '3. Escreva uma pergunta por linha na aba Perguntas, a partir da linha 2. Não mude a linha 1. Apague as 2 linhas de exemplo.',
     '4. Obrigatórios: Pergunta, A, B e Correta. Em Correta, use a letra certa (B) ou várias letras se houver mais de uma certa (A,C). Tempo e Pontos podem ficar vazios (20 s e 1000 pontos).',
@@ -458,4 +458,61 @@ async function buildTemplate() {
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-module.exports = { readQuestionsSheet, buildTemplate, SheetFileError, MSG, MAX_BYTES, colLetters };
+// ---------------------------------------------------------------- lista de nomes ou brindes da roleta (5.0)
+// .xlsx (1ª aba) ou .csv. Coluna "Nome" (ou Participante, Brinde, Prêmio) se existir na linha 1; senão a primeira coluna.
+// Só a lista volta para o navegador; nada é guardado aqui.
+const LIST_MAX = 1000;
+const LIST_HEAD = /^(nomes?|participantes?|brindes?|premios?|pessoas?)$/;
+function csvRows(text) {
+  text = text.replace(/^\uFEFF/, '');
+  const first = text.split(/\r?\n/, 1)[0] || '';
+  const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : first.includes('\t') && !first.includes(',') ? '\t' : ',';
+  const rows = [];
+  let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length && rows.length <= LIST_MAX + 1; i++) {
+    const ch = text[i];
+    if (q) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (ch === '"') q = false; else cell += ch;
+    } else if (ch === '"' && !cell) q = true;
+    else if (ch === sep) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+function pickColumn(rows) {
+  const head = (rows[0] || []).map(fold);
+  const c = head.findIndex(h => LIST_HEAD.test(h));
+  const col = c >= 0 ? c : 0;
+  const out = [];
+  rows.forEach((r, i) => {
+    if (i === 0 && c >= 0) return; // cabeçalho
+    const v = String(r[col] == null ? '' : r[col]).replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (v && !(i === 0 && LIST_HEAD.test(fold(v)))) out.push(v);
+  });
+  return { items: out.slice(0, LIST_MAX), more: out.length > LIST_MAX, column: c >= 0 ? (rows[0][c] || '').trim() : null };
+}
+async function readNameList(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length === 0) throw new SheetFileError(400, 'O arquivo está vazio.');
+  if (buf.length > MAX_BYTES) throw new SheetFileError(413, 'O arquivo passa de 1 MB. Deixe só a coluna dos nomes e envie de novo.');
+  const zip = buf.length >= 4 && u32(buf, 0) === 0x04034b50;
+  if (!zip) {
+    if (buf.length >= 8 && buf.readUInt32BE(0) === 0xd0cf11e0) throw new SheetFileError(415, 'Este é um Excel antigo (.xls). Salve como .xlsx ou .csv e envie de novo.');
+    const text = buf.toString('utf8');
+    if (/[\u0000-\u0008]/.test(text.slice(0, 2000))) throw new SheetFileError(415, 'Use uma planilha do Excel (.xlsx) ou um arquivo .csv.');
+    return pickColumn(csvRows(text));
+  }
+  const { wb } = await loadLimitedWorkbook(buf, LIST_MAX + 1);
+  const ws = wb.worksheets[0];
+  if (!ws) throw new SheetFileError(400, MSG.unreadable);
+  const rows = [];
+  for (let r = 1; r <= Math.min(ws.rowCount, LIST_MAX + 1); r++) {
+    const row = ws.getRow(r), cells = [];
+    for (let c = 1; c <= MAX_COL; c++) cells.push(cellText(row.getCell(c).value));
+    rows.push(cells);
+  }
+  return pickColumn(rows);
+}
+
+module.exports = { readNameList, readQuestionsSheet, buildTemplate, SheetFileError, MSG, MAX_BYTES, colLetters };

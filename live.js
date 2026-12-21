@@ -7,8 +7,9 @@
 // Quem usa decide o que mostrar pelos callbacks (o telão não mostra nenhum aviso de operação, T03).
 
 // etapa atual: o servidor ignora um comando pedido para uma etapa que já passou (inclui o sessionId: "Reiniciar")
-const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1, sessionId: st.sessionId });
-const PHASED_ACTIONS = ['next', 'closeQuestion', 'pause', 'resume', 'end', 'restart'];
+// 5.0: no evento, a etapa do roteiro também entra (Avançar repetido não pula uma etapa)
+const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1, sessionId: st.sessionId, ...(st.ev ? { step: st.ev.cur, sub: st.ev.sub || '' } : {}) });
+const PHASED_ACTIONS = ['next', 'closeQuestion', 'pause', 'resume', 'end', 'restart', 'prev', 'goto', 'opinionShow'];
 // M1 (aceito pelo PM): os logins ficam só na memória do servidor. Depois de um reinício, quem restaura é o notebook,
 // e só depois que o apresentador entrar de novo lá com a senha.
 const RESTART_WAIT_MSG = 'O servidor reiniciou. A sala volta assim que o apresentador entrar de novo no notebook (controle ou telão), com a senha.';
@@ -160,7 +161,19 @@ function openLiveRoom(o) {
   }
 
   // As imagens não vão na cópia (ocupariam muito espaço): vêm do quiz salvo neste navegador, pelo id da pergunta.
+  // 5.0: evento. As imagens dos quizzes vêm dos quizzes salvos neste navegador (pelo quizRef de cada etapa).
+  function eventWithLocalImages(snap) {
+    const s = JSON.parse(JSON.stringify(snap));
+    const imgs = ref => { const q = ref && QuizStore.get(ref); return new Map((q && q.questions || []).map(x => [x.id, x.image])); };
+    const fix = (quiz, ref) => { if (!quiz) return; const m = imgs(ref); quiz.coverImage = null; (quiz.questions || []).forEach(q => { q.image = q.image ? m.get(q.id) || null : null; }); };
+    const steps = s.ev && Array.isArray(s.ev.steps) ? s.ev.steps : [];
+    steps.forEach(st => { if (st.type === 'quiz') fix(st.quiz, st.quizRef); });
+    const cur = steps[s.cur];
+    fix(s.quiz, cur && cur.type === 'quiz' ? cur.quizRef : null);
+    return s;
+  }
   function withLocalImages(snap) {
+    if (snap && snap.kind === 'event') return eventWithLocalImages(snap);
     const rec = LiveStore.get(code);
     const local = rec && rec.quizId ? QuizStore.get(rec.quizId) : null;
     const byId = new Map((local && local.questions || []).map(q => [q.id, q.image]));

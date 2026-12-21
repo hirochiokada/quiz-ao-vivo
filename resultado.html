@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resultado do evento · Hirozilla</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/hz.css">
+</head>
+<body class="presenter-area">
+<header class="topbar"><div class="inner">
+  <a class="logo hz-home" href="/admin" id="home"></a>
+  <div class="grow"></div>
+  <a class="btn ghost small" href="/admin">Voltar aos eventos</a>
+</div></header>
+
+<main class="container hz-res" id="main"><p class="muted">Carregando…</p></main>
+<footer class="app-footer" id="appVersion"></footer>
+
+<script src="/js/contrast.js"></script>
+<script src="/js/branding.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/hz.js"></script>
+<script>
+// Hirozilla 5.0: resultado de um evento (salvo neste navegador ao encerrar). Resumo por dinâmica, ganhadores e Excel.
+if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
+$('#home').innerHTML = HZ.wordmark();
+fetch('/api/version').then(r => r.json()).then(v => { $('#appVersion').textContent = `Hirozilla ${v.version}`; }).catch(() => {});
+
+const sid = decodeURIComponent(location.pathname.split('/').pop());
+const r = ResultStore.list().find(x => x.sessionId === sid);
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+const fmt = t => (t ? new Date(t).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+const bar = (label, v, total, color) => `<div class="hz-rb"><span>${esc(label)}</span><div><i style="width:${total ? Math.round(v * 100 / total) : 0}%;background:${color}"></i></div><b>${v} <small>(${total ? Math.round(v * 100 / total) : 0}%)</small></b></div>`;
+
+function stepBody(s, i) {
+  if (s.type === 'opinion') {
+    const o = s.opinion;
+    if (!o) return '<p class="muted">Não foi ao ar.</p>';
+    const total = o.counts.reduce((a, b) => a + b, 0);
+    return `<p class="small muted" style="margin:0">${plural(total, 'voto', 'votos')} · anônima</p>` + o.options.map((x, j) => bar(x, o.counts[j], total, HZ.OPINION_COLORS[j])).join('');
+  }
+  if (s.type === 'quiz') {
+    const q = s.quiz;
+    if (!q || !q.participants.length) return '<p class="muted">Ninguém respondeu.</p>';
+    return `<p class="small muted" style="margin:0">${plural(q.participants.length, 'pessoa respondeu', 'pessoas responderam')} · ${plural(q.questions.length, 'pergunta', 'perguntas')}</p>
+      <ol class="hz-rank">${q.participants.slice(0, 5).map(p => `<li><span>${p.rank}º</span><span>${esc(p.name)}</span><b>${Number(p.score).toLocaleString('pt-BR')}</b></li>`).join('')}</ol>`;
+  }
+  if (s.type === 'wheel') {
+    const wins = (r.winners || []).filter(w => w.origin === `Roleta: ${s.title || 'sorteio'}` || w.origin === `Roleta: ${s.title || 'brindes'}`);
+    return `<p class="small muted" style="margin:0">${s.draws ? plural(s.draws, 'sorteio', 'sorteios') : 'Sem sorteio'}</p>${wins.length ? `<p style="margin:0">${wins.map(w => `<b>${esc(w.name)}</b>${w.prize ? ` (${esc(w.prize)})` : ''}`).join(', ')}</p>` : ''}`;
+  }
+  return '';
+}
+
+function render() {
+  if (!r) {
+    $('#main').innerHTML = '<div class="card empty">Resultado não encontrado neste navegador. Os resultados ficam salvos no computador em que o evento foi apresentado. <a href="/admin">Voltar</a></div>';
+    return;
+  }
+  document.title = `${r.eventTitle || r.quizTitle} · Resultado · Hirozilla`;
+  const steps = r.steps || [];
+  const slides = steps.filter(s => s.type === 'slide').length;
+  const dyn = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.type !== 'slide');
+  const wins = r.winners || [];
+  $('#main').innerHTML = `
+    <div class="row between" style="gap:.6rem;align-items:flex-start">
+      <div><h1 style="margin:0">${esc(r.eventTitle || r.quizTitle)}</h1>
+        <p class="muted" style="margin:.3rem 0 0">${fmt(r.startedAt)} · sala ${esc(fmtCode(r.code))} · ${plural(r.participants.length, 'participante', 'participantes')} · ${plural(slides, 'slide', 'slides')}</p></div>
+      <div class="row" style="gap:.5rem"><button class="primary" data-x="xlsx">⬇ Excel</button><button data-x="csv">⬇ CSV</button></div>
+    </div>
+    <section class="card" style="margin-top:1.2rem"><h2 style="margin-top:0">Ganhadores (${wins.length})</h2>
+      ${wins.length ? `<div style="overflow:auto"><table class="hz-wins"><thead><tr><th>Nome</th><th>Brinde</th><th>Origem</th><th>Código</th></tr></thead><tbody>${wins.map(w =>
+        `<tr><td><b>${esc(w.name)}</b></td><td>${w.prize ? esc(w.prize) : '<span class="pend">a definir</span>'}</td><td>${esc(w.origin)}</td><td class="c">${esc(w.code)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0">Nenhum sorteio nem brinde neste evento.</p>'}
+    </section>
+    <h2 style="margin:1.6rem 0 .6rem">Resumo por dinâmica</h2>
+    <div class="hz-res-grid">${dyn.map(({ s, i }) => `<section class="card"><div class="row" style="gap:.5rem;flex-wrap:nowrap">${HZ.ic(s.type)}<h3 style="margin:0" class="grow">${esc(s.title || HZ.TYPES[s.type].name)}</h3><span class="muted small">etapa ${i + 1}</span></div>
+      <div style="display:grid;gap:.5rem;margin-top:.6rem">${stepBody(s, i)}</div></section>`).join('') || '<p class="muted">Este evento só teve slides.</p>'}</div>
+    <details class="card" style="margin-top:1.2rem"><summary>Participantes (${r.participants.length})</summary><p style="margin:.6rem 0 0">${r.participants.map(p => esc(p.name)).join(', ') || '—'}</p></details>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-x]');
+  if (b && r) downloadPost('/api/export.' + b.dataset.x, r, 'evento.' + b.dataset.x);
+});
+render();
+</script>
+</body>
+</html>
