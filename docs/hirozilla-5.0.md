@@ -120,3 +120,13 @@ Evoluir o KaHiro 4.4 para o Hirozilla: um roteiro único com slides e dinâmicas
 - Bloco 5: resultado de evento em /admin/resultado/:sessão, com ganhadores, resumo por dinâmica e o mesmo Excel/CSV.
 - Bloco 5: versão 5.0.0; quizzes, backups e resultados da 4.4 continuam abrindo.
 - Bloco 5: no celular (até 640px) os títulos de seção ficam acima dos botões.
+
+## 5.1 (branch hirozilla-5.1)
+
+Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2) nuvem de palavras com aprovação; (3) intervalo com relógio; (4) corrida das boias com avatares no intervalo, com o nome de quem corre; (5) visual do período.
+
+### Decisões de execução (5.1)
+
+- Bloco 1: "Mostrar QR no telão" no controle (notebook e celular) põe o QR e o código num canto do telão em qualquer etapa, até esconder; some sozinho se as entradas forem bloqueadas. O celular do participante não recebe nada disso.
+- Bloco 1: permanecer na sala já existia: o celular guarda o lugar por sala; fechar e abrir o link ou o QR de novo volta como a mesma pessoa, com pontos e brindes. Nome repetido continua recusado.
+- Bloco 1: não há "entrar como Ana" para quem trocou de aparelho ou navegador: isso deixaria alguém pegar o lugar (e o brinde) de outra pessoa. Se precisar, o apresentador remove o nome antigo.

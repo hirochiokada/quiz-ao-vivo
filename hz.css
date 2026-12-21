@@ -113,6 +113,13 @@ body.hz-remote .hz-ctl .pri { position: sticky; top: .5rem; z-index: 2; }
 .stage .join { display: flex; gap: 5cqw; align-items: center; flex: 1; }
 .stage .join .qr { width: 27cqw; flex: none; background: #fff; border-radius: 1.5cqw; padding: 1cqw; border: .3cqw solid #ececf2; }
 .stage .join .qr svg { width: 100%; height: auto; display: block; }
+/* 5.1: QR por cima da etapa (canto inferior direito, sem cobrir o título) */
+.stage .joinov { position: absolute; right: 2cqw; bottom: 2cqw; z-index: 5; display: flex; gap: 1.4cqw; align-items: center; background: #fff; color: #14142b; border-radius: 1.6cqw; padding: 1.2cqw 1.8cqw 1.2cqw 1.2cqw; box-shadow: 0 .6cqw 2.4cqw rgba(0,0,0,.28); }
+.stage .joinov .qr { width: 13cqw; flex: none; }
+.stage .joinov .qr svg { width: 100%; height: auto; display: block; }
+.stage .joinov p { margin: 0; font-size: 1.7cqw; font-weight: 700; }
+.stage .joinov .url { font-weight: 600; font-size: 1.5cqw; }
+.stage .joinov .cd { font-size: 3.4cqw; letter-spacing: .06em; font-weight: 800; }
 .stage .join b.cd { display: block; font-size: 8.5cqw; line-height: 1.1; letter-spacing: .04em; }
 .stage .join .url { font-weight: 700; font-size: 3cqw; overflow-wrap: anywhere; }
 .stage .corner-logo { position: absolute; right: 3cqw; bottom: 3cqw; width: 11cqw; }

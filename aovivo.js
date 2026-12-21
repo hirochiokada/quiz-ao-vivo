@@ -146,7 +146,17 @@ function patchStage() {
   $$('.ppl', stage).forEach(e => { e.textContent = S.connected === 1 ? 'pessoa' : 'pessoas'; });
   const t = $('.timer', stage);
   if (t) updateTimer();
+  joinOverlay();
   if (HZ_LIVE.patch && HZ_LIVE.patch[S.phase]) HZ_LIVE.patch[S.phase]();
+}
+// 5.1: QR da sala por cima da etapa, para quem chega atrasado (o lobby e o fim já têm o próprio)
+function joinOverlay() {
+  const on = !!S.ev.showJoin && S.phase !== 'lobby' && S.phase !== 'ended' && !S.locked;
+  let o = $('.joinov', stage);
+  if (!on) { if (o) o.remove(); return; }
+  const html = `<div class="qr" aria-hidden="true">${qrSvg || ''}</div><div><p>Entre na sala</p><p class="url">${esc(joinHost())}</p><b class="cd">${esc(fmtCode(code))}</b></div>`;
+  if (!o) { o = document.createElement('div'); o.className = 'joinov'; stage.appendChild(o); }
+  if (o.dataset.h !== html) { o.innerHTML = html; o.dataset.h = html; }
 }
 function lobbyHtml() {
   return `<div class="sc"><div class="sTop"><span>${esc(S.ev.title)}</span><span></span></div><div class="join"><div class="qr" aria-hidden="true">${qrSvg || ''}</div>
@@ -221,7 +231,8 @@ function renderCtl() {
   if (HZ_LIVE.ctl[S.phase] && S.phase !== 'podium') x += HZ_LIVE.ctl[S.phase]();
   const roteiro = `<div><h3 style="margin-bottom:.3rem">Roteiro</h3><div class="hz-steps">${steps().map((y, i) => `<button data-a="jump" data-v="${i}" ${i === S.ev.cur ? 'aria-current="step"' : ''}>${HZ.ic(y.type)}<span class="t">${esc(label(y))}</span><small>${i === S.ev.cur ? 'no ar' : y.done ? 'feito' : ''}</small></button>`).join('')}</div></div>`;
   const people = `<details><summary>Participantes (${S.total})</summary><div style="display:grid;gap:.3rem;margin-top:.5rem;max-height:30vh;overflow:auto">${S.participants.map(p => `<div class="row" style="gap:.4rem;flex-wrap:nowrap"><span class="grow" style="overflow-wrap:anywhere">${p.connected ? '' : '<span title="desconectado">⚪ </span>'}${esc(p.name)}</span><button class="small ghost" data-a="kick" data-v="${esc(p.id)}" aria-label="Remover ${esc(p.name)}">Remover</button></div>`).join('') || '<p class="muted small" style="margin:0">Ninguém entrou ainda.</p>'}</div></details>`;
-  const foot = `<div class="row" style="gap:.5rem">${S.phase !== 'ended' ? `<button class="small" data-a="lock">${S.locked ? '🔓 Liberar entradas' : '🔒 Bloquear entradas'}</button>` : ''}
+  const qrBtn = S.phase !== 'lobby' && S.phase !== 'ended' && !S.locked ? `<button class="small" data-a="showJoin" aria-pressed="${!!S.ev.showJoin}">${S.ev.showJoin ? '✕ Esconder QR do telão' : '▦ Mostrar QR no telão'}</button>` : '';
+  const foot = `<div class="row" style="gap:.5rem">${qrBtn}${S.phase !== 'ended' ? `<button class="small" data-a="lock">${S.locked ? '🔓 Liberar entradas' : '🔒 Bloquear entradas'}</button>` : ''}
     ${S.phase !== 'ended' && S.phase !== 'lobby' ? '<button class="small danger-outline" data-a="end">■ Encerrar evento</button>' : ''}
     ${S.phase === 'ended' ? '<button class="small" data-a="xlsx">⬇ Excel</button>' : ''}</div>`;
   setHtml(box, `${noticeHtml}<div class="row between" style="gap:.4rem"><h2>${esc(title)}</h2><span class="muted small">${plural(S.connected, 'pessoa', 'pessoas')}</span></div>
@@ -241,6 +252,7 @@ const A = {
   pause: () => act('pause'),
   resume: () => act('resume'),
   lock: () => act('lock', { locked: !S.locked }),
+  showJoin: () => act('showJoin', { on: !S.ev.showJoin }),
   async kick(v) {
     const p = S.participants.find(x => x.id === v);
     if (p && await confirmDialog(`${p.name} sai da sala e não consegue entrar de novo com este aparelho.`, 'Remover participante', true, { title: `Remover ${p.name}?`, icon: '✕' })) act('kick', { pid: v });

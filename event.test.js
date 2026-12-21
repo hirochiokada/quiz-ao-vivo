@@ -388,3 +388,24 @@ test('lista da roleta do Excel/CSV: coluna "Nome" se existir, senão a primeira;
   assert.strictEqual(many.items.length, 1000);
   assert.strictEqual(many.more, true);
 });
+
+test('5.1: QR no telão quando o apresentador quiser; o celular não recebe; volta com a cópia de segurança', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(makeEvent());
+  const ana = fakeSocket();
+  const r1 = s.join(ana, { name: 'Ana' });
+  s.action('next');
+  assert.strictEqual(s.hostView().ev.showJoin, false);
+  assert.strictEqual(s.action('showJoin', { on: true }), true);
+  assert.strictEqual(s.action('showJoin', { on: true }), false, 'repetido não muda nada');
+  assert.strictEqual(s.hostView().ev.showJoin, true);
+  assert.strictEqual(s.displayView().ev.showJoin, true);
+  assert.strictEqual(s.baseView('player').ev.showJoin, undefined);
+  const r = m.restore(roundTrip(s.snapshot())).session;
+  assert.strictEqual(r.showJoin, true);
+  // quem já está na sala volta com o mesmo token, sem virar outra pessoa
+  const again = fakeSocket();
+  const r2 = r.join(again, { token: r1.token });
+  assert.strictEqual(r2.ok, true); assert.strictEqual(r2.name, 'Ana'); assert.strictEqual(r.participants.size, 1);
+  assert.match(r.join(fakeSocket(), { name: 'ana' }).error, /já está em uso/);
+});

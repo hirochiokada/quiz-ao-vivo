@@ -109,6 +109,7 @@ class EventSession extends LiveSession {
     this.stepState = {};    // id da etapa -> estado da dinâmica (opinião, roleta)
     this.winners = [];
     this.excludeWinners = true;
+    this.showJoin = false;  // 5.1: QR da sala por cima de qualquer etapa, quando o apresentador quiser
   }
 
   _stepKey() { return `${this.sessionId}|${this.cur}|${this.phase}|${this.index}|${this._sub()}`; }
@@ -144,6 +145,7 @@ class EventSession extends LiveSession {
       case 'wheelList': return this.wheelSet({ names: payload.names, prizes: payload.prizes });
       case 'wheelExclude': { const on = !!payload.on; if (on === this.excludeWinners) return false; this.excludeWinners = on; this.pushHost(); return true; }
       case 'podiumPrize': return this.podiumPrize();
+      case 'showJoin': { const on = !!payload.on; if (on === this.showJoin) return false; this.showJoin = on; this.pushHost(); return true; }
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
         if (this.phase === 'lobby') return false;
@@ -489,7 +491,7 @@ class EventSession extends LiveSession {
   eventView(target) {
     const s = this.step;
     const v = { title: this.ev.title, cur: this.cur, total: this.ev.steps.length };
-    if (target !== 'player') { v.id = this.ev.id; v.sub = this._sub(); }
+    if (target !== 'player') { v.id = this.ev.id; v.sub = this._sub(); v.showJoin = this.showJoin; }
     if (s) {
       v.step = { id: s.id, type: s.type, title: s.type === 'slide' && target === 'player' ? '' : s.title };
       if (s.type === 'slide') v.step.kind = s.kind;
@@ -580,6 +582,7 @@ class EventSession extends LiveSession {
     snap.stepState = this._stateForSnapshot ? this._stateForSnapshot() : {};
     snap.winners = this.winners;
     snap.excludeWinners = this.excludeWinners;
+    snap.showJoin = this.showJoin;
     return snap;
   }
 
@@ -707,6 +710,7 @@ function restoreEvent(manager, snap) {
   s.cur = cur;
   if (phase === 'ended') s.endedAt = d.endedAt || Date.now();
   s.excludeWinners = snap.excludeWinners !== false;
+  s.showJoin = !!snap.showJoin;
   s.quizRuns = sanitizeRuns(snap.quizRuns, ev, d.participants);
   if (s._restoreState) s._restoreState(snap.stepState, d.participants);
   s.winners = sanitizeWinners(snap.winners, d.participants);
