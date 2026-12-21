@@ -148,3 +148,7 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Bloco 4: o servidor define a ordem de chegada antes da largada e guarda os 3 primeiros como ganhadores (Corrida: Intervalo, 1º lugar…); o celular só mostra o lugar e o código quando as boias chegam (12 s).
 - Bloco 4: depois da chegada o telão mostra o pódio com os avatares até o apresentador voltar para o relógio ou largar de novo.
 - Bloco 4: avatares e a última corrida voltam com a cópia de segurança; com movimento reduzido no sistema, as boias pulam direto para a chegada.
+- Bloco 5: o visual do período é escolhido em Montar, abaixo do nome do evento (Padrão, Natal, Carnaval, São João, Halloween); vale para o evento inteiro e não muda durante a apresentação.
+- Bloco 5: a época muda as cores do lago da corrida e libera o acessório da época (Gorro, Máscara, Chapéu de palha, Chapéu de bruxa), desenhos do protótipo; a foca do logo usa o mesmo acessório no telão, no celular e no editor.
+- Bloco 5: com época, o "Sortear outro" puxa mais vezes o acessório da época; sem época, o servidor troca "acessório da época" por "nada".
+- Bloco 5: eventos antigos abrem como Padrão.

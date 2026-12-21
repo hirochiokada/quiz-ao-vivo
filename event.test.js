@@ -552,3 +552,23 @@ test('5.1 corrida: avatar com nome, largada com até 10 boias, 3 ganhadores com 
   assert.strictEqual(r.stepState.b1.races, 1);
   assert.strictEqual(r.toResult().steps[0].races, 1);
 });
+
+test('5.1 visual do período: vai para o telão e o celular, acessório da época só com época', () => {
+  assert.strictEqual(normalizeEvent({ title: 'x', steps: [] }).season, 'padrao');
+  assert.strictEqual(normalizeEvent({ title: 'x', season: 'pascoa', steps: [] }).season, 'padrao');
+  const m = new SessionManager(fakeIo());
+  const av = { p: 'foca', c: '#ffd23f', b: '#2f6fec', e: 'feliz', a: 'epoca' };
+  const mk = (id, season) => {
+    const s = m.createEvent(normalizeEvent({ id, title: 'T', season, steps: [{ id: 'b1', type: 'break', title: 'Intervalo', min: 15 }] }));
+    const k = fakeSocket(); s.join(k, { name: 'Ana' }); s.action('next');
+    return { s, k };
+  };
+  const a = mk('eva', 'natal');
+  assert.strictEqual(a.s.hostView().ev.season, 'natal');
+  assert.strictEqual(a.s.viewFor(a.s.participants.get(a.k.data.pid)).ev.season, 'natal');
+  assert.strictEqual(a.s.playerAction(a.k, 'avatar', { av }).av.a, 'epoca');
+  const r = m.restore(roundTrip(a.s.snapshot())).session;
+  assert.strictEqual(r.ev.season, 'natal');
+  const b = mk('evb', 'padrao');
+  assert.strictEqual(b.s.playerAction(b.k, 'avatar', { av }).av.a, 'nada', 'sem época, vira "nada"');
+});

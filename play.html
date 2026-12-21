@@ -202,6 +202,7 @@ const HZP = { screens: {}, keep: {} };
 let evLastHtml = '', evView = null;
 function renderEvent(v) {
   evView = v;
+  HZ.setSeason(v.ev.season);
   root.className = 'hz-root';
   Branding.apply(document.body, null);
   const md = (h, p, x = '') => `<div class="md">${h ? `<h1>${h}</h1>` : ''}${p ? `<p>${p}</p>` : ''}${x}</div>`;
@@ -259,7 +260,7 @@ HZP.screens.break = (v, { md, prizes }) => {
 function avBuilder(st, running) {
   const a = avDraft.av, S = HZ.getSeason();
   const bt = (k, val, html, label) => `<button type="button" data-hz="avs" data-k="${k}" data-v="${esc(val)}" aria-label="${esc(label)}" aria-pressed="${a[k] === val}">${html}</button>`;
-  const acc = { ...HZ.AV_ACC, ...(S ? { epoca: S.name } : {}) };
+  const acc = { ...HZ.AV_ACC, ...(S ? { epoca: `${S.name} (${S.label})` } : {}) };
   return `<div class="md"><h1>Monte sua boia</h1>${running ? '<p class="muted">A corrida já largou. Monte a sua para a próxima.</p>' : '<p class="muted">Para a corrida das boias no telão.</p>'}
     <div class="hz-av">${HZ.avatar(a)}</div><button type="button" data-hz="avRand">🎲 Sortear outro</button>
     <div class="hz-avb">

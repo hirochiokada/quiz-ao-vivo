@@ -24,7 +24,7 @@ const HZ = (() => {
   let logoSeq = 0;
   function logo(label = 'Hirozilla') {
     const id = 'hzlc' + (++logoSeq);
-    return `<svg class="hz-logo-svg" viewBox="0 0 64 64" role="img" aria-label="${esc(label)}"><defs><clipPath id="${id}"><rect width="64" height="64" rx="14"/></clipPath></defs><g clip-path="url(#${id})"><rect width="64" height="64" fill="#ffd9a0"/><g transform="translate(5 9) scale(.54)">${seal}</g><path d="M0 64V44h10v-7h9v18h8v-6h10v6h8V40h10v9h9v15z" fill="#3a1420"/><path d="M3 48h3v3H3zM12 41h3v3h-3zM12 48h3v3h-3zM49 44h3v3h-3zM49 51h3v3h-3zM58 53h3v3h-3z" fill="#ffd23f"/></g></svg>`;
+    return `<svg class="hz-logo-svg" viewBox="0 0 64 64" role="img" aria-label="${esc(label)}"><defs><clipPath id="${id}"><rect width="64" height="64" rx="14"/></clipPath></defs><g clip-path="url(#${id})"><rect width="64" height="64" fill="#ffd9a0"/><g transform="translate(5 9) scale(.54)">${seal}${season ? season.svg : ''}</g><path d="M0 64V44h10v-7h9v18h8v-6h10v6h8V40h10v9h9v15z" fill="#3a1420"/><path d="M3 48h3v3H3zM12 41h3v3h-3zM12 48h3v3h-3zM49 44h3v3h-3zM49 51h3v3h-3zM58 53h3v3h-3z" fill="#ffd23f"/></g></svg>`;
   }
   const wordmark = () => `<span class="hz-wm"><span class="hz-wm-logo" aria-hidden="true">${logo()}</span><span>Hiro<b>zilla</b></span></span>`;
   // cena do painel: a foca gigante entre os prédios
@@ -138,7 +138,7 @@ const HZ = (() => {
   }
   function normalize(ev) {
     if (!ev || typeof ev !== 'object' || !ev.id) return null;
-    return { ...ev, title: str(ev.title, 120), steps: (Array.isArray(ev.steps) ? ev.steps : []).map(normalizeStep).filter(Boolean) };
+    return { ...ev, title: str(ev.title, 120), season: SEASONS[ev.season] ? ev.season : 'padrao', steps: (Array.isArray(ev.steps) ? ev.steps : []).map(normalizeStep).filter(Boolean) };
   }
   const newStep = type => normalizeStep({
     slide: { type: 'slide', kind: 'texto', title: 'Título do slide', text: 'Primeiro ponto\nSegundo ponto' },
@@ -154,7 +154,7 @@ const HZ = (() => {
   // Para o servidor: etapas com tipo e título (slide: também o formato); quiz completo, do quiz salvo neste navegador.
   function livePayload(ev) {
     return {
-      id: ev.id, title: ev.title,
+      id: ev.id, title: ev.title, season: SEASONS[ev.season] ? ev.season : 'padrao',
       steps: ev.steps.map(s => {
         const o = { id: s.id, type: s.type, title: s.type === 'slide' ? str(s.title, 120) : s.title };
         if (s.type === 'slide') o.kind = s.kind;
@@ -319,10 +319,21 @@ const HZ = (() => {
   const AV_BOIAS = ['#c8102e', '#2f6fec', '#e9a100', '#0b7f3e', '#8e4ec6'];
   const AV_FACES = { feliz: 'Feliz', bravo: 'Bravo', sono: 'Com sono', amor: 'Apaixonado' };
   const AV_ACC = { nada: 'Nada', oculos: 'Óculos', bone: 'Boné', coroa: 'Coroa', fone: 'Fone', cachecol: 'Cachecol' };
-  // acessório da época (bloco 5): { name, svg }; null = sem época
+  // visual do período (5.1): cores do lago e acessório da época (desenhos do protótipo aprovado)
+  const SEASONS = {
+    padrao: { label: 'Padrão', sky: '#bfe6f5', water: ['#4fb0d4', '#1f7fae'] },
+    natal: { label: 'Natal', name: 'Gorro', hat: true, sky: '#dff1ea', water: ['#3f9c8a', '#14604f'], svg: '<path d="M28 22C32-2 62-8 78 14c-6-2-9 0-12 8z" fill="#c8102e"/><circle cx="79" cy="16" r="6" fill="#fff"/><rect x="25" y="17" width="50" height="9" rx="4.5" fill="#fff"/>' },
+    carnaval: { label: 'Carnaval', name: 'Máscara', hat: false, sky: '#ffe08a', water: ['#8b6fd6', '#5a3aa8'], svg: '<path d="M72 30c10-6 12-20 8-30-10 6-14 18-12 28z" fill="#0fae8b"/><path d="M76 34c12-2 18-12 18-20-12 0-20 8-22 16z" fill="#ffd23f"/><path d="M26 32c8-6 18-4 24 0 6-4 16-6 24 0 1 14-16 17-24 8-8 9-25 6-24-8z" fill="#8e4ec6"/><ellipse cx="40" cy="38" rx="6" ry="5" fill="#fff"/><ellipse cx="60" cy="38" rx="6" ry="5" fill="#fff"/><circle cx="40" cy="38" r="3" fill="#14142b"/><circle cx="60" cy="38" r="3" fill="#14142b"/>' },
+    junina: { label: 'São João', name: 'Chapéu de palha', hat: true, sky: '#ffcf9b', water: ['#3a6fb0', '#1d3f74'], svg: '<ellipse cx="50" cy="22" rx="36" ry="7" fill="#d79a2b"/><path d="M33 21c0-24 34-24 34 0z" fill="#efbf55"/><path d="M33 19c10 4 24 4 34 0v-5c-10 4-24 4-34 0z" fill="#c8102e"/>' },
+    hallo: { label: 'Halloween', name: 'Chapéu de bruxa', hat: true, sky: '#e7c9f2', water: ['#6a4c93', '#352253'], svg: '<ellipse cx="50" cy="21" rx="33" ry="6" fill="#2b1d3a"/><path d="M34 20L58-11l9 31z" fill="#3d2a52"/><path d="M34 20c10 3 23 3 33 0l-1.5-6c-9 3-20 3-28 0z" fill="#f07a13"/>' },
+  };
+  // época em uso nesta página (null = padrão, sem acessório da época)
   let season = null;
+  const setSeason = k => { season = k && k !== 'padrao' && SEASONS[k] ? { key: k, ...SEASONS[k] } : null; };
+  const pondStyle = () => { const s = season || SEASONS.padrao; return `--sk:${s.sky};--wa1:${s.water[0]};--wa2:${s.water[1]}`; };
   const pick = a => a[Math.floor(Math.random() * a.length)];
-  const randomAvatar = () => ({ p: pick(Object.keys(AV_CHARS)), c: pick(AV_COLORS), b: pick(AV_BOIAS), e: pick(Object.keys(AV_FACES)), a: pick(Object.keys(AV_ACC)) });
+  // com época, o acessório da época sai mais vezes no sorteio (como no protótipo)
+  const randomAvatar = () => ({ p: pick(Object.keys(AV_CHARS)), c: pick(AV_COLORS), b: pick(AV_BOIAS), e: pick(Object.keys(AV_FACES)), a: pick([...Object.keys(AV_ACC), ...(season ? ['epoca', 'epoca'] : [])]) });
   function avatarInner(o, noBoia) {
     const { p, c, e, a } = o, K = '#14142b', ey = p === 'robo' ? '#9ff3ff' : K;
     const hat = a === 'bone' || a === 'coroa' || (a === 'epoca' && season && season.hat);
@@ -349,7 +360,7 @@ const HZ = (() => {
   function raceStage(race, { head = '', mine = null } = {}) {
     const lanes = [12, 31, 52, 74, 92].map(y => `<i class="wave" style="top:${y}%"></i>`).join('');
     const n = race.runners.length, step = Math.min(8.6, 86 / Math.max(1, n));
-    return `<div class="sc pond"><div class="hd"><span>Corrida das boias</span><span>${head}</span></div><div class="lanes">${lanes}${race.runners.map((x, i) =>
+    return `<div class="sc pond" style="${pondStyle()}"><div class="hd"><span>Corrida das boias</span><span>${head}</span></div><div class="lanes">${lanes}${race.runners.map((x, i) =>
       `<div class="duck ${mine === x.name ? 'me' : ''}" data-dk="${i}" style="top:${i * step - 2}%;z-index:${i + 2};transform:translateX(10cqw)"><span>${esc(x.name)}</span>${avatar(x.av)}</div>`).join('')}</div></div>`;
   }
   // anima as boias até a chegada; devolve uma função para parar
@@ -369,7 +380,7 @@ const HZ = (() => {
   // pódio da corrida: top = [{ name, av, r }] já em ordem
   function racePodium(top, { head = '' } = {}) {
     const col = (i, h, c) => (top[i] ? `<div style="min-height:${h}cqw;background:${c}">${avatar(top[i].av)}<big>${i + 1}º</big>${esc(top[i].name)}<small>ganhou brinde</small></div>` : `<div style="min-height:${h}cqw;background:${c};opacity:.35"></div>`);
-    return `<div class="sc pond done"><div class="hd"><span>${top.length === 1 ? 'Ganhou um brinde!' : `Estes ${top.length === 2 ? 'dois' : 'três'} ganharam um brinde!`}</span><span>${head}</span></div><div class="pod rpod">${col(1, 17, '#c3ccd8')}${col(0, 23, '#f5b301')}${col(2, 14.5, '#dd9a61')}</div></div>`;
+    return `<div class="sc pond done" style="${pondStyle()}"><div class="hd"><span>${top.length === 1 ? 'Ganhou um brinde!' : `Estes ${top.length === 2 ? 'dois' : 'três'} ganharam um brinde!`}</span><span>${head}</span></div><div class="pod rpod">${col(1, 17, '#c3ccd8')}${col(0, 23, '#f5b301')}${col(2, 14.5, '#dd9a61')}</div></div>`;
   }
 
   // ---------- intervalo: relógio regressivo. Cada tela conta sozinha até data-end (hora deste aparelho).
@@ -468,5 +479,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceStage, runRace, racePodium, setSeason: s => { season = s; }, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceStage, runRace, racePodium, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

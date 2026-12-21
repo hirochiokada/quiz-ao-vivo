@@ -64,6 +64,14 @@ const T = (p, l, v, rows = 4, extra = '') => `<div><label for="f-${p}">${l}</lab
 const C = (p, l, v) => `<label class="check"><input type="checkbox" id="f-${p}" data-p="${p}" ${v ? 'checked' : ''}>${l}</label>`;
 const Seg = (p, v, opts, label) => `<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem" id="lbl-${p}">${label}</span><div class="hz-seg" role="group" aria-labelledby="lbl-${p}">${opts.map(([k, l]) => `<button type="button" data-a="setp" data-p="${p}" data-v="${k}" aria-pressed="${v === k}">${l}</button>`).join('')}</div></div>`;
 
+// visual do período: cores do lago da corrida e acessório da época nas boias e na foca do logo
+function renderSeason() {
+  HZ.setSeason(ev.season);
+  $('#seasons').innerHTML = Object.entries(HZ.SEASONS).map(([k, s]) => `<button type="button" data-a="season" data-v="${k}" aria-pressed="${(ev.season || 'padrao') === k}">${s.label}</button>`).join('');
+  const S = HZ.getSeason();
+  $('#seasonPv').innerHTML = `<span class="pv-pond" style="background:linear-gradient(${(S || HZ.SEASONS.padrao).sky} 0 30%,${(S || HZ.SEASONS.padrao).water[0]} 30%,${(S || HZ.SEASONS.padrao).water[1]})">${HZ.avatar({ p: 'foca', c: '#7f93ad', b: '#c8102e', e: 'feliz', a: S ? 'epoca' : 'nada' })}</span><span class="small muted">${S ? `Lago com as cores de ${S.label} e o acessório “${S.name}” para as boias.` : 'Sem tema de época.'}</span>`;
+}
+
 function renderForm() {
   const s = cur();
   if (!s) { $('#form').innerHTML = '<p class="muted" style="margin:0">As opções da etapa aparecem aqui.</p>'; return; }
@@ -198,6 +206,7 @@ const A = {
     sel = Math.max(0, Math.min(sel, ev.steps.length - 1));
     save(true); renderList(); renderForm(); toast('Etapa excluída.');
   },
+  season(v) { ev.season = v; save(); renderSeason(); },
   setp(v, el) {
     const p = el.dataset.p, s = cur();
     s[p] = v;
@@ -389,4 +398,5 @@ addEventListener('focus', () => { const s = cur(); if (s && s.type === 'quiz' &&
 addEventListener('storage', e => { if (e.key && e.key.startsWith('quiz_q_')) { renderList(); renderProblems(); } });
 
 $('#evT').value = ev.title;
+renderSeason();
 renderAdd(); renderList(); renderForm(); renderProblems();

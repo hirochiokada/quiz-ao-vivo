@@ -53,12 +53,15 @@ const norm = n => str(n, 80).toLocaleLowerCase('pt-BR');
 // Opções da opinião (as mesmas do navegador: hz.js opinionOptions)
 const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
 
+// visual do período (5.1): muda as cores do lago e libera o acessório da época
+const SEASONS = ['padrao', 'natal', 'carnaval', 'junina', 'hallo'];
+
 function normalizeEvent(input) {
   input = input && typeof input === 'object' ? input : {};
   const steps = (Array.isArray(input.steps) ? input.steps : []).slice(0, MAX_STEPS).map(normalizeStep).filter(Boolean);
   const seen = new Set();
   for (const s of steps) { while (seen.has(s.id)) s.id = nanoid(10); seen.add(s.id); }
-  return { id: str(input.id, 40) || nanoid(10), title: str(input.title, 120), steps };
+  return { id: str(input.id, 40) || nanoid(10), title: str(input.title, 120), season: SEASONS.includes(input.season) ? input.season : 'padrao', steps };
 }
 
 // ---------- corrida das boias (5.1): avatar escolhido no celular; o servidor define a chegada antes da largada
@@ -414,6 +417,7 @@ class EventSession extends LiveSession {
     data = data && typeof data === 'object' ? data : {};
     const av = cleanAvatar(data.av);
     if (!av) return { error: 'Escolha o personagem.' };
+    if (av.a === 'epoca' && this.ev.season === 'padrao') av.a = 'nada';
     const name = cleanName(data.name || p.name).slice(0, 24);
     if (name.length < 2) return { error: 'Escreva seu nome com pelo menos 2 letras.' };
     const low = name.toLocaleLowerCase('pt-BR');
@@ -700,7 +704,7 @@ class EventSession extends LiveSession {
   // O que o participante e o telão sabem do roteiro. O celular nunca recebe a lista de etapas.
   eventView(target) {
     const s = this.step;
-    const v = { title: this.ev.title, cur: this.cur, total: this.ev.steps.length };
+    const v = { title: this.ev.title, season: this.ev.season || 'padrao', cur: this.cur, total: this.ev.steps.length };
     if (target !== 'player') { v.id = this.ev.id; v.sub = this._sub(); v.showJoin = this.showJoin; }
     if (s) {
       v.step = { id: s.id, type: s.type, title: s.type === 'slide' && target === 'player' ? '' : s.title };

@@ -108,7 +108,7 @@ body.hz-remote .hz-ctl .pri { position: sticky; top: .5rem; z-index: 2; }
 .hz-p .bclock { font-size: 4.2rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: #a85a00; }
 .hz-p .bmsg { font-weight: 700; color: #55546a; }
 /* 5.1: corrida das boias */
-.stage .pond { padding: 0; background: linear-gradient(#bfe6f5 0 17%, transparent 17%), linear-gradient(#4fb0d4, #1f7fae); }
+.stage .pond { padding: 0; background: linear-gradient(var(--sk, #bfe6f5) 0 17%, transparent 17%), linear-gradient(var(--wa1, #4fb0d4), var(--wa2, #1f7fae)); }
 .stage .pond .hd { height: 17%; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 3cqw; font-weight: 800; font-size: 3.4cqw; color: #0c3247; }
 .stage .pond .hd span { white-space: nowrap; }
 .stage .pond .hd .bclock { font-size: inherit; color: inherit; line-height: inherit; }
@@ -290,3 +290,9 @@ body.hz-room { min-height: 100vh; }
 .hz-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
 .hz-rank li { display: grid; grid-template-columns: 2.4rem 1fr auto; gap: .5rem; }
 .hz-rank span:first-child { font-weight: 800; color: #55546a; }
+
+/* visual do período (5.1) */
+.hz-season { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin: .7rem 0 .2rem; }
+.hz-season-pv { display: flex; align-items: center; gap: .6rem; }
+.hz-season-pv .pv-pond { display: block; width: 52px; height: 52px; border-radius: 12px; padding: 3px 4px 0; flex: none; }
+.hz-season-pv .pv-pond svg { width: 100%; height: 100%; display: block; }

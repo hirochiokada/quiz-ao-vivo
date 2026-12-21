@@ -29,6 +29,7 @@ const room = openLiveRoom({
   onState: s => {
     const prev = S;
     S = s;
+    HZ.setSeason(s.ev.season);
     if (s.question && s.phase === 'question' && (!prev || prev.phase !== 'question' || prev.question.index !== s.question.index || prev.paused !== s.paused || prev.ev.cur !== s.ev.cur || !endsAt)) endsAt = performance.now() + s.question.remainingMs;
     if (s.phase !== 'question') endsAt = 0;
     if (!localEv || localEv.id !== s.ev.id) localEv = s.ev.id ? HZ.Events.get(s.ev.id) : null;
