@@ -339,6 +339,12 @@ const FONTS = {
 for (const [url, file] of Object.entries(FONTS)) {
   app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=31536000, immutable').type('font/woff2').sendFile(path.join(pub, file)));
 }
+// 5.0: pdf.js (importar PowerPoint salvo em PDF) servido do pacote instalado; o PDF é lido só no navegador do apresentador.
+// Versão fixa no package.json: se mudar, o nome não muda, então o cache é curto.
+const PDFJS_DIR = path.join(path.dirname(require.resolve('pdfjs-dist/package.json')), 'legacy', 'build');
+for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+  app.get('/js/' + f, (req, res) => res.set('Cache-Control', 'public, max-age=86400').type('text/javascript').sendFile(path.join(PDFJS_DIR, f)));
+}
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', page('admin.html'));
 app.get('/admin/quiz/:id', page('editor.html'));

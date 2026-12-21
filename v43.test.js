@@ -188,7 +188,9 @@ test('E08: quizzes e backups da 3.x e 4.x continuam idênticos (sem mudança de 
   const v31 = { id: 'a', title: 'Antigo 3.1', settings: { speedScoring: true }, branding: { enabled: true, bg: '#0b4fa8', logo: null },
     questions: [Q('q1', 'Um'), Q('q2', 'Dois')] };
   const v42 = normalizeQuiz({ title: 'Da 4.2', branding: { enabled: true, theme: 'night' }, settings: { showQuestionOnPhone: false }, questions: [Q('q1', 'Um')] });
-  for (const q of [normalizeQuiz(v31), v42]) assert.deepStrictEqual(normalizeQuiz(roundTrip(q), q), q, q.title);
+  // updatedAt é sempre a hora da normalização: fica fora da comparação (antes falhava quando virava o milissegundo)
+  const noTime = x => ({ ...x, updatedAt: null });
+  for (const q of [normalizeQuiz(v31), v42]) assert.deepStrictEqual(noTime(normalizeQuiz(roundTrip(q), q)), noTime(q), q.title);
   // backup: o mesmo envelope do /admin (nada novo no editor)
   assert.match(read('admin.html'), /const data = \{ app: 'quiz-ao-vivo', version: 1, exportedAt: new Date\(\)\.toISOString\(\), quizzes: QuizStore\.list\(\) \};/);
   assert.match(ed, /const data = quizToStore\(\);\s*const ok = QuizStore\.save\(data, true\);/);

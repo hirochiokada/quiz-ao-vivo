@@ -30,7 +30,7 @@ addEventListener('beforeunload', () => { if (saveTimer) { clearTimeout(saveTimer
 // ---------- roteiro
 const cur = () => ev.steps[sel];
 function subtitle(s) {
-  if (s.type === 'slide') return `Slide · ${HZ.SLIDE_KINDS[s.kind]}`;
+  if (s.type === 'slide') return s.page && s.kind === 'imagem' ? `Slide · página ${s.page} do PDF` : `Slide · ${HZ.SLIDE_KINDS[s.kind]}`;
   if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); return q ? `Quiz · ${withoutBlankQuestions(q).questions.length} perguntas` : 'Quiz · escolha o quiz'; }
   if (s.type === 'opinion') return `Opinião · ${HZ.opinionOptions(s).join(' / ')}`;
   return HZ.TYPES[s.type].name;
@@ -187,6 +187,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.dataset.f === 'pdf' && t.files[0]) { const f = t.files[0]; t.value = ''; return importPdf(f); }
   if (t.dataset.f !== 'media' || !t.files[0]) return;
   const f = t.files[0], s = cur();
   t.value = '';
@@ -217,6 +218,97 @@ async function shrinkImage(f) {
   ctx.drawImage(img, 0, 0, c.width, c.height);
   return new Promise(ok => c.toBlob(b => ok(b || f), 'image/jpeg', 0.88));
 }
+
+// ---------- importar PowerPoint salvo em PDF (bloco 2)
+// pdf.js roda aqui no navegador; cada página vira um slide de imagem (JPEG) guardado no IndexedDB.
+const MAX_STEPS = 200; // o servidor aceita até 200 etapas (event.js)
+const PAGE_W = 1600, PAGE_H = 1200;
+let importing = null;
+function impStatus(html, kind) {
+  $('#impStatus').innerHTML = html ? `<div class="hz-impst ${kind || ''}">${html}</div>` : '';
+}
+let pdfjs = null;
+async function loadPdfJs() {
+  if (pdfjs) return pdfjs;
+  const m = await import('/js/pdf.min.mjs');
+  m.GlobalWorkerOptions.workerSrc = '/js/pdf.worker.min.mjs';
+  return (pdfjs = m);
+}
+// título da página no roteiro: o maior texto do alto da página (o título do slide), senão "Página N"
+async function pageTitle(page, n) {
+  try {
+    const tc = await page.getTextContent();
+    let best = null, bestH = 0;
+    for (const it of tc.items) {
+      const str = (it.str || '').trim();
+      if (str.length < 2) continue;
+      const h = Math.hypot(it.transform[2], it.transform[3]);
+      if (h > bestH + 0.5) { best = str; bestH = h; }
+    }
+    if (best) return best.replace(/\s+/g, ' ').slice(0, 80);
+  } catch { /* sem texto (página só com imagem) */ }
+  return `Página ${n}`;
+}
+async function importPdf(f) {
+  if (importing) return;
+  if (/\.(pptx?|ppsx?|key|odp)$/i.test(f.name) || /presentation|powerpoint/i.test(f.type)) {
+    impStatus(`<b>Este arquivo é do PowerPoint.</b> Abra no PowerPoint e use <b>Arquivo › Salvar como › PDF</b> (ou Exportar › PDF). Depois importe o PDF aqui.`, 'warn');
+    return;
+  }
+  if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { impStatus('Escolha um arquivo PDF.', 'warn'); return; }
+  const room = MAX_STEPS - ev.steps.length;
+  if (room <= 0) { impStatus(`O roteiro já tem ${MAX_STEPS} etapas, o máximo. Exclua algumas para importar.`, 'warn'); return; }
+  importing = { cancel: false };
+  $('#imp').disabled = true;
+  const at = ev.steps.length ? sel + 1 : 0, made = [];
+  let doc = null, total = 0, pages = 0;
+  const color = (cur() && cur().type === 'slide' && cur().color) || HZ.SLIDE_COLORS[0];
+  try {
+    impStatus('Abrindo a apresentação…');
+    const lib = await loadPdfJs();
+    doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false }).promise;
+    pages = doc.numPages;
+    total = Math.min(pages, room);
+    for (let i = 1; i <= total; i++) {
+      if (importing.cancel) break;
+      impStatus(`Lendo página ${i} de ${total}… <progress max="${total}" value="${i - 1}"></progress> <button type="button" class="small" data-a="impCancel">Parar</button>`);
+      const page = await doc.getPage(i);
+      const v1 = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: Math.min(PAGE_W / v1.width, PAGE_H / v1.height) });
+      const c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const blob = await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('Não foi possível desenhar a página ' + i)), 'image/jpeg', 0.88));
+      const title = await pageTitle(page, i);
+      page.cleanup();
+      c.width = c.height = 0;
+      const media = await HZ.Media.put(blob);
+      made.push(HZ.normalizeStep({ type: 'slide', kind: 'imagem', title, media, page: i, color }));
+    }
+  } catch (err) {
+    const msg = String(err && (err.name || '') + ' ' + (err.message || ''));
+    impStatus(/Password/i.test(msg) ? 'Este PDF tem senha. Salve uma cópia sem senha e importe de novo.'
+      : /quota|espaço/i.test(msg) ? 'Espaço do navegador cheio. Exclua eventos antigos (faça backup antes) ou importe menos páginas.'
+      : /Invalid|Missing PDF|corrupt/i.test(msg) ? 'Não foi possível ler este PDF. Salve de novo pelo PowerPoint (Arquivo › Salvar como › PDF).'
+      : 'Não foi possível importar: ' + esc((err && err.message) || 'erro desconhecido'), 'warn');
+  } finally {
+    if (doc) doc.destroy().catch(() => {});
+    $('#imp').disabled = false;
+  }
+  const stopped = importing.cancel;
+  importing = null;
+  if (!made.length) return;
+  ev.steps.splice(at, 0, ...made);
+  sel = at;
+  save(true); renderList(); renderForm();
+  const cut = pages > total && !stopped ? ` O PDF tem ${pages} páginas; o roteiro aceita até ${MAX_STEPS} etapas.` : '';
+  const err = $('#impStatus .warn') ? $('#impStatus').innerHTML : '';
+  impStatus(`<b>${made.length} ${made.length === 1 ? 'slide importado' : 'slides importados'}</b>${stopped ? ' (importação interrompida)' : ''}.${cut}` + (err ? ' ' + $('#impStatus .warn').textContent : ''), err ? 'warn' : 'ok');
+  toast(`${made.length} ${made.length === 1 ? 'slide importado' : 'slides importados'}.`);
+}
+A.impCancel = () => { if (importing) importing.cancel = true; };
 
 $('#runBtn').onclick = async () => {
   clearTimeout(saveTimer); HZ.Events.save(ev);

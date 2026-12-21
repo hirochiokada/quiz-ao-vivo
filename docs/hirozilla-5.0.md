@@ -94,3 +94,8 @@ Evoluir o KaHiro 4.4 para o Hirozilla: um roteiro único com slides e dinâmicas
 - Bloco 1: além de "Ampliar", há "Telão em outra janela" (`?telao=1`) para quem usa dois monitores.
 - Bloco 1: a trava de 800 ms do Avançar do 4.4 vale também para slides (evita pular duas etapas com o passador).
 - Bloco 1: o título da aba da administração já diz Hirozilla; o resto da marca muda no bloco 5.
+- Bloco 2: pdf.js (pdfjs-dist 4.10.38, versão "legacy" para navegadores mais antigos) vem do npm e o próprio app serve; nenhum CDN.
+- Bloco 2: cada página vira JPEG de até 1600×1200 px no IndexedDB; as páginas entram depois da etapa selecionada.
+- Bloco 2: o título de cada slide importado é o maior texto da página (o título do slide); sem texto, "Página N".
+- Bloco 2: a importação para no limite de 200 etapas do roteiro e pode ser interrompida ("Parar"), mantendo o que já foi lido.
+- Bloco 2: corrigido teste antigo da 4.3 (E08) que falhava quando a hora mudava de milissegundo.

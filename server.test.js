@@ -324,3 +324,14 @@ test('L01: GET /favicon.svg responde 200 image/svg+xml com cache público; /favi
   assert.strictEqual((await fetch(`${base}/tools/woff2.js`)).status, 404);
   assert.strictEqual((await fetch(`${base}/docs/logo/conceito-B-icone.svg`)).status, 404);
 });
+
+test('5.0: pdf.js servido pelo próprio app (importar PowerPoint salvo em PDF), como JavaScript', async () => {
+  for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+    const r = await fetch(`${base}/js/${f}`);
+    assert.strictEqual(r.status, 200, f);
+    assert.match(r.headers.get('content-type'), /javascript/, f);
+    assert.ok((await r.text()).length > 100000, f);
+  }
+  const pkg = require('./package.json');
+  assert.match(pkg.dependencies['pdfjs-dist'], /^\d+\.\d+\.\d+$/, 'versão fixa');
+});

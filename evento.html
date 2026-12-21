@@ -27,7 +27,9 @@
       <div id="blks"></div>
       <h3 style="margin:1rem 0 .5rem">Adicionar ao roteiro</h3>
       <div class="hz-add" id="add"></div>
-      <div id="addMore"></div>
+      <label class="btn hz-imp" id="impBtn">Importar PowerPoint (salvo em PDF)<input type="file" id="imp" data-f="pdf" accept=".pdf,.pptx,.ppt,application/pdf" class="sr-only"></label>
+      <p class="small muted" style="margin:.4rem 0 0">Cada página vira um slide de imagem, sem animações nem transições.</p>
+      <div id="impStatus" role="status" aria-live="polite"></div>
     </div>
     <section class="hz-form" id="form" aria-live="polite"></section>
   </div>

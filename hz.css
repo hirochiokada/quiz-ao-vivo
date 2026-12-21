@@ -181,3 +181,12 @@ body.hz-remote .hz-ctl .pri { position: sticky; top: .5rem; z-index: 2; }
 .hz-blk .nm { flex-direction: column; align-items: flex-start; gap: 0; }
 html:has(body.hz-room) { background: var(--hz-room); }
 body.hz-room { min-height: 100vh; }
+
+/* ---------- 5.0 bloco 2: importar PowerPoint salvo em PDF */
+.hz-imp { display: flex; justify-content: center; width: 100%; margin-top: .6rem; cursor: pointer; }
+.hz-imp:focus-within { outline: 3px solid var(--color-focus, #2f6fec); outline-offset: 2px; }
+.hz-imp:has(input:disabled) { opacity: .6; cursor: progress; }
+.hz-impst { margin-top: .6rem; padding: .6rem .8rem; border-radius: 10px; background: #f1f0f6; font-size: .92rem; line-height: 1.4; }
+.hz-impst progress { width: 100%; display: block; margin: .4rem 0; }
+.hz-impst.ok { background: #e7f5ec; color: #0b5f35; }
+.hz-impst.warn { background: #fff4e0; color: #6b4300; }
