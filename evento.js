@@ -2,7 +2,7 @@
 const evId = location.pathname.split('/').pop();
 let ev = HZ.Events.get(evId);
 let sel = 0;
-const stepTypes = ['slide', 'quiz'];
+const stepTypes = ['slide', 'opinion', 'quiz'];
 
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
 $('#home').innerHTML = HZ.wordmark();
@@ -68,8 +68,9 @@ function renderForm() {
     <button class="small" data-a="dupstep">Duplicar</button><button class="small danger-outline" data-a="del"><span aria-hidden="true">🗑</span> Excluir</button></div>`;
   if (s.type === 'slide') h += slideForm(s);
   if (s.type === 'quiz') h += quizForm(s);
+  if (s.type === 'opinion') h += opinionForm(s);
   $('#form').innerHTML = h;
-  if (s.type === 'slide') renderPreview();
+  if (s.type === 'slide' || s.type === 'opinion') renderPreview();
 }
 
 function slideForm(s) {
@@ -88,11 +89,26 @@ function slideForm(s) {
 let prevSeq = 0;
 async function renderPreview() {
   const s = cur(), box = $('#prev');
-  if (!s || s.type !== 'slide' || !box) return;
+  if (!s || !box) return;
+  if (s.type === 'opinion') {
+    const options = HZ.opinionOptions(s);
+    box.innerHTML = HZ.opinionStage({ title: s.title, options }, { counts: [14, 6, 3].slice(0, options.length), show: s.live !== false });
+    return;
+  }
+  if (s.type !== 'slide') return;
   const my = ++prevSeq;
   const url = s.media ? await HZ.Media.url(s.media) : null;
   if (my !== prevSeq || !$('#prev')) return;
   $('#prev').innerHTML = HZ.slideHtml(s, url, { muted: true });
+}
+
+function opinionForm(s) {
+  return F('title', 'Pergunta ou frase', s.title, 'maxlength="200"')
+    + Seg('mode', s.mode, [['cd', 'Concordo / Discordo'], ['sn', 'Sim / Não']], 'Respostas')
+    + C('doubt', 'Incluir a opção "Em dúvida"', s.doubt)
+    + C('live', 'Mostrar o resultado enquanto votam', s.live !== false)
+    + `<p class="small muted" style="margin:0">${s.live !== false ? 'O telão mostra as porcentagens enquanto as pessoas votam.' : 'O telão mostra "Vote agora". O primeiro Avançar mostra o resultado e encerra a votação.'} Sem pontos; o voto é anônimo.</p>`
+    + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão <span class="muted">(votos de exemplo)</span></span><div class="hz-prev stage" id="prev"></div></div>';
 }
 
 function quizForm(s) {

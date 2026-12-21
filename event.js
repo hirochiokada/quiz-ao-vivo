@@ -30,8 +30,12 @@ function normalizeStep(s) {
     if (!q.title) q.title = base.title || 'Quiz';
     return { ...base, title: base.title || q.title, quizRef: str(s.quizRef, 40), quiz: q };
   }
+  if (type === 'opinion') return { ...base, mode: s.mode === 'sn' ? 'sn' : 'cd', doubt: !!s.doubt, live: s.live !== false };
   return base;
 }
+
+// Opções da opinião (as mesmas do navegador: hz.js opinionOptions)
+const opinionOptions = s => [...(s.mode === 'sn' ? ['Sim', 'Não'] : ['Concordo', 'Discordo']), ...(s.doubt ? ['Em dúvida'] : [])];
 
 function normalizeEvent(input) {
   input = input && typeof input === 'object' ? input : {};
@@ -48,6 +52,7 @@ function validateEvent(ev) {
   if (!ev.steps.length) errors.push('Adicione pelo menos uma etapa ao roteiro.');
   ev.steps.forEach((s, i) => {
     const n = `Etapa ${i + 1} (${s.title || s.type})`;
+    if (s.type === 'opinion' && !s.title) errors.push(`${n}: escreva a pergunta ou frase da opinião.`);
     if (s.type === 'quiz') {
       if (!s.quiz.questions.length) errors.push(`${n}: o quiz não tem perguntas.`);
       else validateForLive(s.quiz).filter(e => !/contraste/i.test(e)).forEach(e => errors.push(`${n}: ${e}`));
@@ -92,7 +97,14 @@ class EventSession extends LiveSession {
     this.excludeWinners = true;
   }
 
-  _stepKey() { return `${this.sessionId}|${this.cur}|${this.phase}|${this.index}`; }
+  _stepKey() { return `${this.sessionId}|${this.cur}|${this.phase}|${this.index}|${this._sub()}`; }
+
+  // situação dentro da etapa (opinião: votando ou mostrando o resultado), para a trava contra comando repetido
+  _sub() {
+    const s = this.step;
+    if (s && s.type === 'opinion' && this.phase === 'opinion') return this._op(s).show ? 'result' : 'vote';
+    return '';
+  }
 
   // Trava contra comando repetido (T05 do KaHiro), agora com a etapa do roteiro
   isAt(from) {
@@ -100,6 +112,7 @@ class EventSession extends LiveSession {
     if (from.sessionId != null && String(from.sessionId) !== this.sessionId) return false;
     if (from.step != null && Number(from.step) !== this.cur) return false;
     if (from.phase !== this.phase) return false;
+    if (from.sub != null && String(from.sub) !== this._sub()) return false;
     if (['question', 'reveal', 'leaderboard'].includes(this.phase)) return Number(from.index) === this.index;
     return true;
   }
@@ -107,8 +120,9 @@ class EventSession extends LiveSession {
   action(action, payload = {}) {
     payload = payload && typeof payload === 'object' ? payload : {};
     const from = payload.from;
-    if (['next', 'prev', 'goto', 'closeQuestion', 'pause', 'resume', 'end', 'restart'].includes(action) && !this.isAt(from)) return false;
+    if (['next', 'prev', 'goto', 'closeQuestion', 'pause', 'resume', 'end', 'restart', 'opinionShow'].includes(action) && !this.isAt(from)) return false;
     switch (action) {
+      case 'opinionShow': return this.opinionShow(!!payload.show);
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
         if (this.phase === 'lobby') return false;
@@ -170,11 +184,72 @@ class EventSession extends LiveSession {
     this.pushAll(); this.pushHost();
   }
 
-  _enterStep(s) { this.phase = s.type; }
+  _enterStep(s) {
+    this.phase = s.type;
+    if (s.type === 'opinion') this._op(s);
+  }
 
   _leaveStep() {
     const s = this.step;
     if (s && s.type === 'quiz' && QUIZ_PHASES.has(this.phase)) this._saveQuizRun(s);
+    if (s && s.type === 'opinion' && this.phase === 'opinion') this._op(s).closed = true; // sair da etapa encerra a votação
+  }
+
+  // A dinâmica consome o Avançar antes de ir para a próxima etapa
+  _stepNext() {
+    const s = this.step;
+    if (s && s.type === 'opinion' && this.phase === 'opinion' && !this._op(s).show) return this.opinionShow(true);
+    return false;
+  }
+
+  // ---------------- opinião (sem pontos; anônima no telão; muda o voto até encerrar)
+  // Estado por etapa: votes = { pid: índice da opção }. "Mostrar resultado ao vivo" desligado: o primeiro Avançar
+  // mostra o resultado e encerra a votação. Ligado: a votação fica aberta até sair da etapa.
+  _op(s) {
+    if (!this.stepState[s.id]) this.stepState[s.id] = { votes: {}, show: s.live !== false, closed: false };
+    return this.stepState[s.id];
+  }
+
+  opinionShow(show) {
+    const s = this.step;
+    if (!s || s.type !== 'opinion' || this.phase !== 'opinion') return false;
+    const st = this._op(s);
+    if (st.show === show) return false;
+    st.show = show;
+    if (show && !s.live) st.closed = true;
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  opinionCounts(s) {
+    const st = this.stepState[s.id];
+    const counts = opinionOptions(s).map(() => 0);
+    if (st) for (const [pid, i] of Object.entries(st.votes)) if (this.participants.has(pid) && counts[i] != null) counts[i]++;
+    return counts;
+  }
+
+  // voto do celular: { step: id da etapa, option: índice }
+  vote(socket, data) {
+    const p = this.participants.get(socket.data.pid);
+    if (!p) return { error: 'Participante não encontrado.' };
+    data = data && typeof data === 'object' ? data : {};
+    const s = this.step;
+    if (!s || s.type !== 'opinion' || this.phase !== 'opinion' || String(data.step) !== s.id) return { error: 'Esta votação já terminou.' };
+    const st = this._op(s);
+    if (st.closed) return { error: 'A votação foi encerrada.' };
+    const i = Number(data.option);
+    if (!Number.isInteger(i) || i < 0 || i >= opinionOptions(s).length) return { error: 'Escolha uma opção.' };
+    st.votes[p.id] = i;
+    // as outras abas do mesmo participante também ficam sabendo; o telão e o controle recebem a contagem (com intervalo)
+    for (const sid of p.sockets) if (sid !== socket.id) this.io.to(sid).emit('state', this.viewFor(p));
+    this.pushHost();
+    return { ok: true, vote: i };
+  }
+
+  // o celular envia ações das dinâmicas do evento por um só canal ('hz')
+  playerAction(socket, type, data) {
+    if (type === 'vote') return this.vote(socket, data);
+    return { error: 'Ação desconhecida.' };
   }
 
   // ---------------- quiz como etapa (o KaHiro de sempre, com pódio no fim)
@@ -261,16 +336,23 @@ class EventSession extends LiveSession {
   eventView(target) {
     const s = this.step;
     const v = { title: this.ev.title, cur: this.cur, total: this.ev.steps.length };
-    if (target !== 'player') v.id = this.ev.id;
+    if (target !== 'player') { v.id = this.ev.id; v.sub = this._sub(); }
     if (s) {
       v.step = { id: s.id, type: s.type, title: s.type === 'slide' && target === 'player' ? '' : s.title };
       if (s.type === 'slide') v.step.kind = s.kind;
+      if (s.type === 'opinion') {
+        const st = this._op(s);
+        Object.assign(v.step, { options: opinionOptions(s), show: st.show, closed: st.closed, live: s.live });
+        if (target !== 'player') { v.step.counts = this.opinionCounts(s); v.step.votes = v.step.counts.reduce((a, b) => a + b, 0); }
+      }
     }
     return v;
   }
 
   viewFor(p, base = this.baseView(), info = null) {
     const v = this.inQuiz() ? super.viewFor(p, base, info) : { ...base, me: { name: p.name } };
+    const s = this.step;
+    if (s && s.type === 'opinion' && this.phase === 'opinion') { const mine = this._op(s).votes[p.id]; v.me.vote = mine == null ? null : mine; }
     if (this.phase === 'podium') {
       v.me.podium = true;
       if (this.settings.showPersonalScore) v.me.score = p.score;
@@ -318,6 +400,31 @@ class EventSession extends LiveSession {
     snap.winners = this.winners;
     snap.excludeWinners = this.excludeWinners;
     return snap;
+  }
+
+  _stateForSnapshot() { return this.stepState; }
+
+  _restoreState(state, participants) {
+    const pids = new Set(participants.map(p => p.id));
+    this.stepState = {};
+    if (!state || typeof state !== 'object') return;
+    for (const s of this.ev.steps) {
+      const x = state[s.id];
+      if (!x || typeof x !== 'object') continue;
+      if (s.type === 'opinion') {
+        const n = opinionOptions(s).length, votes = {};
+        for (const [pid, i] of Object.entries(x.votes && typeof x.votes === 'object' ? x.votes : {})) if (pids.has(pid) && Number.isInteger(i) && i >= 0 && i < n) votes[pid] = i;
+        this.stepState[s.id] = { votes, show: !!x.show, closed: !!x.closed };
+      }
+    }
+  }
+
+  _stepResult(s) {
+    if (s.type === 'opinion') {
+      const st = this.stepState[s.id];
+      return { opinion: st ? { options: opinionOptions(s), counts: this.opinionCounts(s) } : null };
+    }
+    return {};
   }
 
   // Resultado de um quiz do roteiro (mesmo formato do KaHiro: vai para a aba do quiz no Excel)
@@ -451,4 +558,4 @@ function sanitizeWinners(list, participants) {
   }));
 }
 
-module.exports = { normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
+module.exports = { opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };

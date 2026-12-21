@@ -161,3 +161,91 @@ test('cópia de evento com etapa e fase incoerentes volta para a sala de espera'
   assert.strictEqual(r.phase, 'lobby'); assert.strictEqual(r.cur, -1);
   assert.throws(() => m.restore({ ...snap, code: 'ZZZZZZ', ev: { title: 'x', steps: [] } }), /roteiro vazio/);
 });
+
+// ---------------- bloco 3: opinião
+const opinionEvent = (live, doubt = true) => normalizeEvent({
+  id: 'ev2', title: 'Evento com opinião',
+  steps: [
+    { id: 'o1', type: 'opinion', title: 'Falar em público me dá medo', mode: 'cd', doubt, live },
+    { id: 's9', type: 'slide', kind: 'texto', title: 'Depois' },
+  ],
+});
+const lastState = sock => [...sock.sent].reverse().find(x => x.ev === 'state');
+
+test('opinião: voto anônimo, pode mudar o voto, contagem só para o apresentador', () => {
+  const s = new SessionManager(fakeIo()).createEvent(opinionEvent(true));
+  const ana = fakeSocket(), bia = fakeSocket();
+  s.join(ana, { name: 'Ana' }); s.join(bia, { name: 'Bia' });
+  assert.match(s.vote(ana, { step: 'o1', option: 0 }).error, /terminou/, 'sala de espera: não vota');
+  s.action('next');
+  assert.strictEqual(s.phase, 'opinion');
+  const pv = s.viewFor(s.participants.get(ana.data.pid));
+  assert.deepStrictEqual(pv.ev.step.options, ['Concordo', 'Discordo', 'Em dúvida']);
+  assert.strictEqual(pv.ev.step.title, 'Falar em público me dá medo');
+  assert.strictEqual(pv.ev.step.counts, undefined, 'o celular não recebe a contagem');
+  assert.strictEqual(pv.me.vote, null);
+  assert.deepStrictEqual(s.vote(ana, { step: 'o1', option: 0 }), { ok: true, vote: 0 });
+  assert.deepStrictEqual(s.vote(ana, { step: 'o1', option: 2 }), { ok: true, vote: 2 }, 'muda o voto');
+  s.vote(bia, { step: 'o1', option: 1 });
+  assert.match(s.vote(bia, { step: 'o1', option: 3 }).error, /Escolha/);
+  assert.match(s.vote(bia, { step: 'outra', option: 0 }).error, /terminou/);
+  const hv = s.hostView();
+  assert.deepStrictEqual(hv.ev.step.counts, [0, 1, 1]);
+  assert.strictEqual(hv.ev.step.votes, 2);
+  assert.ok(!JSON.stringify(hv.ev.step).includes('Ana'), 'anônima: sem nomes no telão');
+  assert.strictEqual(s.viewFor(s.participants.get(ana.data.pid)).me.vote, 2);
+  // ao vivo: o resultado já aparece; Avançar sai da etapa e encerra a votação
+  assert.strictEqual(hv.ev.step.show, true);
+  s.action('next');
+  assert.strictEqual(s.phase, 'slide');
+  s.action('prev');
+  assert.strictEqual(s.phase, 'opinion');
+  assert.match(s.vote(ana, { step: 'o1', option: 0 }).error, /encerrada/);
+  assert.deepStrictEqual(s.hostView().ev.step.counts, [0, 1, 1], 'voltar mantém o resultado');
+  // resultado e Excel
+  s.action('end');
+  const r = s.toResult();
+  assert.deepStrictEqual(r.steps[0].opinion, { options: ['Concordo', 'Discordo', 'Em dúvida'], counts: [0, 1, 1] });
+});
+
+test('opinião sem resultado ao vivo: o primeiro Avançar mostra o resultado e encerra; Esconder/Mostrar pelo controle', () => {
+  const s = new SessionManager(fakeIo()).createEvent(opinionEvent(false, false));
+  const ana = fakeSocket();
+  s.join(ana, { name: 'Ana' });
+  s.action('next');
+  const st = () => s.hostView().ev.step;
+  assert.deepStrictEqual(st().options, ['Concordo', 'Discordo']);
+  assert.strictEqual(st().show, false);
+  s.vote(ana, { step: 'o1', option: 1 });
+  const from = () => ({ sessionId: s.sessionId, step: s.cur, phase: s.phase, index: s.index, sub: s.hostView().ev.sub });
+  const f = from();
+  assert.strictEqual(s.action('next', { from: f }), true);
+  assert.strictEqual(s.phase, 'opinion', 'continua na opinião');
+  assert.strictEqual(st().show, true);
+  assert.strictEqual(st().closed, true);
+  assert.strictEqual(s.action('next', { from: f }), false, 'Avançar repetido (outro controle, passador): ignorado');
+  assert.strictEqual(s.phase, 'opinion');
+  assert.strictEqual(s.action('next', { from: from() }), true, 'com a situação nova: segue para a próxima etapa');
+  assert.strictEqual(s.phase, 'slide');
+  s.action('prev');
+  assert.strictEqual(s.action('opinionShow', { show: false }), true);
+  assert.strictEqual(st().show, false);
+  assert.strictEqual(s.action('opinionShow', { show: false }), false, 'repetido: ignorado');
+  assert.match(s.vote(ana, { step: 'o1', option: 0 }).error, /encerrada/);
+});
+
+test('opinião: cópia de segurança guarda os votos e restaura no meio da votação', () => {
+  const io = fakeIo(), m = new SessionManager(io);
+  const s = m.createEvent(opinionEvent(true));
+  const ana = fakeSocket(), bia = fakeSocket();
+  s.join(ana, { name: 'Ana' }); s.join(bia, { name: 'Bia' });
+  s.action('next');
+  s.vote(ana, { step: 'o1', option: 0 }); s.vote(bia, { step: 'o1', option: 0 });
+  const snap = roundTrip(s.snapshot());
+  snap.stepState.o1.votes.intruso = 1;
+  snap.stepState.o1.votes[ana.data.pid] = 99;
+  const m2 = new SessionManager(fakeIo());
+  const { session: r } = m2.restore(snap);
+  assert.strictEqual(r.phase, 'opinion');
+  assert.deepStrictEqual(r.hostView().ev.step.counts, [1, 0, 0], 'voto inválido e pessoa desconhecida caem fora');
+});

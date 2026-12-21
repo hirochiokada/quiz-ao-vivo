@@ -166,7 +166,6 @@ body.hz-remote .hz-ctl .pri { position: sticky; top: .5rem; z-index: 2; }
 .hz-p .ops { display: grid; gap: .7rem; width: 100%; }
 .hz-p .op { min-height: 64px; border: 0; color: #fff; font-size: 1.15rem; font-weight: 700; justify-content: center; width: 100%; white-space: normal; }
 .hz-p .op[aria-pressed=true] { outline: 4px solid #14142b; outline-offset: 2px; }
-.hz-p .op[aria-pressed=false].dim { opacity: .55; }
 .hz-p .code { font-size: 1.9rem; font-weight: 800; background: #ffe9a8; border-radius: 12px; padding: .4rem 1rem; letter-spacing: .03em; }
 .hz-p .prizes { display: grid; gap: .6rem; justify-items: center; }
 .hz-p .muted { color: #55546a; }

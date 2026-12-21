@@ -8,8 +8,8 @@
 
 // etapa atual: o servidor ignora um comando pedido para uma etapa que já passou (inclui o sessionId: "Reiniciar")
 // 5.0: no evento, a etapa do roteiro também entra (Avançar repetido não pula uma etapa)
-const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1, sessionId: st.sessionId, ...(st.ev ? { step: st.ev.cur } : {}) });
-const PHASED_ACTIONS = ['next', 'closeQuestion', 'pause', 'resume', 'end', 'restart', 'prev', 'goto'];
+const stepOf = st => ({ phase: st.phase, index: st.question ? st.question.index : -1, sessionId: st.sessionId, ...(st.ev ? { step: st.ev.cur, sub: st.ev.sub || '' } : {}) });
+const PHASED_ACTIONS = ['next', 'closeQuestion', 'pause', 'resume', 'end', 'restart', 'prev', 'goto', 'opinionShow'];
 // M1 (aceito pelo PM): os logins ficam só na memória do servidor. Depois de um reinício, quem restaura é o notebook,
 // e só depois que o apresentador entrar de novo lá com a senha.
 const RESTART_WAIT_MSG = 'O servidor reiniciou. A sala volta assim que o apresentador entrar de novo no notebook (controle ou telão), com a senha.';

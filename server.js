@@ -455,6 +455,15 @@ io.on('connection', socket => {
     ack(s.answer(socket, optionIds, trocas));
   });
 
+  // 5.0: ações do celular nas dinâmicas do evento (votar na opinião, ...)
+  socket.on('hz', ({ type, data } = {}, ack) => {
+    if (typeof ack !== 'function') return;
+    const s = socket.data.code && sessions.get(socket.data.code);
+    if (!s || !socket.data.pid) return ack({ error: 'Você não está em uma sala.' });
+    if (s.kind !== 'event') return ack({ error: 'Ação desconhecida.' });
+    ack(s.playerAction(socket, String(type), data));
+  });
+
   socket.on('disconnect', () => {
     const s = socket.data.code && sessions.get(socket.data.code);
     if (s) s.detach(socket);

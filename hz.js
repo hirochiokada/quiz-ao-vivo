@@ -151,6 +151,7 @@ const HZ = (() => {
       steps: ev.steps.map(s => {
         const o = { id: s.id, type: s.type, title: s.type === 'slide' ? str(s.title, 120) : s.title };
         if (s.type === 'slide') o.kind = s.kind;
+        if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; }
         if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); o.quizRef = s.quizRef; o.quiz = q ? withoutBlankQuestions(q) : { title: s.title, questions: [] }; }
         return o;
       }),
@@ -162,6 +163,7 @@ const HZ = (() => {
     if (!(ev.title || '').trim()) out.push({ msg: 'Dê um nome ao evento.' });
     if (!ev.steps.length) out.push({ msg: 'Adicione pelo menos uma etapa ao roteiro.' });
     ev.steps.forEach((s, i) => {
+      if (s.type === 'opinion' && !(s.title || '').trim()) return out.push({ step: i, msg: `Etapa ${i + 1}: escreva a pergunta ou frase da opinião.` });
       if (s.type !== 'quiz') return;
       const q = s.quizRef && QuizStore.get(s.quizRef);
       if (!q) return out.push({ step: i, msg: `Etapa ${i + 1}: escolha ou crie o quiz.` });
@@ -242,5 +244,26 @@ const HZ = (() => {
     return `<div class="sc cen sMid"><p class="sT">${t || (s.kind === 'video' ? 'Vídeo' : 'Imagem')}</p><p class="note">${s.media ? `Não encontramos ${what} neste navegador. Abra o evento no computador em que ele foi montado ou importe o backup do evento.` : `Escolha ${what} em Montar.`}</p></div>`;
   }
 
-  return { slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  // palco da opinião (telão e prévia do Montar). step = { title, options }; counts = votos por opção (anônimos)
+  function opinionStage(step, { counts = null, show = true, top = '' } = {}) {
+    const opts = step.options || [];
+    const n = counts ? counts.reduce((a, b) => a + b, 0) : 0;
+    const pct = i => (n && counts ? Math.round(counts[i] * 100 / n) : 0);
+    const mid = show
+      ? opts.map((o, i) => `<div class="bar"><span>${esc(o)}</span><div><i data-b="${i}" style="background:${OPINION_COLORS[i]};width:${pct(i)}%"></i></div><b data-n="${i}">${pct(i)}%</b></div>`).join('')
+      : '<p class="sT" style="text-align:center">Vote agora pelo celular</p><p style="text-align:center">O resultado aparece quando a votação encerrar</p>';
+    return `<div class="sc op">${top}<p class="sT">${esc(step.title)}</p><div class="sMid">${mid}</div></div>`;
+  }
+  // atualiza as barras sem redesenhar (a largura anima)
+  function patchOpinion(root, counts) {
+    const n = counts.reduce((a, b) => a + b, 0);
+    counts.forEach((v, i) => {
+      const bar = root.querySelector(`[data-b="${i}"]`), num = root.querySelector(`[data-n="${i}"]`);
+      const pc = n ? Math.round(v * 100 / n) : 0;
+      if (bar) bar.style.width = pc + '%';
+      if (num) num.textContent = pc + '%';
+    });
+  }
+
+  return { opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

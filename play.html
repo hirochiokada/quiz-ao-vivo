@@ -218,6 +218,30 @@ function renderEvent(v) {
   const key = (HZP.keep[v.phase] && HZP.keep[v.phase](v)) || html;
   if (key !== evLastHtml) { root.innerHTML = html; evLastHtml = key; if (HZP.after && HZP.after[v.phase]) HZP.after[v.phase](v); }
 }
+// opinião (bloco 3): o voto é anônimo no telão e pode mudar até a votação encerrar
+HZP.screens.opinion = (v, { md }) => {
+  const st = v.ev.step, mine = v.me.vote;
+  if (st.closed) return md(esc(st.title), mine != null ? `Você votou <b>${esc(st.options[mine])}</b>. A votação foi encerrada.` : 'A votação foi encerrada. Olhe para a apresentação.', SEAL());
+  return `<div class="md"><h1>${esc(st.title)}</h1><div class="ops ${st.options.length === 2 ? 'two' : ''}" role="group" aria-label="Seu voto">${st.options.map((o, i) =>
+    `<button class="op" style="background:${HZ.OPINION_COLORS[i]}" data-hz="vote" data-v="${i}" aria-pressed="${mine === i}">${mine === i ? '<span aria-hidden="true">✓ </span>' : ''}${esc(o)}</button>`).join('')}</div>
+    <p class="muted" role="status">${mine != null ? `Voto registrado: <b>${esc(st.options[mine])}</b>. Você pode mudar até encerrar.` : 'Seu voto não aparece com o seu nome.'}</p></div>`;
+};
+HZP.actions = HZP.actions || {};
+HZP.actions.vote = (val, btn) => {
+  const v = evView, st = v && v.ev.step;
+  if (!st || st.type !== 'opinion' || st.closed) return;
+  const before = v.me.vote, option = Number(val);
+  if (before === option) return;
+  v.me.vote = option; // mostra na hora; volta atrás se o servidor recusar
+  renderEvent(v);
+  socket.timeout(8000).emit('hz', { type: 'vote', data: { step: st.id, option } }, (err, r) => {
+    if (err || !r || r.error) {
+      if (evView === v) { v.me.vote = before; renderEvent(v); }
+      toast((r && r.error) || 'Sem conexão. Tente de novo.', true);
+    }
+  });
+};
+
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-hz]');
   if (b && !b.disabled && HZP.actions && HZP.actions[b.dataset.hz]) HZP.actions[b.dataset.hz](b.dataset.v, b);

@@ -265,6 +265,31 @@ $('#winBtn') && ($('#winBtn').onclick = () => {
   if (!w) toast('O navegador bloqueou a janela. Permita pop-ups para este site e tente de novo.', true);
 });
 
+// ---------- opinião (bloco 3): votos anônimos; o telão mostra % por opção
+HZ_LIVE.patch = HZ_LIVE.patch || {};
+HZ_LIVE.actions = HZ_LIVE.actions || {};
+HZ_LIVE.key.opinion = () => `${S.ev.step.id}:${S.ev.step.show}`;
+HZ_LIVE.stage.opinion = () => {
+  const st = S.ev.step;
+  return HZ.opinionStage(st, { counts: st.counts, show: st.show, top: topLine(`<span class="nv">${st.votes}</span> <span class="nvl">${st.votes === 1 ? 'voto' : 'votos'}</span>`) });
+};
+HZ_LIVE.patch.opinion = () => {
+  const st = S.ev.step;
+  $$('.nv', stage).forEach(e => { e.textContent = st.votes; });
+  $$('.nvl', stage).forEach(e => { e.textContent = st.votes === 1 ? 'voto' : 'votos'; });
+  if (st.show) HZ.patchOpinion(stage, st.counts);
+};
+HZ_LIVE.primary.opinion = () => (S.ev.step.show ? null : 'Mostrar resultado');
+HZ_LIVE.ctl.opinion = () => {
+  const st = S.ev.step;
+  const state = st.closed ? 'votação encerrada' : 'votação aberta';
+  const hint = !st.show && !st.live && !st.closed ? '<p class="hz-hint">O telão mostra o resultado quando você apertar o botão. A votação encerra nessa hora.</p>'
+    : st.live && !st.closed ? '<p class="hz-hint">O resultado aparece no telão enquanto votam. A votação encerra quando você avançar.</p>' : '';
+  return `<div class="row between" style="gap:.5rem"><p style="margin:0"><b>${st.votes}</b> de ${S.connected} votaram · ${state}</p>
+    <button class="small" data-a="opShow" aria-pressed="${st.show}">${st.show ? 'Esconder resultado' : 'Mostrar resultado'}</button></div>${hint}`;
+};
+HZ_LIVE.actions.opShow = () => act('opinionShow', { show: !S.ev.step.show });
+
 // ---------- teclado e passador de slides: →, PageDown e Espaço avançam; ←, PageUp voltam; F tela cheia; Esc fecha
 document.addEventListener('keydown', e => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;

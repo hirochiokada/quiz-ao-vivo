@@ -99,3 +99,8 @@ Evoluir o KaHiro 4.4 para o Hirozilla: um roteiro único com slides e dinâmicas
 - Bloco 2: o título de cada slide importado é o maior texto da página (o título do slide); sem texto, "Página N".
 - Bloco 2: a importação para no limite de 200 etapas do roteiro e pode ser interrompida ("Parar"), mantendo o que já foi lido.
 - Bloco 2: corrigido teste antigo da 4.3 (E08) que falhava quando a hora mudava de milissegundo.
+- Bloco 3: sem "resultado ao vivo", o primeiro Avançar mostra o resultado e encerra a votação (o telão diz "O resultado aparece quando a votação encerrar", como no protótipo).
+- Bloco 3: com "resultado ao vivo", a votação fica aberta até sair da etapa; voltar a uma opinião já feita mostra o resultado, sem reabrir a votação.
+- Bloco 3: o controle tem "Esconder/Mostrar resultado"; a trava contra Avançar repetido também considera se o resultado já está à mostra.
+- Bloco 3: os votos ficam por apelido só no servidor (para trocar o voto); telão, controle, resultado e Excel recebem só a contagem.
+- Bloco 3: celular marca o voto escolhido com ✓ e contorno (sem apagar as outras opções, para manter o contraste).
