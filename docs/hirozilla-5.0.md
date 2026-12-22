@@ -173,3 +173,8 @@ Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e
 - Bloco 2: zoom automático em quem mais subiu no último minuto; zoom do apresentador dura 10 s. Na reta final (2 min) o telão fica nos líderes com aviso "Volte para a sala". Chegada: foto dos 6 primeiros e, 4 s depois, o pódio.
 - Bloco 2: painel com botões de câmera (manual fica até clicar em Automático), "quem mais subiu" com zoom, lista de todas as boias em ordem alfabética com filtro, posição atualizada a cada segundo e botão de zoom.
 - Bloco 2: até a chegada, nem o painel mostra o nome e o código dos ganhadores da corrida ("aparece na chegada"), para não estragar a surpresa no telão compartilhado.
+- Bloco 3: no celular, durante a montagem aparece "A corrida larga em uns 1:29"; com a boia pronta, o aviso de que pode sair e que avisamos na reta final.
+- Bloco 3: durante a corrida o celular mostra "Nº de N" e quanto subiu ou caiu nos últimos 15 s; na reta final (2 min) aparece o aviso laranja e o celular vibra uma vez (onde o navegador deixa). Quem não montou vê "A corrida já largou. Você corre na próxima" e o relógio.
+- Bloco 3: no editor, "Corrida das boias no intervalo" vem marcada; intervalos de eventos antigos também passam a ter corrida (dá para desmarcar).
+- Bloco 3: teste com 220 robôs pelo /teste-carga: todos entraram, 220 boias montadas, 866 respostas, 0 recusas, p95 2 ms; servidor com 83 MB.
+- Versão 5.2.0.

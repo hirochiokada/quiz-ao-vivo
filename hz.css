@@ -323,3 +323,7 @@ body.hz-room { min-height: 100vh; }
 .hz-all b { flex: 1; overflow-wrap: anywhere; } .hz-all .ps { font-weight: 800; min-width: 3rem; text-align: right; font-variant-numeric: tabular-nums; }
 .hz-race .zb { background: #0b5f7a; border-color: #0b5f7a; color: #fff; }
 .hz-race input[type=search] { max-width: 14rem; }
+.hz-p .rpos { font-size: 1.3rem; margin: .2rem 0; } .hz-p .rpos b { font-size: 3.4rem; line-height: 1; color: #0b5f7a; font-variant-numeric: tabular-nums; }
+.hz-p .rdelta { font-weight: 800; margin: 0; } .hz-p .rdelta.up { color: #0b7f3e; } .hz-p .rdelta.dn { color: #b3261e; }
+.hz-p .rfinal { background: #a85a00; color: #fff; font-weight: 800; padding: .8rem 1rem; border-radius: 12px; font-size: 1.15rem; margin: 0 0 .6rem; }
+.hz-p .rfinal .bclock { color: #fff; font-size: inherit; display: inline; }

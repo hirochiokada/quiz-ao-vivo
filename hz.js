@@ -139,7 +139,7 @@ const HZ = (() => {
       if (s.page) o.page = Number(s.page) || null;
     }
     if (s.type === 'opinion') { o.mode = ['sn', 'custom'].includes(s.mode) ? s.mode : 'cd'; o.opts = str(Array.isArray(s.opts) ? s.opts.join('\n') : s.opts, 1000); o.doubt = !!s.doubt; o.live = s.live !== false; }
-    if (s.type === 'break') { const m = Math.round(Number(s.min)); o.min = m >= 1 && m <= 120 ? m : 15; }
+    if (s.type === 'break') { const m = Math.round(Number(s.min)); o.min = m >= 1 && m <= 120 ? m : 15; o.race = s.race !== false; o.build = [60, 90, 120, 180].includes(Number(s.build)) ? Number(s.build) : 90; }
     if (s.type === 'cloud') { o.max = [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3; o.mod = s.mod !== false; }
     if (s.type === 'quiz') o.quizRef = typeof s.quizRef === 'string' ? s.quizRef : null;
     if (s.type === 'wheel') {
@@ -155,7 +155,7 @@ const HZ = (() => {
   const newStep = type => normalizeStep({
     slide: { type: 'slide', kind: 'texto', title: 'Título do slide', text: 'Primeiro ponto\nSegundo ponto' },
     opinion: { type: 'opinion', title: 'Escreva aqui a frase ou pergunta', mode: 'cd', doubt: false, live: true },
-    break: { type: 'break', title: 'Intervalo', min: 15 },
+    break: { type: 'break', title: 'Intervalo', min: 15, race: true, build: 90 },
     cloud: { type: 'cloud', title: 'Em uma palavra, como você está chegando?', max: 3, mod: true },
     quiz: { type: 'quiz', title: 'Quiz', quizRef: null },
     wheel: { type: 'wheel', title: 'Sorteio de brindes', source: 'sala' },
@@ -172,7 +172,7 @@ const HZ = (() => {
         if (s.type === 'slide') o.kind = s.kind;
         if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; if (s.mode === 'custom') o.opts = customOptions(s.opts); }
         if (s.type === 'cloud') { o.max = s.max; o.mod = s.mod !== false; }
-        if (s.type === 'break') o.min = s.min;
+        if (s.type === 'break') { o.min = s.min; o.race = s.race !== false; o.build = s.build; }
         if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); }
         if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); o.quizRef = s.quizRef; o.quiz = q ? withoutBlankQuestions(q) : { title: s.title, questions: [] }; }
         return o;
@@ -421,8 +421,9 @@ const HZ = (() => {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let st = null, raf = 0, cam = { a: 0, b: 0.3 }, prevTop = [], narr = { txt: '', at: 0 }, lastKind = '';
     const MX0 = 250, MX1 = W - 340, MY0 = 110, MY1 = H - 120;
-    const txt = (s, x, y, { size = 26, w = 800, c = '#fff', al = 'left', stroke = true } = {}) => {
+    const txt = (s, x, y, { size = 26, w = 800, c = '#fff', al = 'left', stroke = true, max } = {}) => {
       g.font = `${w} ${size}px ${font}`; g.textAlign = al; g.textBaseline = 'middle';
+      if (max && g.measureText(s).width > max) g.font = `${w} ${Math.max(12, Math.floor(size * max / g.measureText(s).width))}px ${font}`;
       if (stroke) { g.lineWidth = Math.max(3, size / 6); g.strokeStyle = '#06385099'; g.strokeText(s, x, y); }
       g.fillStyle = c; g.fillText(s, x, y);
     };
@@ -459,14 +460,14 @@ const HZ = (() => {
     function zoomCard(o, d, n) {
       g.fillStyle = '#14142bdd'; g.beginPath(); g.roundRect(W - 760, 120, 420, 500, 24); g.fill();
       g.drawImage(img(o.av), W - 680, 140, 260, 307);
-      txt(short(o.name, 22), W - 550, 480, { size: 34, al: 'center' });
+      txt(short(o.name, 24), W - 550, 480, { size: 34, al: 'center', max: 390 });
       txt(`${o.pos}º de ${n}`, W - 550, 530, { size: 44, al: 'center', c: '#ffd23f' });
       txt(d > 0 ? `▲ subiu ${d} ${d === 1 ? 'posição' : 'posições'} no último minuto` : 'mantendo o ritmo', W - 550, 580, { size: 22, al: 'center', c: d > 0 ? '#7fd069' : '#fff' });
     }
     function sidebar(sorted, done) {
       g.fillStyle = '#0c324799'; g.fillRect(W - 300, 90, 300, H - 190);
       txt(done ? 'Chegada' : 'Agora', W - 150, 125, { size: 24, al: 'center' });
-      sorted.slice(0, 5).forEach((o, k) => { const y = 175 + k * 100; g.drawImage(img(o.av), W - 285, y - 38, 64, 75); txt(`${k + 1}º`, W - 205, y, { size: 28 }); txt(short(o.name, 13), W - 160, y, { size: 21, w: 700 }); });
+      sorted.slice(0, 5).forEach((o, k) => { const y = 175 + k * 100; g.drawImage(img(o.av), W - 285, y - 38, 64, 75); txt(`${k + 1}º`, W - 205, y, { size: 28 }); txt(short(o.name, 18), W - 160, y, { size: 21, w: 700, max: 148 }); });
     }
     function minimap(sorted, grp) {
       const y0 = H - 100, x = v => 60 + v * (W - 140);
@@ -498,7 +499,7 @@ const HZ = (() => {
         g.fillStyle = c; g.fillRect(x, H - 110 - h, 260, h);
         g.drawImage(img(o.av), x + 50, H - 110 - h - 190, 160, 189);
         txt(`${k + 1}º`, x + 130, H - 110 - h + 50, { size: 48, c: '#14142b', al: 'center', stroke: false });
-        txt(short(o.name, 18), x + 130, H - 110 - h + 105, { size: 26, c: '#14142b', al: 'center', stroke: false });
+        txt(short(o.name, 24), x + 130, H - 110 - h + 105, { size: 26, c: '#14142b', al: 'center', stroke: false, max: 245 });
       });
       if (n > 3) txt(`Os outros ${n - 3} veem a posição no celular`, W / 2, H - 55, { size: 24, al: 'center' });
     }

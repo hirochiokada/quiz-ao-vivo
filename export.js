@@ -32,7 +32,7 @@ function eventSummaryRows(result) {
       s.opinion.options.forEach((o, j) => out.push([i + 1, kind, s.title, o, s.opinion.counts[j], total ? Math.round(s.opinion.counts[j] * 1000 / total) / 10 : 0]));
       if (!s.opinion.options.length) out.push([i + 1, kind, s.title, '', '', '']);
     } else if (s.type === 'break') {
-      out.push([i + 1, kind, s.title, s.ran ? `${s.breakMin} min${s.races ? `, ${s.races} corrida${s.races === 1 ? '' : 's'} das boias` : ''}` : '(não foi ao ar)', '', '']);
+      out.push([i + 1, kind, s.title, s.ran ? `${s.breakMin} min${s.races ? `, corrida das boias com ${s.runners} boias` : ''}` : '(não foi ao ar)', '', '']);
     } else if (s.type === 'cloud') {
       const c = s.cloud;
       const total = c ? c.words.reduce((a, w) => a + w[1], 0) : 0;
