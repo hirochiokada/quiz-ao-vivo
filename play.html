@@ -238,30 +238,41 @@ HZP.screens.wheel = (v, { md, prizes }) => {
   const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : `Saiu: <b>${esc(st.last.result)}</b>.`) : 'Olhe para a tela.';
   return md(esc(st.title || 'Sorteio'), last, SEAL() + prizes);
 };
-// intervalo (5.1): o relógio conta neste aparelho a partir do que falta
-let pBreakEnd = 0;
-// corrida das boias (bloco 4): no intervalo cada um monta o avatar e confirma o nome que aparece na boia
+// intervalo: o relógio conta neste aparelho a partir do que falta
+let pBreakEnd = 0, pBuildEnd = 0, pFinalBuzz = '';
+// corrida das boias (5.2): monta a boia antes da largada; durante a corrida, a posição ao vivo (a cada 15 s)
 const avDraft = { av: null, name: '', editing: false, step: '' };
+const syncEnd = (cur, ms) => { const end = Date.now() + ms; return !cur || Math.abs(end - cur) > 1500 ? end : cur; };
 HZP.screens.break = (v, { md, prizes }) => {
-  const st = v.ev.step, me = v.me, r = st.race;
-  const end = Date.now() + st.endsIn;
-  if (!pBreakEnd || Math.abs(end - pBreakEnd) > 1500) pBreakEnd = end;
+  const st = v.ev.step, me = v.me, r = st.race, build = st.stage === 'build';
+  if (build) pBuildEnd = syncEnd(pBuildEnd, st.buildIn); else pBreakEnd = syncEnd(pBreakEnd, st.endsIn);
   if (avDraft.step !== st.id) Object.assign(avDraft, { step: st.id, av: me.av || HZ.randomAvatar(), name: me.raceName || me.name, editing: !me.av });
-  const small = `<p class="sclock">Voltamos em <span class="bclock" data-end="${pBreakEnd}">${HZ.clockText(pBreakEnd - Date.now())}</span></p>`;
+  const clk = end => `<span class="bclock" data-end="${end}">${HZ.clockText(end - Date.now())}</span>`;
   const big = `<p class="bclock" data-end="${pBreakEnd}">${HZ.clockText(pBreakEnd - Date.now())}</p><p class="bmsg" data-end="${pBreakEnd}">Voltamos às ${HZ.backAt(pBreakEnd)}</p>`;
   const myAv = me.av ? `<div class="hz-av">${HZ.avatar(me.av)}</div>` : '';
-  if (r && !r.done && me.inRace) return md('Sua boia está correndo! 🏁', 'Olhe para o telão e torça.', myAv + small);
-  if (r && r.done && st.view === 'race' && me.raceCode) return md(`Você chegou em ${me.place}º! 🎉`, 'Ganhou um brinde. Mostre o código para retirar.', `<p class="code">${esc(me.raceCode)}</p>` + myAv + small);
-  if (r && r.done && st.view === 'race' && me.inRace) return md(me.place ? `Você chegou em ${me.place}º` : 'Não foi dessa vez', `Não foi dessa vez. Ganharam: ${(r.top || []).map(x => `<b>${esc(x.name)}</b>`).join(', ')}.`, myAv + small + prizes);
-  if (avDraft.editing || !me.av) return avBuilder(st, r && !r.done) + small;
-  return md(`Sua boia está pronta, ${esc(me.raceName)}!`, r && !r.done ? 'A corrida já largou. Você entra na próxima.' : 'Quando o apresentador largar a corrida, olhe para o telão.',
-    myAv + '<button data-hz="avEdit">Mudar avatar ou nome</button>' + big + prizes);
+  if (build) {
+    const top = `<p class="sclock">A corrida larga em uns ${clk(pBuildEnd)}</p>`;
+    if (avDraft.editing || !me.av) return top + avBuilder();
+    return md(`Sua boia está pronta, ${esc(me.raceName)}!`, 'Quando o apresentador der a largada, o intervalo começa e a corrida dura até ele acabar. Pode ir ao banheiro e pegar água: avisamos aqui na reta final.',
+      myAv + '<button data-hz="avEdit">Mudar avatar ou nome</button>' + top + prizes);
+  }
+  if (r && !r.done && me.inRace) {
+    const final = pBreakEnd - Date.now() <= HZ.RACE_FINAL, d = (me.posPrev || me.pos) - me.pos;
+    const delta = d > 0 ? `<p class="rdelta up">▲ subiu ${d} ${d === 1 ? 'posição' : 'posições'}</p>` : d < 0 ? `<p class="rdelta dn">▼ caiu ${-d} ${d === -1 ? 'posição' : 'posições'}</p>` : '<p class="rdelta">mantendo a posição</p>';
+    return `<div class="md">${final ? `<p class="rfinal" role="alert">🏁 RETA FINAL! Faltam ${clk(pBreakEnd)}. Volte para a sala!</p>` : ''}<h1>Sua boia está correndo!</h1>${myAv}
+      <p class="rpos"><b>${me.pos}º</b> de ${r.n}</p>${delta}<p class="muted">A posição atualiza a cada 15 segundos.</p>
+      <p class="sclock">Resultado às ${HZ.backAt(pBreakEnd)} · faltam ${clk(pBreakEnd)}</p>${prizes}</div>`;
+  }
+  if (r && r.done && me.raceCode) return md(`Você chegou em ${me.place}º! 🎉`, 'Ganhou um brinde. Mostre o código para retirar.', `<p class="code">${esc(me.raceCode)}</p>` + myAv + big);
+  if (r && r.done && me.inRace) return md(`Você chegou em ${me.place}º de ${r.n}`, `Não foi dessa vez. Ganharam: ${(r.top || []).map(x => `<b>${esc(x.name)}</b>`).join(', ')}.`, myAv + big + prizes);
+  if (r && !r.done) return md('A corrida já largou', 'Você corre na próxima. Aproveite o intervalo!', big + prizes);
+  return md(esc(st.title || 'Intervalo'), '', big + SEAL() + prizes);
 };
-function avBuilder(st, running) {
+function avBuilder() {
   const a = avDraft.av, S = HZ.getSeason();
   const bt = (k, val, html, label) => `<button type="button" data-hz="avs" data-k="${k}" data-v="${esc(val)}" aria-label="${esc(label)}" aria-pressed="${a[k] === val}">${html}</button>`;
   const acc = { ...HZ.AV_ACC, ...(S ? { epoca: `${S.name} (${S.label})` } : {}) };
-  return `<div class="md"><h1>Monte sua boia</h1>${running ? '<p class="muted">A corrida já largou. Monte a sua para a próxima.</p>' : '<p class="muted">Para a corrida das boias no telão.</p>'}
+  return `<div class="md"><h1>Monte sua boia</h1><p class="muted">Quem montar corre na corrida das boias durante o intervalo.</p>
     <div class="hz-av">${HZ.avatar(a)}</div><button type="button" data-hz="avRand">🎲 Sortear outro</button>
     <div class="hz-avb">
       <label for="avName"><b>Seu nome na corrida</b> <span class="muted small">(aparece no telão e na lista de ganhadores)</span></label>
@@ -274,9 +285,20 @@ function avBuilder(st, running) {
       <button type="button" class="go" data-hz="avSave">Pronto, quero correr!</button>
     </div></div>`;
 }
-HZP.keep.break = v => { const st = v.ev.step, r = st.race; return JSON.stringify(['break', st.id, pBreakEnd, st.view, r ? [r.id, r.done] : 0, v.me.av, v.me.raceName, v.me.inRace, v.me.place, (v.me.prizes || []).length, avDraft.editing || !v.me.av ? [avDraft.av, avDraft.editing] : 0]); };
+HZP.keep.break = v => {
+  const st = v.ev.step, r = st.race, me = v.me, final = !!(r && !r.done && pBreakEnd - Date.now() <= HZ.RACE_FINAL);
+  // reta final: vibra uma vez para chamar quem saiu da sala
+  if (final && me.inRace && pFinalBuzz !== st.id + r.id) { pFinalBuzz = st.id + r.id; try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch {} }
+  return JSON.stringify(['break', st.id, st.stage, pBreakEnd, pBuildEnd, r ? [r.id, r.done, final] : 0, me.av, me.raceName, me.inRace, me.pos, me.posPrev, me.place, (me.prizes || []).length, avDraft.editing || !me.av ? [avDraft.av, avDraft.editing] : 0]);
+};
 document.addEventListener('input', e => { if (e.target.id === 'avName') avDraft.name = e.target.value; });
-setInterval(() => { if (evView && evView.phase === 'break') HZ.tickClocks(root); }, 500);
+setInterval(() => {
+  if (!evView || evView.phase !== 'break') return;
+  HZ.tickClocks(root);
+  // a reta final começa neste aparelho, sem esperar a próxima atualização do servidor
+  const r = evView.ev.step.race;
+  if (r && !r.done && evView.me.inRace && !document.querySelector('.rfinal') && pBreakEnd - Date.now() <= HZ.RACE_FINAL) renderEvent(evView);
+}, 500);
 // nuvem de palavras (5.1): uma palavra por vez; o telão não mostra quem escreveu
 HZP.screens.cloud = (v, { md }) => {
   const st = v.ev.step, mine = v.me.words || [], left = st.max - mine.length;

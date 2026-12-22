@@ -208,7 +208,10 @@ const setHtml = (el, html) => {
   if (!el || cache[el.id] === html) return;
   // o painel é redesenhado a cada mudança da sala: o campo que está sendo usado continua com o foco
   const a = document.activeElement, id = a && el.contains(a) && a.id, sel = id && 'selectionStart' in a ? [a.selectionStart, a.selectionEnd] : null;
+  const keep = [...el.querySelectorAll('[id].hz-all')].map(e => [e.id, e.scrollTop]);
   el.innerHTML = html; cache[el.id] = html;
+  for (const [k, top] of keep) { const e = document.getElementById(k); if (e) e.scrollTop = top; }
+  if (S && S.phase === 'break' && HZ_LIVE.after && HZ_LIVE.after.ctlBreak) HZ_LIVE.after.ctlBreak();
   const b = id && document.getElementById(id);
   if (b) { b.focus({ preventScroll: true }); if (sel && b.setSelectionRange) try { b.setSelectionRange(sel[0], sel[1]); } catch {} }
 };
@@ -322,47 +325,96 @@ HZ_LIVE.stage.cloud = () => {
 HZ_LIVE.after = HZ_LIVE.after || {};
 HZ_LIVE.after.cloud = () => HZ.fitCloud(stage);
 
-// ---------- intervalo (5.1): o servidor manda quanto falta; aqui o relógio conta sozinho
-let breakEnd = 0;
-let breakSynced = null;
+// ---------- intervalo: o servidor manda quanto falta; aqui o relógio conta sozinho.
+// 5.2: com corrida, primeiro a montagem (contagem de referência); na largada começam o relógio e a corrida.
+let breakEnd = 0, buildEnd = 0, breakAt = 0;
+let breakSynced = null, tv = null;
+const raceDraft = { q: '' };
 // só com estado novo do servidor (um redesenho por outro motivo não pode usar o "falta" antigo)
-const syncBreak = () => { if (breakSynced !== S) { breakSynced = S; breakEnd = Date.now() + S.ev.step.endsIn; } };
-// corrida das boias (bloco 4): o servidor já sabe a ordem de chegada; o telão anima e mostra o pódio
-const raceOn = () => { const st = S.ev.step; return st.view === 'race' && st.race ? st.race : null; };
-HZ_LIVE.key.break = () => { const r = raceOn(); return JSON.stringify([S.ev.step.id, r ? r.id : 0, r ? r.done : 0]); };
-let stopRace = null;
+const syncBreak = () => {
+  if (breakSynced === S) return;
+  breakSynced = S; breakAt = Date.now();
+  const st = S.ev.step;
+  if (st.stage === 'build') buildEnd = breakAt + st.buildIn; else breakEnd = breakAt + st.endsIn;
+};
+const raceMs = r => Math.min(r.total, r.elapsed + (Date.now() - breakAt));
+HZ_LIVE.key.break = () => { const st = S.ev.step; return JSON.stringify([st.id, st.stage, st.race ? st.race.id : 0]); };
 HZ_LIVE.stage.break = () => {
   syncBreak();
-  if (stopRace) { stopRace(); stopRace = null; }
-  const r = raceOn(), head = `Voltamos em <span class="bclock" data-end="${breakEnd}">${HZ.clockText(breakEnd - Date.now())}</span>`;
-  if (r && !r.done) return HZ.raceStage(r, { head });
-  if (r) return HZ.racePodium(r.runners.filter(x => x.r < 3).sort((a, b) => a.r - b.r), { head });
-  return HZ.breakStage(S.ev.step, { end: breakEnd, top: topLine('') });
+  if (tv) { tv.stop(); tv = null; }
+  const st = S.ev.step;
+  if (st.stage === 'build') return HZ.raceBuildStage(st, { end: buildEnd });
+  if (st.race) return '<div class="sc rtv"><canvas role="img" aria-label="Corrida das boias"></canvas></div>';
+  return HZ.breakStage(st, { end: breakEnd, top: topLine('') });
 };
-HZ_LIVE.after.break = () => { const r = raceOn(); if (r && !r.done) stopRace = HZ.runRace(stage, r); };
+HZ_LIVE.after.break = () => {
+  const c = $('.rtv canvas', stage);
+  if (c) { tv = HZ.raceTV(c); tv.set({ race: S.ev.step.race, receivedAt: breakAt }); }
+};
 HZ_LIVE.patch.break = () => {
   syncBreak();
-  $$('[data-end]', stage).forEach(e => { if (Math.abs(+e.dataset.end - breakEnd) > 1500) e.dataset.end = breakEnd; });
+  const st = S.ev.step;
+  if (tv && st.race) tv.set({ race: st.race, receivedAt: breakAt });
+  if (st.stage === 'build') {
+    // boias chegando: só a lista e a contagem mudam (o relógio continua)
+    const html = HZ.raceBuildStage(st, { end: buildEnd }), tmp = document.createElement('div'); tmp.innerHTML = html;
+    for (const sel of ['.fleet', '.bn']) { const a = $(sel, stage), b = $(sel, tmp); if (a && b && a.innerHTML !== b.innerHTML) a.innerHTML = b.innerHTML; }
+  }
+  $$('[data-end]', stage).forEach(e => { const want = st.stage === 'build' ? buildEnd : breakEnd; if (Math.abs(+e.dataset.end - want) > 1500) e.dataset.end = want; });
   HZ.tickClocks(stage);
 };
 HZ_LIVE.ctl.break = () => { syncBreak(); return breakCtl(); };
-const breakCtl = () => `<p style="margin:0">Faltam <b class="bclock tnum" data-end="${breakEnd}">${HZ.clockText(breakEnd - Date.now())}</b> · <span class="bmsg" data-end="${breakEnd}">Voltamos às ${HZ.backAt(breakEnd)}</span></p>
-  <div class="row" style="gap:.4rem"><button class="small" data-a="brAdd" data-v="-1">−1 min</button><button class="small" data-a="brAdd" data-v="1">+1 min</button><button class="small" data-a="brAdd" data-v="5">+5 min</button></div>${raceCtl()}`;
-function raceCtl() {
-  const st = S.ev.step, r = st.race, running = r && !r.done;
-  const btn = running ? '<button class="pri2" disabled>🏁 Correndo…</button>'
-    : `<button class="pri2" data-a="raceGo" ${st.ready < 2 ? 'disabled' : ''}>🏁 Largar a corrida${st.ready ? ` (${st.ready} ${st.ready === 1 ? 'boia pronta' : 'boias prontas'})` : ''}</button>`;
-  const hint = running ? '<p class="hz-hint">O resultado aparece no telão e no celular quando as boias chegarem.</p>'
-    : st.ready < 2 ? `<p class="hz-hint">${st.avatars ? `${plural(st.avatars, 'pessoa montou', 'pessoas montaram')} o avatar.` : 'Ninguém montou o avatar ainda.'} No celular, cada um escolhe o bicho e confirma o nome; precisa de pelo menos 2 para largar.</p>`
-    : `<p class="hz-hint">Até 10 boias por largada, sorteadas entre as prontas. Os 3 primeiros ganham brinde e código.</p>`;
-  return `<div class="hz-race"><h3>Corrida das boias</h3>${btn}${hint}
-    ${st.view === 'race' && r && r.done ? '<button class="small" data-a="raceClock">⏱ Voltar o telão para o relógio</button>' : ''}
-    <label class="check"><input type="checkbox" data-w="ex" ${st.exclude ? 'checked' : ''}>Quem já ganhou fica fora da próxima</label></div>`;
+const CAMS = [['auto', '● Automático'], ['lead', 'Líderes'], ['mid', 'Pelotão do meio'], ['back', 'Fundo'], ['last', 'Lanterninhas']];
+function breakCtl() {
+  const st = S.ev.step, r = st.race;
+  if (st.stage === 'build') {
+    return `<div class="hz-race"><h3>Montagem das boias</h3>
+      <p style="margin:0">Tempo para montar: <b class="bclock tnum" data-end="${buildEnd}">${HZ.clockText(buildEnd - Date.now())}</b> <button class="small" data-a="buildAdd">+30 s</button></p>
+      <p style="margin:0"><b>${st.ready}</b> ${st.ready === 1 ? 'boia pronta' : 'boias prontas'} de ${plural(S.connected, 'pessoa', 'pessoas')} na sala</p>
+      <button class="pri2" data-a="raceGo" ${st.ready < 2 ? 'disabled' : ''}>🏁 Largar a corrida e começar o intervalo${st.ready >= 2 ? ` (${st.ready} boias)` : ''}</button>
+      <p class="hz-hint">${st.ready < 2 ? 'Precisa de pelo menos 2 boias. ' : ''}Na largada começa o relógio de ${st.min} min; a corrida termina junto com ele. Quem não montou fica fora desta corrida.</p>
+      <button class="small" data-a="breakNoRace">Começar o intervalo sem corrida</button>
+      <label class="check"><input type="checkbox" data-w="ex" ${st.exclude ? 'checked' : ''}>Quem já ganhou brinde fica fora da corrida</label></div>`;
+  }
+  const clock = `<p style="margin:0">Faltam <b class="bclock tnum" data-end="${breakEnd}">${HZ.clockText(breakEnd - Date.now())}</b> · <span class="bmsg" data-end="${breakEnd}">Voltamos às ${HZ.backAt(breakEnd)}</span></p>
+    <div class="row" style="gap:.4rem"><button class="small" data-a="brAdd" data-v="-1">−1 min</button><button class="small" data-a="brAdd" data-v="1">+1 min</button><button class="small" data-a="brAdd" data-v="5">+5 min</button></div>`;
+  if (!r) return clock;
+  if (r.done) return clock + `<div class="hz-race"><h3>Corrida encerrada 🏁</h3><p class="hz-hint">O pódio está no telão; cada um vê a própria posição no celular. Os ganhadores estão na lista de brindes.</p></div>`;
+  const cam = r.cam || 'auto';
+  const rows = r.runners.map((o, i) => [o, i]).sort((a, b) => a[0].name.localeCompare(b[0].name, 'pt-BR'))
+    .map(([o, i]) => `<div data-row="${i}" data-n="${esc(o.name.toLocaleLowerCase('pt-BR'))}">${HZ.avatar(o.av)}<b>${esc(o.name)}</b><span class="ps" data-ps="${i}"></span><button class="small zb" data-a="raceZoom" data-v="${i}">🔍 Zoom</button></div>`).join('');
+  return clock + `<div class="hz-race"><h3>Corrida das boias · ${r.n} boias</h3>
+    <div><span class="small" style="font-weight:600">Câmera do telão</span><div class="hz-seg" role="group" aria-label="Câmera do telão">${CAMS.map(([k, l]) => `<button type="button" data-a="raceCam" data-v="${k}" aria-pressed="${cam === k}">${l}</button>`).join('')}</div>
+    <p class="hz-hint">${cam === 'auto' ? 'Automático: troca de câmera a cada 20 s e dá zoom sozinho em quem mais subiu.' : 'Câmera parada (o pelotão vai andando de 25 em 25). Clique em Automático para voltar.'} Na reta final (2 min) o telão fica nos líderes.</p></div>
+    <div><span class="small" style="font-weight:600">Quem mais subiu no último minuto</span><div id="raceClimb" class="hz-climb"></div></div>
+    <div><div class="row between"><span class="small" style="font-weight:600">Todas as boias <span class="muted" id="raceN"></span></span><input type="search" id="raceQ" data-w="rq" placeholder="Filtrar pelo nome" value="${esc(raceDraft.q)}" autocomplete="off"></div>
+    <div class="hz-all" id="raceAll">${rows}</div></div></div>`;
 }
+// posições, "quem mais subiu" e filtro da lista: atualizados no lugar a cada segundo (a lista não pula)
+function raceTick() {
+  const st = S && S.phase === 'break' && S.ev.step, r = st && st.race;
+  const box = $('#raceAll');
+  if (!r || r.done || !box || !r.runners) return;
+  const ms = raceMs(r), pos = HZ.racePositions(r.runners, ms / r.total), zi = r.zoom ? r.zoom.i : -1;
+  $$('[data-ps]', box).forEach(e => { const t = pos[+e.dataset.ps] + 'º'; if (e.textContent !== t) e.textContent = t; e.parentNode.classList.toggle('on', +e.dataset.ps === zi); });
+  const c = HZ.raceClimbers(r.runners, ms, r.total, 3);
+  const html = c.length ? c.map(x => `<div><b class="up">▲${x.d}</b><span><b>${esc(r.runners[x.i].name)}</b> <span class="muted">(agora ${x.pos}º)</span></span><button class="small zb" data-a="raceZoom" data-v="${x.i}">🔍 Zoom</button></div>`).join('') : '<p class="hz-hint" style="margin:0">Aparece depois do primeiro minuto de corrida.</p>';
+  const cl = $('#raceClimb'); if (cl && cl.dataset.h !== html) { cl.innerHTML = html; cl.dataset.h = html; }
+}
+function raceFilter() {
+  const q = raceDraft.q.trim().toLocaleLowerCase('pt-BR'), rows = $$('#raceAll [data-row]');
+  let n = 0; rows.forEach(e => { const ok = !q || e.dataset.n.includes(q); e.hidden = !ok; if (ok) n++; });
+  const c = $('#raceN'); if (c) c.textContent = `(${q ? n + ' de ' : ''}${rows.length})`;
+}
+HZ_LIVE.after.ctlBreak = () => { raceFilter(); raceTick(); };
 HZ_LIVE.actions.brAdd = v => act('breakAdd', { min: Number(v) });
+HZ_LIVE.actions.buildAdd = () => act('buildAdd', { sec: 30 });
 HZ_LIVE.actions.raceGo = () => act('raceStart');
-HZ_LIVE.actions.raceClock = () => act('raceClock');
-setInterval(() => { if (S && S.phase === 'break') HZ.tickClocks(document); }, 500);
+HZ_LIVE.actions.breakNoRace = () => act('breakStart');
+HZ_LIVE.actions.raceCam = v => act('raceCam', { cam: v });
+HZ_LIVE.actions.raceZoom = v => { act('raceZoom', { i: Number(v) }); toast('No telão por 10 segundos.'); };
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.w === 'rq') { raceDraft.q = e.target.value; raceFilter(); } });
+setInterval(() => { if (S && S.phase === 'break') { HZ.tickClocks(document); raceTick(); } }, 1000);
 HZ_LIVE.patch.cloud = () => {
   const st = S.ev.step;
   $$('.nw', stage).forEach(e => { e.textContent = st.people || 0; });
@@ -454,7 +506,7 @@ HZ_LIVE.winners = () => {
   const w = S.winners || [];
   if (!w.length) return '';
   return `<details open><summary>Ganhadores (${w.length})</summary><div style="overflow:auto;max-height:32vh;margin-top:.4rem"><table class="hz-wins"><thead><tr><th>Nome e origem</th><th>Brinde</th><th>Código</th></tr></thead><tbody>${w.map(x =>
-    `<tr><td><b>${esc(x.name)}</b>${x.here ? '' : ' <span class="muted small">(fora da sala)</span>'}<small>${esc(x.origin)}</small></td><td>${x.pending ? '<span class="pend">sorteando…</span>' : x.prize ? esc(x.prize) : '<span class="pend">a definir</span>'}</td><td class="c">${esc(x.code)}</td></tr>`).join('')}</tbody></table></div></details>`;
+    `<tr><td>${x.name ? `<b>${esc(x.name)}</b>${x.here ? '' : ' <span class="muted small">(fora da sala)</span>'}` : '<b class="pend">🏁 aparece na chegada</b>'}<small>${esc(x.origin)}</small></td><td>${x.pending ? '<span class="pend">sorteando…</span>' : x.prize ? esc(x.prize) : '<span class="pend">a definir</span>'}</td><td class="c">${esc(x.code)}</td></tr>`).join('')}</tbody></table></div></details>`;
 };
 HZ_LIVE.patch.wheel = () => {};
 Object.assign(HZ_LIVE.actions, {

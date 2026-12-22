@@ -95,7 +95,7 @@ function eventBot(bot, v) {
     bot.did = key;
     const n = 1 + Math.floor(Math.random() * (st.max || 1));
     for (let k = 0; k < n; k++) setTimeout(() => hz(bot, 'word', { step: st.id, text: any(WORDS) }, 'Nuvem'), 800 + k * 1500 + Math.random() * 8000);
-  } else if (v.phase === 'break' && !v.me.av) {
+  } else if (v.phase === 'break' && v.ev.step.stage === 'build' && !v.me.av) {
     // nome na corrida = o nome do robô (único na sala)
     bot.did = key;
     const av = { p: any(AV.p), c: any(AV.c), b: any(AV.b), e: any(AV.e), a: v.ev.season && v.ev.season !== 'padrao' && Math.random() < .4 ? 'epoca' : any(AV.a) };

@@ -156,3 +156,25 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Ajuste: com mais de 4 opções o telão usa título e barras menores para caber tudo.
 - Ajuste: no teste de carga os robôs também votam na opinião, mandam palavras na nuvem e montam a boia no intervalo (o nome na corrida é o nome do robô), cada um com atraso aleatório.
 - Ajuste: versão 5.1.0.
+
+## 5.2 (branch hirozilla-5.2)
+
+Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e painel do apresentador; (3) celular, editor e teste de carga. Desenho combinado com a simulação animada (câmeras, zoom, lista de todas as boias).
+
+### Decisões de execução (5.2)
+- Bloco 1: intervalo com corrida começa pela montagem (1 min, 1min30, 2 min ou 3 min; padrão 1min30). A contagem é só referência; quem larga é o apresentador (+30 s se precisar).
+- Bloco 1: na largada correm todas as boias prontas (quem não montou fica fora); o relógio do intervalo começa na largada e a corrida termina quando ele zera. −1/+1/+5 min mudam o fim da corrida; os ganhadores continuam escondidos até a chegada.
+- Bloco 1: uma largada por intervalo. "Começar sem corrida" inicia só o relógio. Intervalo sem corrida (opção da etapa) funciona como na 5.1.
+- Bloco 1: a ordem de chegada é sorteada na largada; o meio da prova sai de uma fórmula igual no servidor e no telão. O celular recebe só a própria posição (agora e 15 s antes), a cada 15 s, nunca a ordem final.
+- Bloco 1: câmera ('auto', líderes, pelotão do meio, fundo, lanterninhas) e zoom numa boia ficam no servidor, para o telão e a tela principal mostrarem o mesmo.
+- Bloco 1: a corrida em andamento volta com a cópia de segurança (continua correndo, ganhadores escondidos).
+- Bloco 2: o telão desenha a corrida num canvas (1600×900); o Automático troca de câmera a cada 20 s pela sequência líderes, meio, zoom, fundo, líderes, lanterninhas, zoom. Como só depende do tempo de corrida, a janela do telão e a tela principal mostram o mesmo.
+- Bloco 2: pelotão em telas de 13 boias (uma por raia), virando a cada 10 s; na simulação, 25 por tela ficou embolado.
+- Bloco 2: zoom automático em quem mais subiu no último minuto; zoom do apresentador dura 10 s. Na reta final (2 min) o telão fica nos líderes com aviso "Volte para a sala". Chegada: foto dos 6 primeiros e, 4 s depois, o pódio.
+- Bloco 2: painel com botões de câmera (manual fica até clicar em Automático), "quem mais subiu" com zoom, lista de todas as boias em ordem alfabética com filtro, posição atualizada a cada segundo e botão de zoom.
+- Bloco 2: até a chegada, nem o painel mostra o nome e o código dos ganhadores da corrida ("aparece na chegada"), para não estragar a surpresa no telão compartilhado.
+- Bloco 3: no celular, durante a montagem aparece "A corrida larga em uns 1:29"; com a boia pronta, o aviso de que pode sair e que avisamos na reta final.
+- Bloco 3: durante a corrida o celular mostra "Nº de N" e quanto subiu ou caiu nos últimos 15 s; na reta final (2 min) aparece o aviso laranja e o celular vibra uma vez (onde o navegador deixa). Quem não montou vê "A corrida já largou. Você corre na próxima" e o relógio.
+- Bloco 3: no editor, "Corrida das boias no intervalo" vem marcada; intervalos de eventos antigos também passam a ter corrida (dá para desmarcar).
+- Bloco 3: teste com 220 robôs pelo /teste-carga: todos entraram, 220 boias montadas, 866 respostas, 0 recusas, p95 2 ms; servidor com 83 MB.
+- Versão 5.2.0.

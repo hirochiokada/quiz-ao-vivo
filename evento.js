@@ -33,7 +33,7 @@ function subtitle(s) {
   if (s.type === 'slide') return s.page && s.kind === 'imagem' ? `Slide · página ${s.page} do PDF` : `Slide · ${HZ.SLIDE_KINDS[s.kind]}`;
   if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); return q ? `Quiz · ${withoutBlankQuestions(q).questions.length} perguntas` : 'Quiz · escolha o quiz'; }
   if (s.type === 'opinion') return `Opinião · ${HZ.opinionOptions(s).join(' / ')}`;
-  if (s.type === 'break') return `Intervalo · ${s.min} min`;
+  if (s.type === 'break') return `Intervalo · ${s.min} min${s.race !== false ? ' · corrida' : ''}`;
   if (s.type === 'cloud') return `Nuvem · ${Number(s.max) === 1 ? '1 palavra' : `${s.max} palavras`} por pessoa${s.mod !== false ? ' · com aprovação' : ''}`;
   if (s.type === 'wheel') { const n = HZ.lines(s.source === 'brindes' ? s.prizes : s.names).length; return `Roleta · ${s.source === 'sala' ? 'pessoas da sala' : s.source === 'lista' ? `lista (${n})` : `brindes (${n})`}`; }
   return HZ.TYPES[s.type].name;
@@ -109,7 +109,7 @@ async function renderPreview() {
     box.innerHTML = HZ.opinionStage({ title: s.title, options }, { counts: [14, 9, 6, 4, 3, 2, 1].slice(0, options.length), show: s.live !== false });
     return;
   }
-  if (s.type === 'break') { box.innerHTML = HZ.breakStage(s); return; }
+  if (s.type === 'break') { box.innerHTML = s.race !== false ? HZ.raceBuildStage({ ready: 3, fleet: [{ name: 'Ana', av: HZ.randomAvatar() }, { name: 'Bruno', av: HZ.randomAvatar() }, { name: 'Carla', av: HZ.randomAvatar() }] }, { end: Date.now() + (Number(s.build) || 90) * 1000 }) : HZ.breakStage(s); return; }
   if (s.type === 'cloud') {
     const sample = [['ansioso', 9], ['curioso', 7], ['animado', 6], ['cansado', 3], ['feliz', 3], ['nervoso', 2], ['tranquilo', 2], ['com sono', 1], ['motivado', 1], ['focado', 1]];
     box.innerHTML = HZ.cloudStage({ title: s.title }, { words: sample });
@@ -136,7 +136,11 @@ function opinionForm(s) {
 function breakForm(s) {
   return F('title', 'Título no telão', s.title, 'maxlength="120"')
     + Seg('min', String(s.min || 15), [['5', '5 min'], ['10', '10 min'], ['15', '15 min'], ['20', '20 min'], ['30', '30 min']], 'Duração')
-    + '<p class="small muted" style="margin:0">O relógio começa quando o intervalo vai ao ar e aparece no telão e no celular, com a hora da volta. Na hora dá para pôr ou tirar minutos.</p>'
+    + C('race', 'Corrida das boias no intervalo', s.race !== false)
+    + (s.race !== false ? Seg('build', String(s.build || 90), [['60', '1 min'], ['90', '1min30'], ['120', '2 min'], ['180', '3 min']], 'Tempo para montar a boia') : '')
+    + `<p class="small muted" style="margin:0">${s.race !== false
+      ? 'Primeiro cada um monta a boia no celular. Quando você der a largada, o relógio do intervalo começa e a corrida dura até ele acabar; quem não montou fica para a próxima. No fim, os 3 primeiros ganham brinde.'
+      : 'O relógio começa quando o intervalo vai ao ar e aparece no telão e no celular, com a hora da volta.'} Na hora dá para pôr ou tirar minutos.</p>`
     + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão</span><div class="hz-prev stage" id="prev"></div></div>';
 }
 
