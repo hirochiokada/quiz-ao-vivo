@@ -156,3 +156,15 @@ Blocos, um commit cada: (1) QR no telão quando quiser e permanecer na sala; (2)
 - Ajuste: com mais de 4 opções o telão usa título e barras menores para caber tudo.
 - Ajuste: no teste de carga os robôs também votam na opinião, mandam palavras na nuvem e montam a boia no intervalo (o nome na corrida é o nome do robô), cada um com atraso aleatório.
 - Ajuste: versão 5.1.0.
+
+## 5.2 (branch hirozilla-5.2)
+
+Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e painel do apresentador; (3) celular, editor e teste de carga. Desenho combinado com a simulação animada (câmeras, zoom, lista de todas as boias).
+
+### Decisões de execução (5.2)
+- Bloco 1: intervalo com corrida começa pela montagem (1 min, 1min30, 2 min ou 3 min; padrão 1min30). A contagem é só referência; quem larga é o apresentador (+30 s se precisar).
+- Bloco 1: na largada correm todas as boias prontas (quem não montou fica fora); o relógio do intervalo começa na largada e a corrida termina quando ele zera. −1/+1/+5 min mudam o fim da corrida; os ganhadores continuam escondidos até a chegada.
+- Bloco 1: uma largada por intervalo. "Começar sem corrida" inicia só o relógio. Intervalo sem corrida (opção da etapa) funciona como na 5.1.
+- Bloco 1: a ordem de chegada é sorteada na largada; o meio da prova sai de uma fórmula igual no servidor e no telão. O celular recebe só a própria posição (agora e 15 s antes), a cada 15 s, nunca a ordem final.
+- Bloco 1: câmera ('auto', líderes, pelotão do meio, fundo, lanterninhas) e zoom numa boia ficam no servidor, para o telão e a tela principal mostrarem o mesmo.
+- Bloco 1: a corrida em andamento volta com a cópia de segurança (continua correndo, ganhadores escondidos).

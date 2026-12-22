@@ -40,7 +40,7 @@ function normalizeStep(s) {
     const mode = ['sn', 'custom'].includes(s.mode) ? s.mode : 'cd';
     return { ...base, mode, ...(mode === 'custom' ? { opts: customOptions(s.opts) } : {}), doubt: !!s.doubt, live: s.live !== false };
   }
-  if (type === 'break') { const m = Math.round(Number(s.min)); return { ...base, title: base.title || 'Intervalo', min: m >= 1 && m <= 120 ? m : 15 }; }
+  if (type === 'break') { const m = Math.round(Number(s.min)); return { ...base, title: base.title || 'Intervalo', min: m >= 1 && m <= 120 ? m : 15, race: s.race !== false, build: BUILD_SECS.includes(Number(s.build)) ? Number(s.build) : 90 }; }
   if (type === 'cloud') return { ...base, max: [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3, mod: s.mod !== false };
   if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes) };
   return base;
@@ -84,10 +84,28 @@ const AVATAR = {
   e: ['feliz', 'bravo', 'sono', 'amor'],
   a: ['nada', 'oculos', 'bone', 'coroa', 'fone', 'cachecol', 'epoca'],
 };
-const RACE_LANES = 10;      // boias por largada (as outras entram na próxima)
-const RACE_MS = 12000;      // duração da animação no telão
-const RACE_REVEAL = RACE_MS + 900;
+// 5.2: a corrida dura o intervalo inteiro. Todos que montaram a boia na montagem correm; a ordem de chegada
+// é decidida na largada e o meio da prova sai de uma fórmula (a mesma do telão: hz.js raceX).
 const RACE_WINNERS = 3;
+const RACE_UPD = 15e3;      // o celular recebe a posição a cada 15 s
+const RACE_FINAL = 120e3;   // reta final: últimos 2 minutos
+const RACE_CAMS = ['auto', 'lead', 'mid', 'back', 'last'];
+const BUILD_SECS = [60, 90, 120, 180];
+// posição na prova (0 = largada, 1 = chegada) no instante t (0..1). r = lugar de chegada (0 = primeiro)
+function raceX(o, t, n) {
+  const f = n > 1 ? 1 - 0.45 * o.r / (n - 1) : 1;
+  if (t <= 0) return 0;
+  if (t >= 1) return f;
+  return Math.max(0, f * t + Math.sin(Math.PI * t) * (0.03 * Math.sin(o.a + t * o.s * 1.6) + 0.012 * Math.sin(o.b + t * o.s * 4)));
+}
+// posições (1 = na frente) de cada boia no instante t
+function racePositions(runners, t) {
+  const n = runners.length;
+  const idx = runners.map((o, i) => [i, t >= 1 ? -o.r : raceX(o, t, n)]).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+  const pos = new Array(n);
+  idx.forEach(([i], k) => { pos[i] = k + 1; });
+  return pos;
+}
 function cleanAvatar(v) {
   v = v && typeof v === 'object' ? v : {};
   const o = {};
@@ -208,8 +226,11 @@ class EventSession extends LiveSession {
       case 'cloudNo': return this.cloudModerate('no', payload.w);
       case 'cloudAll': return this.cloudModerate('all');
       case 'breakAdd': return this.breakAdd(Number(payload.min));
+      case 'buildAdd': return this.buildAdd(Number(payload.sec));
+      case 'breakStart': return this.breakStart();
       case 'raceStart': return this.raceStart();
-      case 'raceClock': return this.raceClock();
+      case 'raceCam': return this.raceCam(payload.cam);
+      case 'raceZoom': return this.raceZoom(Number(payload.i));
       case 'showJoin': { const on = !!payload.on; if (on === this.showJoin) return false; this.showJoin = on; this.pushHost(); return true; }
       case 'next': { const k = this._stepKey(); this.next(); return k !== this._stepKey(); }
       case 'prev': {
@@ -404,20 +425,60 @@ class EventSession extends LiveSession {
     return st ? Object.entries(st.words).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')).slice(0, max) : [];
   }
 
-  // ---------------- intervalo (5.1): relógio regressivo. Começa na primeira vez que a etapa vai ao ar;
-  // voltar a ela continua o mesmo relógio. Cada tela conta sozinha a partir de "endsIn" (sem mensagem por segundo).
+  // ---------------- intervalo: relógio regressivo. Com corrida (5.2), a etapa começa pela montagem das boias
+  // (stage 'build', com contagem só de referência) e o relógio do intervalo começa na largada. Sem corrida,
+  // o relógio começa na primeira vez que a etapa vai ao ar. Cada tela conta sozinha a partir de "endsIn".
   _br(s) {
-    if (!this.stepState[s.id]) this.stepState[s.id] = { endsAt: Date.now() + s.min * 60e3, startedAt: Date.now() };
+    if (!this.stepState[s.id]) {
+      const now = Date.now();
+      this.stepState[s.id] = s.race
+        ? { stage: 'build', buildEndsAt: now + s.build * 1000, endsAt: 0, startedAt: 0 }
+        : { stage: 'clock', endsAt: now + s.min * 60e3, startedAt: now };
+    }
     return this.stepState[s.id];
   }
 
-  breakAdd(min) {
+  _atBreak(stage) {
     const s = this.step;
-    if (!s || s.type !== 'break' || this.phase !== 'break' || ![1, -1, 5, -5].includes(min)) return false;
-    const st = this._br(s), now = Date.now();
+    if (!s || s.type !== 'break' || this.phase !== 'break') return null;
+    const st = this._br(s);
+    return !stage || st.stage === stage ? st : null;
+  }
+
+  breakAdd(min) {
+    const st = this._atBreak('clock');
+    if (!st || ![1, -1, 5, -5].includes(min)) return false;
+    const now = Date.now();
     // depois de acabar, +1 min conta a partir de agora; o relógio nunca passa de 2 horas
     st.endsAt = Math.min(now + 120 * 60e3, Math.max(now, st.endsAt) + min * 60e3);
     if (st.endsAt < now) st.endsAt = now;
+    // a corrida termina junto com o relógio (enquanto ainda não chegou)
+    const r = st.race;
+    if (r && now < r.endsAt) {
+      r.endsAt = Math.max(now, st.endsAt);
+      for (const z of r.prizes) { const w = this.winners.find(x => x.code === z.code); if (w) w.revealAt = r.endsAt; }
+      this._raceTimers();
+    }
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // mais (ou menos) tempo para montar a boia; a contagem é só uma referência: quem larga é o apresentador
+  buildAdd(sec) {
+    const st = this._atBreak('build');
+    if (!st || ![30, -30].includes(sec)) return false;
+    const now = Date.now();
+    st.buildEndsAt = Math.min(now + 30 * 60e3, Math.max(now, st.buildEndsAt + sec * 1000));
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // começa o relógio sem corrida
+  breakStart() {
+    const s = this.step, st = this._atBreak('build');
+    if (!st) return false;
+    const now = Date.now();
+    Object.assign(st, { stage: 'clock', startedAt: now, endsAt: now + s.min * 60e3 });
     this.pushAll(); this.pushHost();
     return true;
   }
@@ -452,47 +513,71 @@ class EventSession extends LiveSession {
     return [...this.participants.values()].filter(p => p.sockets.size && this.avatars[p.id] && !(this.excludeWinners && (this.won(p.name, p.id) || this.won(this.raceName(p)))));
   }
 
+  // largada: todas as boias prontas correm; o relógio do intervalo começa agora e a corrida acaba com ele
   raceStart() {
-    const s = this.step;
-    if (!s || s.type !== 'break' || this.phase !== 'break') return false;
-    const st = this._br(s), now = Date.now();
-    if (st.race && now < st.race.revealAt) return false;
+    const s = this.step, st = this._atBreak('build');
+    if (!st) return false;
     const ready = this.raceReady();
-    if (ready.length < 2) throw Object.assign(new Error(ready.length ? 'Só uma boia está pronta. Peça para mais gente montar o avatar no celular.' : 'Ninguém montou o avatar ainda. No celular, cada um escolhe o bicho e confirma o nome.'), { userMessage: true });
-    // sorteio das boias (até 10) e da ordem de chegada: tudo aqui, antes da animação
-    const pool = [...ready];
-    for (let i = pool.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-    const go = pool.slice(0, RACE_LANES);
-    const order = go.map((_, i) => i);
+    if (ready.length < 2) throw Object.assign(new Error(ready.length ? 'Só uma boia está pronta. Peça para mais gente montar a boia no celular.' : 'Ninguém montou a boia ainda. No celular, cada um escolhe o bicho e confirma o nome.'), { userMessage: true });
+    const now = Date.now(), endsAt = now + s.min * 60e3;
+    // ordem de chegada sorteada aqui; o celular nunca recebe essa ordem, só a própria posição de tempos em tempos
+    const order = ready.map((_, i) => i);
     for (let i = order.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
-    const revealAt = now + RACE_REVEAL;
-    st.races = (st.races || 0) + 1;
-    const runners = go.map((p, i) => ({ pid: p.id, name: this.raceName(p), av: this.avatars[p.id].av, r: order[i], a: Math.round(Math.random() * 600) / 100, s: Math.round((3 + Math.random() * 5) * 100) / 100 }));
+    const w = () => Math.round(Math.random() * 628) / 100;
+    const runners = ready.map((p, i) => ({ pid: p.id, name: this.raceName(p), av: this.avatars[p.id].av, r: order[i], a: w(), b: w(), s: Math.round((2.5 + Math.random() * 3.5) * 100) / 100 }));
     const prizes = [];
     for (let k = 0; k < Math.min(RACE_WINNERS, runners.length); k++) {
       const x = runners.find(y => y.r === k), p = this.participants.get(x.pid);
       const label = p && p.name.toLocaleLowerCase('pt-BR') !== x.name.toLocaleLowerCase('pt-BR') ? `${x.name} (${p.name})` : x.name;
-      const w = this.addWinner({ name: label, origin: `Corrida: ${s.title || 'Intervalo'}, ${k + 1}º lugar`, pid: x.pid, revealAt });
-      if (w) prizes.push({ place: k + 1, pid: x.pid, code: w.code });
+      const win = this.addWinner({ name: label, origin: `Corrida: ${s.title || 'Intervalo'}, ${k + 1}º lugar`, pid: x.pid, revealAt: endsAt });
+      if (win) prizes.push({ place: k + 1, pid: x.pid, code: win.code });
     }
-    st.race = { id: st.races, startedAt: now, revealAt, runners, prizes };
-    st.view = 'race';
-    clearTimeout(this._raceTimer);
-    this._raceTimer = setTimeout(() => { this.pushAll(); this.pushHost(); }, RACE_REVEAL + 30);
-    if (this._raceTimer.unref) this._raceTimer.unref();
+    Object.assign(st, { stage: 'clock', startedAt: now, endsAt, races: 1, race: { id: 1, startedAt: now, endsAt, runners, prizes }, cam: 'auto', zoom: null });
+    this._rankCache = null;
+    this._raceTimers();
     this.pushAll(); this.pushHost();
     return true;
   }
 
-  // volta o telão para o relógio (depois de a corrida terminar)
-  raceClock() {
-    const s = this.step;
-    if (!s || s.type !== 'break' || this.phase !== 'break') return false;
-    const st = this._br(s);
-    if (st.view !== 'race' || (st.race && Date.now() < st.race.revealAt)) return false;
-    st.view = 'clock';
-    this.pushAll(); this.pushHost();
+  // câmera do telão escolhida pelo apresentador ('auto' = troca sozinha) e zoom numa boia (dura ~10 s no telão)
+  raceCam(cam) {
+    const st = this._atBreak('clock');
+    if (!st || !st.race || Date.now() >= st.race.endsAt || !RACE_CAMS.includes(cam)) return false;
+    st.cam = cam; st.zoom = null;
+    this.pushHost();
     return true;
+  }
+  raceZoom(i) {
+    const st = this._atBreak('clock');
+    if (!st || !st.race || Date.now() >= st.race.endsAt || !Number.isInteger(i) || !st.race.runners[i]) return false;
+    st.zoom = { i, at: Date.now() };
+    this.pushHost();
+    return true;
+  }
+
+  // a cada 15 s os celulares recebem a posição; na chegada, todo mundo recebe o resultado
+  _raceTimers() {
+    clearTimeout(this._raceEnd); clearInterval(this._raceTick);
+    const s = this.step, st = s && s.type === 'break' && this.stepState[s.id], r = st && st.race;
+    if (!r || Date.now() >= r.endsAt) return;
+    this._raceEnd = setTimeout(() => { clearInterval(this._raceTick); this.pushAll(); this.pushHost(); }, r.endsAt - Date.now() + 50);
+    this._raceTick = setInterval(() => {
+      if (this.step !== s || this.phase !== 'break' || Date.now() >= r.endsAt) { clearInterval(this._raceTick); return; }
+      this.pushAll();
+    }, RACE_UPD);
+    for (const t of [this._raceEnd, this._raceTick]) if (t.unref) t.unref();
+  }
+
+  // posições num instante (guardadas por um momento: o envio para 250 celulares calcula uma vez só)
+  _racePos(r, at) {
+    const key = r.id + ':' + r.startedAt + ':' + r.endsAt + ':' + r.runners.length + ':' + Math.round(at / 250);
+    if (!this._rankCache || this._rankCache.size > 6) this._rankCache = new Map();
+    let pos = this._rankCache.get(key);
+    if (!pos) {
+      const t = Math.min(1, Math.max(0, (at - r.startedAt) / Math.max(1, r.endsAt - r.startedAt)));
+      this._rankCache.set(key, pos = racePositions(r.runners, t));
+    }
+    return pos;
   }
 
   // ---------------- roleta (o servidor sorteia antes da animação; o telão só revela)
@@ -725,17 +810,25 @@ class EventSession extends LiveSession {
       if (s.type === 'break') {
         const st = this._br(s);
         const now = Date.now(), r = st.race;
-        Object.assign(v.step, { min: s.min, endsIn: Math.max(0, st.endsAt - now), view: st.view || 'clock' });
+        Object.assign(v.step, { min: s.min, raceOn: s.race, stage: st.stage });
+        if (st.stage === 'build') v.step.buildIn = Math.max(0, st.buildEndsAt - now);
+        else v.step.endsIn = Math.max(0, st.endsAt - now);
         if (r) {
-          const done = now >= r.revealAt;
-          v.step.race = { id: r.id, done };
+          const done = now >= r.endsAt;
+          v.step.race = { id: r.id, done, n: r.runners.length, elapsed: Math.min(now, r.endsAt) - r.startedAt, total: r.endsAt - r.startedAt, endsIn: Math.max(0, r.endsAt - now) };
           if (target !== 'player') {
-            Object.assign(v.step.race, { elapsed: now - r.startedAt, ms: RACE_MS, revealIn: Math.max(0, r.revealAt - now), runners: r.runners.map(({ pid, ...x }) => x) });
+            // o telão desenha a prova inteira (sem o pid de ninguém)
+            Object.assign(v.step.race, { runners: r.runners.map(({ pid, ...x }) => x), cam: st.cam || 'auto', zoom: st.zoom && now - st.zoom.at < 12e3 ? { i: st.zoom.i, ago: now - st.zoom.at } : null });
           } else if (done) {
             v.step.race.top = r.runners.filter(x => x.r < RACE_WINNERS).sort((a, b) => a.r - b.r).map(x => ({ name: x.name, av: x.av, r: x.r }));
           }
         }
-        if (target !== 'player') { v.step.ready = this.raceReady().length; v.step.avatars = Object.keys(this.avatars).filter(pid => this.participants.has(pid)).length; v.step.exclude = this.excludeWinners; }
+        if (target !== 'player') {
+          v.step.ready = this.raceReady().length;
+          v.step.exclude = this.excludeWinners;
+          // boias chegando durante a montagem (as últimas 30), para o telão
+          if (st.stage === 'build') v.step.fleet = Object.entries(this.avatars).filter(([pid]) => { const p = this.participants.get(pid); return p && p.sockets.size; }).slice(-30).map(([, a]) => ({ name: a.name, av: a.av }));
+        }
       }
       if (s.type === 'cloud') {
         const st = this._cl(s);
@@ -786,9 +879,14 @@ class EventSession extends LiveSession {
       v.me.raceName = a ? a.name : p.name;
       const r = this._br(s).race;
       if (r) {
-        const mine = r.runners.find(x => x.pid === p.id);
-        v.me.inRace = !!mine;
-        if (mine && Date.now() >= r.revealAt) { v.me.place = mine.r + 1; const z = r.prizes.find(x => x.pid === p.id); v.me.raceCode = z ? z.code : null; }
+        const k = r.runners.findIndex(x => x.pid === p.id), now = Date.now();
+        v.me.inRace = k >= 0;
+        if (k >= 0 && now >= r.endsAt) { v.me.place = r.runners[k].r + 1; const z = r.prizes.find(x => x.pid === p.id); v.me.raceCode = z ? z.code : null; }
+        else if (k >= 0) {
+          // posição agora e 15 s atrás (para "subiu 3"); nunca a ordem de chegada
+          v.me.pos = this._racePos(r, now)[k];
+          v.me.posPrev = now - r.startedAt >= RACE_UPD ? this._racePos(r, now - RACE_UPD)[k] : v.me.pos;
+        }
       }
     }
     if (s && s.type === 'cloud' && this.phase === 'cloud') v.me.words = (this._cl(s).mine[p.id] || []).slice();
@@ -871,17 +969,21 @@ class EventSession extends LiveSession {
         this.stepState[s.id] = { votes, show: !!x.show, closed: !!x.closed };
       }
       if (s.type === 'break') {
-        const t = Number(x.endsAt);
-        if (Number.isFinite(t) && t > 0) {
-          const st = this.stepState[s.id] = { endsAt: Math.min(t, Date.now() + 120 * 60e3), startedAt: Number(x.startedAt) || 0, races: Number.isInteger(x.races) && x.races > 0 ? Math.min(x.races, 1e6) : 0, view: x.view === 'race' ? 'race' : 'clock' };
-          // a última corrida volta já terminada (só para mostrar o pódio)
+        const now = Date.now(), num = v => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : 0);
+        const cap = v => Math.min(v, now + 120 * 60e3);
+        if (x.stage === 'build' && s.race) {
+          this.stepState[s.id] = { stage: 'build', buildEndsAt: cap(num(x.buildEndsAt) || now), endsAt: 0, startedAt: 0 };
+        } else if (num(x.endsAt)) {
+          const st = this.stepState[s.id] = { stage: 'clock', endsAt: cap(num(x.endsAt)), startedAt: num(x.startedAt), races: x.race ? 1 : 0, cam: RACE_CAMS.includes(x.cam) ? x.cam : 'auto', zoom: null };
           const r = x.race;
-          if (r && typeof r === 'object' && Array.isArray(r.runners)) {
-            const runners = r.runners.slice(0, RACE_LANES).map(y => ({ pid: pids.has(y && y.pid) ? y.pid : null, name: cleanName(y && y.name).slice(0, 24), av: cleanAvatar(y && y.av), r: Number(y && y.r), a: Number(y && y.a) || 0, s: Number(y && y.s) || 4 }))
-              .filter(y => y.name && y.av && Number.isInteger(y.r) && y.r >= 0 && y.r < RACE_LANES);
-            if (runners.length) st.race = { id: Number(r.id) || st.races, startedAt: 0, revealAt: 0, runners, prizes: (Array.isArray(r.prizes) ? r.prizes : []).filter(z => z && pids.has(z.pid) && WIN_CODE_RE.test(z.code)).map(z => ({ place: Number(z.place) || 0, pid: z.pid, code: z.code })) };
+          if (r && typeof r === 'object' && Array.isArray(r.runners) && num(r.startedAt) && num(r.endsAt) > num(r.startedAt)) {
+            const runners = r.runners.slice(0, MAX_PARTICIPANTS).map(y => ({ pid: y && pids.has(y.pid) ? y.pid : null, name: cleanName(y && y.name).slice(0, 24), av: cleanAvatar(y && y.av), r: Number(y && y.r), a: Number(y && y.a) || 0, b: Number(y && y.b) || 0, s: Number(y && y.s) || 4 }))
+              .filter(y => y.name && y.av && Number.isInteger(y.r) && y.r >= 0);
+            const rs = new Set(runners.map(y => y.r));
+            if (runners.length >= 2 && rs.size === runners.length && Math.max(...rs) === runners.length - 1) {
+              st.race = { id: 1, startedAt: num(r.startedAt), endsAt: cap(num(r.endsAt)), runners, prizes: (Array.isArray(r.prizes) ? r.prizes : []).filter(z => z && pids.has(z.pid) && WIN_CODE_RE.test(z.code)).map(z => ({ place: Number(z.place) || 0, pid: z.pid, code: z.code })) };
+            }
           }
-          if (!st.race) st.view = 'clock';
         }
       }
       if (s.type === 'cloud') {
@@ -919,7 +1021,7 @@ class EventSession extends LiveSession {
     if (s.type === 'wheel') return { draws: this.stepState[s.id] ? this.stepState[s.id].draws : 0 };
     if (s.type === 'break') {
       const st = this.stepState[s.id];
-      return { breakMin: s.min, ran: !!st, races: st ? st.races || 0 : 0 };
+      return { breakMin: s.min, ran: !!(st && st.stage === 'clock'), races: st && st.race ? 1 : 0, runners: st && st.race ? st.race.runners.length : 0 };
     }
     if (s.type === 'cloud') {
       const st = this.stepState[s.id];
@@ -1021,6 +1123,12 @@ function restoreEvent(manager, snap) {
   s.quizRuns = sanitizeRuns(snap.quizRuns, ev, d.participants);
   if (s._restoreState) s._restoreState(snap.stepState, d.participants);
   s.winners = sanitizeWinners(snap.winners, d.participants);
+  // corrida em andamento: os ganhadores continuam escondidos até a chegada
+  for (const st of Object.values(s.stepState)) {
+    if (!st || !st.race || Date.now() >= st.race.endsAt) continue;
+    for (const z of st.race.prizes) { const w = s.winners.find(x => x.code === z.code); if (w) w.revealAt = st.race.endsAt; }
+  }
+  s._raceTimers();
   manager.sessions.set(code, s);
   return { session: s, restored: true };
 }
@@ -1066,4 +1174,4 @@ function sanitizeWinners(list, participants) {
   }));
 }
 
-module.exports = { AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
+module.exports = { raceX, racePositions, AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
