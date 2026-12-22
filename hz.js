@@ -368,33 +368,197 @@ const HZ = (() => {
   }
   const avatar = (o, noBoia) => (o ? `<svg viewBox="0 -14 100 118" aria-hidden="true">${avatarInner(o, noBoia)}</svg>` : '');
 
-  // ---------- corrida das boias no telão. race = { elapsed, ms, runners: [{ name, av, r, a, s }] } (r = ordem de chegada)
-  const raceX = (x, t) => Math.max(0, (x.r ? 0.96 - x.r * 0.045 : 1) * t + Math.sin(x.a + t * x.s * 4) * 0.07 * Math.sin(Math.PI * t));
-  function raceStage(race, { head = '', mine = null } = {}) {
-    const lanes = [12, 31, 52, 74, 92].map(y => `<i class="wave" style="top:${y}%"></i>`).join('');
-    const n = race.runners.length, step = Math.min(8.6, 86 / Math.max(1, n));
-    return `<div class="sc pond" style="${pondStyle()}"><div class="hd"><span>Corrida das boias</span><span>${head}</span></div><div class="lanes">${lanes}${race.runners.map((x, i) =>
-      `<div class="duck ${mine === x.name ? 'me' : ''}" data-dk="${i}" style="top:${i * step - 2}%;z-index:${i + 2};transform:translateX(10cqw)"><span>${esc(x.name)}</span>${avatar(x.av)}</div>`).join('')}</div></div>`;
+  // ---------- corrida das boias (5.2): a corrida dura o intervalo. r = lugar de chegada (0 = primeiro).
+  // Mesma fórmula do servidor (event.js raceX): o telão desenha, o servidor calcula a posição do celular.
+  function raceX(o, t, n) {
+    const f = n > 1 ? 1 - 0.45 * o.r / (n - 1) : 1;
+    if (t <= 0) return 0;
+    if (t >= 1) return f;
+    return Math.max(0, f * t + Math.sin(Math.PI * t) * (0.03 * Math.sin(o.a + t * o.s * 1.6) + 0.012 * Math.sin(o.b + t * o.s * 4)));
   }
-  // anima as boias até a chegada; devolve uma função para parar
-  function runRace(root, race) {
+  function racePositions(runners, t) {
+    const n = runners.length;
+    const idx = runners.map((o, i) => [i, t >= 1 ? -o.r : raceX(o, t, n)]).sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    const pos = new Array(n);
+    idx.forEach(([i], k) => { pos[i] = k + 1; });
+    return pos;
+  }
+  const RACE_SHOT = 20e3, RACE_ZOOM = 10e3, RACE_FINAL = 120e3, RACE_PAGE = 13;
+  const RACE_SEQ = ['lead', 'mid', 'zoom', 'back', 'lead', 'last', 'zoom'];
+  // câmeras: líderes (1–10), pelotão do meio (11–110), fundo, lanterninhas (últimos 40)
+  function raceGroups(n) {
+    const z = Math.max(10, n - 40);
+    return [
+      { k: 'lead', lab: 'Líderes', from: 1, to: Math.min(10, n) },
+      { k: 'mid', lab: 'Pelotão do meio', from: 11, to: Math.min(110, z) },
+      { k: 'back', lab: 'Fundo do pelotão', from: 111, to: z },
+      { k: 'last', lab: 'Lanterninhas', from: z + 1, to: n },
+    ].filter(g => g.from <= g.to);
+  }
+  // quem mais subiu no último minuto (para o zoom automático e para o painel)
+  function raceClimbers(runners, ms, total, k = 3) {
+    if (ms < 30e3) return [];
+    const now = racePositions(runners, Math.min(1, ms / total)), before = racePositions(runners, Math.max(0, (ms - 60e3) / total));
+    return runners.map((o, i) => ({ i, d: before[i] - now[i], pos: now[i] })).filter(x => x.d > 0).sort((a, b) => b.d - a.d || a.pos - b.pos).slice(0, k);
+  }
+  // telão durante a montagem: contagem e as boias que vão chegando
+  function raceBuildStage(step, { end }) {
+    const fleet = step.fleet || [];
+    return `<div class="sc pond build" style="${pondStyle()}"><div class="hd"><span>Corrida das boias</span><span>Monte em <span class="bclock" data-end="${end}">${clockText(end - Date.now())}</span></span></div>
+      <div class="bwrap"><p class="bt">Monte sua boia pelo celular!</p><p class="bs">Escolha o bicho, a cor e o seu nome. Quem montar corre durante o intervalo inteiro.</p>
+      <p class="bn"><b>${step.ready || 0}</b> ${step.ready === 1 ? 'boia pronta' : 'boias prontas'}</p>
+      <div class="fleet">${fleet.map(x => `<span title="${esc(x.name)}">${avatar(x.av)}<i>${esc(x.name.split(' ')[0])}</i></span>`).join('')}</div></div></div>`;
+  }
+
+  // Transmissão da corrida num canvas (o telão e a tela principal desenham a mesma coisa: a câmera automática
+  // depende só do tempo de corrida). st = { race, receivedAt } com race = { runners, elapsed, total, cam, zoom }.
+  function raceTV(canvas) {
+    const g = canvas.getContext('2d'), W = 1600, H = 900;
+    canvas.width = W; canvas.height = H;
+    const font = getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif';
+    const imgs = new Map();
+    const img = av => { const k = JSON.stringify(av) + (season ? season.key : ''); let m = imgs.get(k); if (!m) { m = new Image(); m.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -14 100 118" width="128" height="151">${avatarInner(av)}</svg>`); imgs.set(k, m); } return m; };
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const T = race.ms, t0 = performance.now() - race.elapsed;
-    let raf = 0;
-    const frame = now => {
-      let t = Math.min(1, (now - t0) / T);
-      if (reduce) t = t < 1 ? 0 : 1;
-      race.runners.forEach((x, i) => { const e = root.querySelector(`[data-dk="${i}"]`); if (e) e.style.transform = `translateX(${(raceX(x, t) * 76 + 10).toFixed(2)}cqw)`; });
-      if (t < 1) raf = requestAnimationFrame(frame);
+    let st = null, raf = 0, cam = { a: 0, b: 0.3 }, prevTop = [], narr = { txt: '', at: 0 }, lastKind = '';
+    const MX0 = 250, MX1 = W - 340, MY0 = 110, MY1 = H - 120;
+    const txt = (s, x, y, { size = 26, w = 800, c = '#fff', al = 'left', stroke = true } = {}) => {
+      g.font = `${w} ${size}px ${font}`; g.textAlign = al; g.textBaseline = 'middle';
+      if (stroke) { g.lineWidth = Math.max(3, size / 6); g.strokeStyle = '#06385099'; g.strokeText(s, x, y); }
+      g.fillStyle = c; g.fillText(s, x, y);
     };
+    const short = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+    const clock = ms => clockText(ms);
+    const sea = () => season || SEASONS.padrao;
+    function bg() {
+      const s = sea();
+      g.fillStyle = s.sky; g.fillRect(0, 0, W, 90);
+      const gr = g.createLinearGradient(0, 90, 0, H); gr.addColorStop(0, s.water[0]); gr.addColorStop(1, s.water[1]);
+      g.fillStyle = gr; g.fillRect(0, 90, W, H - 90);
+      g.strokeStyle = '#ffffff22'; g.lineWidth = 3;
+      for (let y = 150; y < H - 110; y += 70) { g.beginPath(); g.moveTo(0, y); g.lineTo(W - 300, y); g.stroke(); }
+    }
+    function finish(px) { const sq = 14; for (let y = MY0; y < MY1; y += sq) for (let k = 0; k < 2; k++) { g.fillStyle = ((y / sq | 0) + k) % 2 ? '#14142b' : '#fff'; g.fillRect(px + k * sq, y, sq, sq); } }
+    function camTo(list, pad, lockFinish, minW = 0.12) {
+      let a = Math.min(...list.map(o => o.x)) - pad, b = Math.max(...list.map(o => o.x)) + pad;
+      if (b - a < minW) { const m = (a + b) / 2; a = m - minW / 2; b = m + minW / 2; }
+      if (lockFinish && b > 0.8) b = Math.max(b, 1.03); // a chegada entra na imagem só quando está perto
+      const k = reduce ? 1 : 0.08; cam.a += (a - cam.a) * k; cam.b += (b - cam.b) * k;
+    }
+    function field(list, { size = 60, lanes = 10, pos = true }) {
+      const span = Math.max(0.001, cam.b - cam.a), px = x => MX0 + (x - cam.a) / span * (MX1 - MX0 - size);
+      if (cam.b >= 1) finish(px(1) + size * 0.85);
+      const sorted = [...list].sort((p, q) => p.i - q.i), L = Math.min(lanes, sorted.length), rowH = (MY1 - MY0 - size * 1.1) / Math.max(1, L - 1);
+      const pts = sorted.map((o, j) => ({ o, x: px(o.x), y: MY0 + (j % L) * rowH + ((j / L | 0) % 2) * rowH * 0.45 })).sort((p, q) => p.y - q.y);
+      const now = performance.now();
+      for (const p of pts) {
+        const bob = reduce ? 0 : Math.sin(now / 300 + p.o.i) * 3;
+        g.drawImage(img(p.o.av), p.x, p.y + bob, size, size * 1.18);
+        txt((pos ? p.o.pos + 'º ' : '') + (size < 50 ? p.o.name.split(' ')[0] : short(p.o.name, 22)), p.x - 8, p.y + size * 0.55 + bob, { size: size < 50 ? 18 : 24, al: 'right' });
+      }
+    }
+    function zoomCard(o, d, n) {
+      g.fillStyle = '#14142bdd'; g.beginPath(); g.roundRect(W - 760, 120, 420, 500, 24); g.fill();
+      g.drawImage(img(o.av), W - 680, 140, 260, 307);
+      txt(short(o.name, 22), W - 550, 480, { size: 34, al: 'center' });
+      txt(`${o.pos}º de ${n}`, W - 550, 530, { size: 44, al: 'center', c: '#ffd23f' });
+      txt(d > 0 ? `▲ subiu ${d} ${d === 1 ? 'posição' : 'posições'} no último minuto` : 'mantendo o ritmo', W - 550, 580, { size: 22, al: 'center', c: d > 0 ? '#7fd069' : '#fff' });
+    }
+    function sidebar(sorted, done) {
+      g.fillStyle = '#0c324799'; g.fillRect(W - 300, 90, 300, H - 190);
+      txt(done ? 'Chegada' : 'Agora', W - 150, 125, { size: 24, al: 'center' });
+      sorted.slice(0, 5).forEach((o, k) => { const y = 175 + k * 100; g.drawImage(img(o.av), W - 285, y - 38, 64, 75); txt(`${k + 1}º`, W - 205, y, { size: 28 }); txt(short(o.name, 13), W - 160, y, { size: 21, w: 700 }); });
+    }
+    function minimap(sorted, grp) {
+      const y0 = H - 100, x = v => 60 + v * (W - 140);
+      g.fillStyle = '#0c3247cc'; g.fillRect(0, y0, W, 100);
+      g.fillStyle = '#ffffff40'; g.fillRect(60, y0 + 50, W - 140, 3);
+      for (let k = 0; k < 2; k++) for (let j = 0; j < 6; j++) { g.fillStyle = (j + k) % 2 ? '#14142b' : '#fff'; g.fillRect(x(1) + k * 7, y0 + 22 + j * 7, 7, 7); }
+      if (grp) { const m = sorted.slice(grp.from - 1, grp.to); if (m.length) { const a = x(Math.min(...m.map(o => o.x))), b = x(Math.max(...m.map(o => o.x))); g.strokeStyle = '#ffd23f'; g.lineWidth = 3; g.strokeRect(a - 8, y0 + 14, b - a + 16, 72); } }
+      for (const o of sorted) { g.beginPath(); g.arc(x(o.x), y0 + 30 + (o.i % 7) * 7, 4, 0, 7); g.fillStyle = o.av.b; g.fill(); }
+      txt(`${sorted.length} boias na água`, 60, y0 + 14, { size: 16, w: 700 });
+    }
+    function header(label, left, final) {
+      g.fillStyle = final ? '#a85a00' : sea().sky; g.fillRect(0, 0, W, 90);
+      const c = final ? '#fff' : '#0c3247';
+      txt('Corrida das boias', 36, 45, { size: 38, c, stroke: false });
+      txt(label, W / 2 + 40, 45, { size: 26, w: 700, c, al: 'center', stroke: false });
+      txt(clock(left), W - 36, 45, { size: 44, c, al: 'right', stroke: false });
+    }
+    function banner(s) {
+      if (!s) return;
+      g.font = `800 26px ${font}`; const w = g.measureText(s).width + 50;
+      g.fillStyle = '#14142bcc'; g.beginPath(); g.roundRect(40, MY1 - 20, w, 50, 25); g.fill();
+      txt(s, 65, MY1 + 5, { size: 26, stroke: false });
+    }
+    function podium(sorted, n) {
+      bg(); header('Pódio', 0, false);
+      txt(n === 2 ? 'Estes dois ganharam um brinde!' : 'Estes três ganharam um brinde!', W / 2, 150, { size: 44, al: 'center' });
+      [[1, '#c3ccd8', 260], [0, '#f5b301', 340], [2, '#dd9a61', 210]].forEach(([k, c, h], j) => {
+        const o = sorted[k]; if (!o) return; const x = W / 2 - 450 + j * 300;
+        g.fillStyle = c; g.fillRect(x, H - 110 - h, 260, h);
+        g.drawImage(img(o.av), x + 50, H - 110 - h - 190, 160, 189);
+        txt(`${k + 1}º`, x + 130, H - 110 - h + 50, { size: 48, c: '#14142b', al: 'center', stroke: false });
+        txt(short(o.name, 18), x + 130, H - 110 - h + 105, { size: 26, c: '#14142b', al: 'center', stroke: false });
+      });
+      if (n > 3) txt(`Os outros ${n - 3} veem a posição no celular`, W / 2, H - 55, { size: 24, al: 'center' });
+    }
+    function frame() {
+      if (!canvas.isConnected) return; // o palco mudou: para de desenhar
+      raf = requestAnimationFrame(frame);
+      if (!st || !st.race) return;
+      const r = st.race, n = r.runners.length, wall = Date.now();
+      const ms = Math.min(r.total, r.elapsed + (wall - st.receivedAt)), t = ms / r.total, left = r.total - ms, done = t >= 1;
+      const R = r.runners.map((o, i) => ({ ...o, i, x: raceX(o, t, n) }));
+      const pos = racePositions(r.runners, t); R.forEach((o, i) => { o.pos = pos[i]; });
+      const sorted = [...R].sort((a, b) => a.pos - b.pos);
+      if (done && wall - (st.receivedAt + r.total - r.elapsed) > 4000) return podium(sorted, n);
+      bg();
+      // narrador: ultrapassagens entre os 4 primeiros
+      const top = sorted.slice(0, 4).map(o => o.i);
+      if (prevTop.length && !done && ms > 5000) for (let k = 0; k < top.length; k++) if (prevTop[k] !== top[k]) { const o = R[top[k]], p = R[prevTop[k]]; if (p && o.pos < p.pos && performance.now() - narr.at > 4000) narr = { txt: k === 0 ? `${o.name} assume a liderança!` : `${o.name} passa ${p.name.split(' ')[0]} e é ${k + 1}º!`, at: performance.now() }; break; }
+      prevTop = top;
+      const final = left <= RACE_FINAL && !done, G = raceGroups(n);
+      // zoom: o do apresentador (dura 10 s) ou o automático
+      const shotN = Math.floor(ms / RACE_SHOT), auto = (r.cam || 'auto') === 'auto';
+      let kind = auto ? RACE_SEQ[shotN % RACE_SEQ.length] : r.cam, zoom = null, zd = 0;
+      if (r.zoom && r.zoom.ago + (wall - st.receivedAt) < RACE_ZOOM && R[r.zoom.i]) { zoom = R[r.zoom.i]; zd = (raceClimbers(r.runners, ms, r.total, n).find(x => x.i === zoom.i) || {}).d || 0; }
+      else if (kind === 'zoom' && !final) { const c = raceClimbers(r.runners, ms - (ms % RACE_SHOT), r.total, 1)[0]; if (c) { zoom = R[c.i]; zd = c.d; } else kind = 'lead'; }
+      if (kind === 'zoom' && !zoom) kind = 'lead';
+      if (!G.some(x => x.k === kind)) kind = 'lead';
+      let label, grp = null;
+      if (ms < 4000 && !done) {
+        label = 'Câmera geral · Largada'; cam = { a: -0.015, b: 0.22 };
+        field(R, { size: n > 120 ? 30 : 40, lanes: Math.min(n, 24), pos: false });
+        txt(ms < 2500 ? 'Largou! 🏁' : '', (W - 300) / 2, H / 2 - 40, { size: 120, al: 'center' });
+      } else if (done) {
+        label = '📸 Foto da chegada'; const m = sorted.slice(0, 6).map(o => ({ ...o, x: 1 - (o.pos - 1) * 0.012 })); cam = { a: 0.9, b: 1.01 }; field(m, { size: 110, lanes: 6 });
+      } else if (zoom) {
+        label = (final ? '🏁 RETA FINAL · ' : '') + '🔍 Câmera na boia';
+        const nb = sorted.slice(Math.max(0, zoom.pos - 4), zoom.pos + 3); camTo(nb, 0.02, false, 0.06); field(nb, { size: 46, lanes: 7 }); zoomCard(zoom, zd, n);
+      } else if (final) {
+        label = '🏁 RETA FINAL · Líderes'; grp = G[0]; const m = sorted.slice(0, 10); camTo(m, 0.03, true); field(m, { size: 66, lanes: 10 });
+      } else {
+        const g0 = G.find(x => x.k === kind), pages = Math.ceil((g0.to - g0.from + 1) / RACE_PAGE);
+        // cada tela do pelotão mostra 13 boias (uma por raia) e vira a cada 10 s
+        const half = Math.floor((ms % RACE_SHOT) / (RACE_SHOT / 2));
+        const occ = auto ? Math.floor(shotN / RACE_SEQ.length) * RACE_SEQ.filter(x => x === kind).length + RACE_SEQ.slice(0, shotN % RACE_SEQ.length).filter(x => x === kind).length : shotN;
+        const page = (occ * 2 + half) % pages, from = g0.from + page * RACE_PAGE;
+        grp = { from, to: Math.min(g0.to, from + RACE_PAGE - 1) }; label = `${g0.lab} (${grp.from}º–${grp.to}º)`;
+        const m = sorted.slice(grp.from - 1, grp.to);
+        if (kind + from !== lastKind) cam = { a: Math.min(...m.map(o => o.x)) - 0.02, b: Math.max(...m.map(o => o.x)) + 0.02 };
+        camTo(m, kind === 'lead' ? 0.03 : 0.003, false, kind === 'lead' ? 0.12 : 0.004);
+        field(m, { size: m.length > 10 ? 54 : 66, lanes: Math.max(10, m.length) });
+        if (kind === 'last') banner('Nadando sem pressa… 🐢');
+      }
+      lastKind = zoom ? 'zoom' : kind + (grp ? grp.from : '');
+      if (final && !zoom) banner(`Faltam ${clock(left)}! Volte para a sala!`);
+      else if (!zoom && !done && kind !== 'last' && performance.now() - narr.at < 6000) banner('🎙 ' + narr.txt);
+      header(label, left, final); sidebar(sorted, done); minimap(sorted, grp);
+    }
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
+    return { set(s) { st = s; }, stop() { cancelAnimationFrame(raf); } };
   }
-  // pódio da corrida: top = [{ name, av, r }] já em ordem
-  function racePodium(top, { head = '' } = {}) {
-    const col = (i, h, c) => (top[i] ? `<div style="min-height:${h}cqw;background:${c}">${avatar(top[i].av)}<big>${i + 1}º</big>${esc(top[i].name)}<small>ganhou brinde</small></div>` : `<div style="min-height:${h}cqw;background:${c};opacity:.35"></div>`);
-    return `<div class="sc pond done" style="${pondStyle()}"><div class="hd"><span>${top.length === 1 ? 'Ganhou um brinde!' : `Estes ${top.length === 2 ? 'dois' : 'três'} ganharam um brinde!`}</span><span>${head}</span></div><div class="pod rpod">${col(1, 17, '#c3ccd8')}${col(0, 23, '#f5b301')}${col(2, 14.5, '#dd9a61')}</div></div>`;
-  }
+
 
   // ---------- intervalo: relógio regressivo. Cada tela conta sozinha até data-end (hora deste aparelho).
   const clockText = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
@@ -492,5 +656,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceStage, runRace, racePodium, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceX, racePositions, raceGroups, raceClimbers, raceBuildStage, raceTV, RACE_FINAL, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

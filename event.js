@@ -708,7 +708,11 @@ class EventSession extends LiveSession {
 
   winnersView() {
     const now = Date.now();
-    return this.winners.map(w => ({ name: w.name, prize: w.prize, origin: w.origin, code: w.code, here: !!w.pid, pending: !!(w.revealAt && w.revealAt > now) }));
+    // a corrida dura o intervalo inteiro: até a chegada, nem o apresentador vê quem ganhou
+    return this.winners.map(w => {
+      const pending = !!(w.revealAt && w.revealAt > now), hide = pending && w.origin.startsWith('Corrida:');
+      return { name: hide ? '' : w.name, prize: w.prize, origin: w.origin, code: hide ? '' : w.code, here: !!w.pid, pending };
+    });
   }
 
   // o celular envia ações das dinâmicas do evento por um só canal ('hz')

@@ -168,3 +168,8 @@ Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e
 - Bloco 1: a ordem de chegada é sorteada na largada; o meio da prova sai de uma fórmula igual no servidor e no telão. O celular recebe só a própria posição (agora e 15 s antes), a cada 15 s, nunca a ordem final.
 - Bloco 1: câmera ('auto', líderes, pelotão do meio, fundo, lanterninhas) e zoom numa boia ficam no servidor, para o telão e a tela principal mostrarem o mesmo.
 - Bloco 1: a corrida em andamento volta com a cópia de segurança (continua correndo, ganhadores escondidos).
+- Bloco 2: o telão desenha a corrida num canvas (1600×900); o Automático troca de câmera a cada 20 s pela sequência líderes, meio, zoom, fundo, líderes, lanterninhas, zoom. Como só depende do tempo de corrida, a janela do telão e a tela principal mostram o mesmo.
+- Bloco 2: pelotão em telas de 13 boias (uma por raia), virando a cada 10 s; na simulação, 25 por tela ficou embolado.
+- Bloco 2: zoom automático em quem mais subiu no último minuto; zoom do apresentador dura 10 s. Na reta final (2 min) o telão fica nos líderes com aviso "Volte para a sala". Chegada: foto dos 6 primeiros e, 4 s depois, o pódio.
+- Bloco 2: painel com botões de câmera (manual fica até clicar em Automático), "quem mais subiu" com zoom, lista de todas as boias em ordem alfabética com filtro, posição atualizada a cada segundo e botão de zoom.
+- Bloco 2: até a chegada, nem o painel mostra o nome e o código dos ganhadores da corrida ("aparece na chegada"), para não estragar a surpresa no telão compartilhado.
