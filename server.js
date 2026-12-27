@@ -369,6 +369,7 @@ for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
 }
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', page('admin.html'));
+app.get('/admin/manual', page('manual.html')); // 5.4: manual de uso (só texto, sem dados)
 app.get('/admin/quiz/:id', page('editor.html'));
 app.get('/admin/preview/:id', page('preview.html'));
 // 4.1: "Como você vai apresentar?" (T01), telão (T03; ?modo=simples = uma tela só, T08) e controle (T04/T07)

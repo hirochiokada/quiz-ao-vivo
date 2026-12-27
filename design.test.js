@@ -217,8 +217,8 @@ test('H06: só a fonte escolhida é usada no palco (por variável da capa); nenh
   assert.match(appCss, /\.pv-card, \.mini-card \{ font-family: var\(--font-sans\); \}/); // cartão branco do celular fica na Atkinson
 });
 // ---------------- 3.2.0: logo novo (Conceito B, "Q de votos"), docs/backlog-v3.2.md
-const PAGES_6 = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'host.html', 'play.html', 'control.html', 'launch.html']; // + 4.1
-const HEADER_PAGES = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'control.html', 'launch.html']; // + 4.1 (controle e lançamento)
+const PAGES_6 = ['manual.html', 'admin.html', 'editor.html', 'preview.html', 'stress.html', 'host.html', 'play.html', 'control.html', 'launch.html']; // + 4.1
+const HEADER_PAGES = ['manual.html', 'admin.html', 'editor.html', 'preview.html', 'stress.html', 'control.html', 'launch.html']; // + 4.1 (controle e lançamento)
 const LOGO_COLORS = { '--logo-1': '#3b3fd8', '--logo-2': '#c8303a', '--logo-3': '#e9a100', '--logo-4': '#8e4ec6', '--logo-ink': '#14142b' };
 const logoLink = f => { const m = /<a class="logo" href="\/admin">([\s\S]*?)<\/a>/.exec(read(f)); assert.ok(m, `${f}: link .logo`); return m[1]; };
 const textOf = html => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
