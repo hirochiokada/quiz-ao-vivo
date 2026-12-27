@@ -934,6 +934,19 @@ class SessionManager {
     return s;
   }
   get(code) { return this.sessions.get(String(code || '').toUpperCase()) || null; }
+  // 5.4: excluir a sala pelo painel (ex.: sala de teste aberta por engano). Avisa todas as telas e tira todo mundo.
+  remove(code) {
+    const s = this.get(code);
+    if (!s) return false;
+    for (const t of ['_qTimer', '_askTimer', '_stallTimer', '_hostTimer', '_snapTimer', '_raceEnd', '_spinTimer']) clearTimeout(s[t]);
+    clearInterval(s._raceTick);
+    this.sessions.delete(s.code);
+    for (const room of [s.playRoom, s.hostRoom, s.displayRoom, s.backupRoom]) {
+      this.io.to(room).emit('session:closed');
+      this.io.socketsLeave(room);
+    }
+    return true;
+  }
   list() { return [...this.sessions.values()]; }
 }
 

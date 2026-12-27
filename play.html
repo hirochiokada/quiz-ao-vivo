@@ -118,6 +118,7 @@ function connect(creds) {
       ui.render(v);
     });
     socket.on('kicked', () => { remember(code, null); joined = false; socket.disconnect(); message('🚫', 'Você foi removido da sessão', 'Fale com o apresentador se achar que foi um engano.'); });
+    socket.on('session:closed', () => { remember(code, null); joined = false; socket.disconnect(); message('🚪', 'Esta sala foi fechada', 'O apresentador encerrou a sala. Obrigado!'); });
     socket.on('disconnect', () => { if (joined) $('#conn').classList.remove('hidden'); });
     socket.on('connect', () => {
       $('#conn').classList.add('hidden');
@@ -235,7 +236,7 @@ HZP.screens.wheel = (v, { md, prizes }) => {
     const mine = (v.me.prizes || []).find(w => w.code === v.me.code) || {};
     return md(st.source === 'brindes' ? 'Seu brinde saiu! 🎁' : 'Deu você! 🎉', mine.prize ? `<b>${esc(mine.prize)}</b>` : 'Mostre o código para retirar o brinde.', `<p class="code">${esc(v.me.code)}</p>` + SEAL());
   }
-  const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : `Saiu: <b>${esc(st.last.result)}</b>.`) : 'Olhe para a tela.';
+  const last = st.last ? (st.source === 'brindes' ? `Saiu <b>${esc(st.last.result)}</b> para ${esc(st.last.to || '')}.` : (st.last.prize ? `<b>${esc(st.last.result)}</b> ganhou ${esc(st.last.prize)}.` : `Saiu: <b>${esc(st.last.result)}</b>.`)) : 'Olhe para a tela.';
   return md(esc(st.title || 'Sorteio'), last, SEAL() + prizes);
 };
 // intervalo: o relógio conta neste aparelho a partir do que falta
@@ -263,8 +264,10 @@ HZP.screens.break = (v, { md, prizes }) => {
       <p class="rpos"><b>${me.pos}º</b> de ${r.n}</p>${delta}<p class="muted">A posição atualiza a cada 15 segundos.</p>
       <p class="sclock">Resultado às ${HZ.backAt(pBreakEnd)} · faltam ${clk(pBreakEnd)}</p>${prizes}</div>`;
   }
-  if (r && r.done && me.raceCode) return md(`Você chegou em ${me.place}º! 🎉`, 'Ganhou um brinde. Mostre o código para retirar.', `<p class="code">${esc(me.raceCode)}</p>` + myAv + big);
-  if (r && r.done && me.inRace) return md(`Você chegou em ${me.place}º de ${r.n}`, `Não foi dessa vez. Ganharam: ${(r.top || []).map(x => `<b>${esc(x.name)}</b>`).join(', ')}.`, myAv + big + prizes);
+  if (r && r.done && me.raceCode) return md(`Você chegou em ${me.place}º! 🎉`, me.racePrize ? `Ganhou: <b>${esc(me.racePrize)}</b>. Mostre o código para retirar.` : 'Ganhou um brinde. Mostre o código para retirar.', `<p class="code">${esc(me.raceCode)}</p>` + myAv + big);
+  // 5.4: sem brinde neste lugar, os 3 primeiros comemoram sem código
+  if (r && r.done && me.inRace && me.place <= 3) return md(`Você chegou em ${me.place}º! 🎉`, esc(me.cheer || 'Chegou na frente!'), myAv + big + prizes);
+  if (r && r.done && me.inRace) return md(`Você chegou em ${me.place}º de ${r.n}`, `Não foi dessa vez. Chegaram na frente: ${(r.top || []).map(x => `<b>${esc(x.name)}</b>`).join(', ')}.`, myAv + big + prizes);
   if (r && !r.done) return md('A corrida já largou', 'Você corre na próxima. Aproveite o intervalo!', big + prizes);
   return md(esc(st.title || 'Intervalo'), '', big + SEAL() + prizes);
 };
@@ -289,7 +292,7 @@ HZP.keep.break = v => {
   const st = v.ev.step, r = st.race, me = v.me, final = !!(r && !r.done && pBreakEnd - Date.now() <= HZ.RACE_FINAL);
   // reta final: vibra uma vez para chamar quem saiu da sala
   if (final && me.inRace && pFinalBuzz !== st.id + r.id) { pFinalBuzz = st.id + r.id; try { navigator.vibrate && navigator.vibrate([300, 150, 300]); } catch {} }
-  return JSON.stringify(['break', st.id, st.stage, pBreakEnd, pBuildEnd, r ? [r.id, r.done, final] : 0, me.av, me.raceName, me.inRace, me.pos, me.posPrev, me.place, (me.prizes || []).length, avDraft.editing || !me.av ? [avDraft.av, avDraft.editing] : 0]);
+  return JSON.stringify(['break', st.id, st.stage, pBreakEnd, pBuildEnd, r ? [r.id, r.done, final] : 0, me.av, me.raceName, me.inRace, me.pos, me.posPrev, me.place, me.racePrize, me.cheer, (me.prizes || []).length, avDraft.editing || !me.av ? [avDraft.av, avDraft.editing] : 0]);
 };
 document.addEventListener('input', e => { if (e.target.id === 'avName') avDraft.name = e.target.value; });
 setInterval(() => {

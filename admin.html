@@ -12,6 +12,7 @@
 <header class="topbar"><div class="inner">
   <a class="logo" href="/admin"><span class="sr-only">Hiroka Eventos</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/simbolo.svg" alt="" width="36" height="38"><span class="wm-hiro">hiroka</span><span class="wm-zilla">eventos</span></span></a>
   <div class="grow"></div>
+  <a class="btn ghost small" href="/admin/manual">Manual de uso</a>
   <a class="btn ghost small" href="/join" target="_blank">Entrar como participante</a>
   <button id="logout" class="ghost small hidden">Sair</button>
 </div></header>
@@ -41,7 +42,6 @@
         <label class="btn small hz-file" style="margin:0" title="Traz um evento de um arquivo de backup (.json), com os slides">⬆ Importar evento<input type="file" id="evImport" accept=".json,application/json"></label>
         <button id="newEvent" class="primary">+ Novo evento</button>
       </div></div>
-    <div class="hz-hero hidden" id="hzHero"></div>
     <p class="muted small" style="margin-top:-.5rem">Um evento é um roteiro de slides e dinâmicas (opinião, quiz e roleta), conduzido por um botão. Fica salvo <b>neste navegador</b>, com os slides; para levar a outro computador, use <b>Backup do evento</b>.</p>
     <div id="evList" class="hz-evs"></div>
 
@@ -78,7 +78,7 @@
 <script src="/js/common.js"></script>
 <script src="/js/hz.js"></script>
 <script>
-const PHASES = { lobby: 'Sala de espera', question: 'Pergunta', reveal: 'Resposta', leaderboard: 'Classificação', ended: 'Encerrado', slide: 'Slide', opinion: 'Opinião', wheel: 'Roleta', podium: 'Pódio' };
+const PHASES = { lobby: 'Sala de espera', question: 'Pergunta', reveal: 'Resposta', leaderboard: 'Classificação', ended: 'Encerrado', slide: 'Slide', opinion: 'Opinião', wheel: 'Roleta', podium: 'Pódio', cloud: 'Nuvem de palavras', break: 'Intervalo' };
 
 async function boot() {
   if (!Auth.token) return showLogin();
@@ -152,8 +152,10 @@ function liveRow(s) {
   btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/controle/${esc(s.code)}" target="_blank" aria-label="Abrir controle da sala ${esc(fmtCode(s.code))} em nova aba">Abrir controle</a>`);
   btns.push(`<a class="btn small" href="/host/${esc(s.code)}" target="_blank" aria-label="Abrir telão da sala ${esc(fmtCode(s.code))} em nova janela">Abrir telão</a>`);
   return `<tr><td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)}</td><td>${status}${note}</td><td>${s.participants}</td>
-    <td><div class="row end" style="gap:.3rem">${btns.join('')}</div></td></tr>`;
+    <td><div class="row end" style="gap:.3rem">${btns.join('')}${liveDelBtn(s)}</div></td></tr>`;
 }
+// 5.4: excluir a sala (ex.: teste aberto por engano), com confirmação
+const liveDelBtn = s => `<button class="small danger-outline" data-live-del="${esc(s.code)}" data-n="${Number(s.participants) || 0}" data-title="${esc(s.title)}" aria-label="Excluir a sala ${esc(fmtCode(s.code))}"><span aria-hidden="true">🗑</span> Excluir</button>`;
 // 5.0: sala de um evento. Tudo é conduzido em Ao vivo (telão e controle na mesma janela).
 function eventLiveRow(s) {
   const ended = s.phase === 'ended';
@@ -167,7 +169,7 @@ function eventLiveRow(s) {
   }
   btns.push(`<a class="btn small ${btns.length ? '' : 'primary'}" href="/admin/ao-vivo/${esc(s.code)}" aria-label="Abrir ao vivo a sala ${esc(fmtCode(s.code))}">Abrir ao vivo</a>`);
   return `<tr><td><b style="letter-spacing:.08em">${esc(s.code)}</b></td><td>${esc(s.title)} <span class="badge">Evento</span></td><td>${status}</td><td>${s.participants}</td>
-    <td><div class="row end" style="gap:.3rem">${btns.join('')}</div></td></tr>`;
+    <td><div class="row end" style="gap:.3rem">${btns.join('')}${liveDelBtn(s)}</div></td></tr>`;
 }
 // sessão que tem cópia de segurança neste navegador mas sumiu do servidor (reinício, "sono" ou novo deploy)
 const interruptedEventRow = r => `<tr><td><b style="letter-spacing:.08em">${esc(r.code)}</b></td><td>${esc(r.snap.ev && r.snap.ev.title)} <span class="badge">Evento</span></td>
@@ -242,9 +244,6 @@ const eventResultCell = r => {
 let lastEvHtml = null;
 function renderEvents() {
   const evs = HZ.Events.list();
-  const hero = $('#hzHero');
-  if (!hero.innerHTML) hero.innerHTML = HZ.scene();
-  hero.classList.toggle('hidden', !!evs.length && innerWidth < 640);
   const html = evs.length ? evs.map(ev => {
     const types = [...new Set(ev.steps.map(s => s.type))];
     const probs = HZ.problems(ev);
@@ -365,6 +364,17 @@ document.addEventListener('click', async e => {
   }
   const lx = e.target.closest('[data-live-exp]');
   if (lx) { lx.disabled = true; await downloadSessionExport(lx.dataset.code, lx.dataset.liveExp); lx.disabled = false; }
+  const ld = e.target.closest('[data-live-del]');
+  if (ld) {
+    const code = ld.dataset.liveDel, n = Number(ld.dataset.n) || 0;
+    const who = n ? `Atenção: ${n} pessoa${n === 1 ? ' está' : 's estão'} na sala e ${n === 1 ? 'vai' : 'vão'} ver "Esta sala foi fechada". ` : '';
+    if (await confirmDialog(`${who}A sala sai do servidor e a cópia deste navegador é apagada. O que não foi salvo em Resultados se perde. Não dá para desfazer.`, 'Excluir sala', true,
+      { title: `Excluir a sala ${fmtCode(code)} (${ld.dataset.title})?` })) {
+      try { await api(`/api/sessions/${encodeURIComponent(code)}`, { method: 'DELETE' }); toast(`Sala ${fmtCode(code)} excluída.`); }
+      catch (err) { if (!/não encontrada/i.test(err.message)) toast(`Não foi possível excluir: ${err.message}`, true); }
+      LiveStore.remove(code); load();
+    }
+  }
   const dc = e.target.closest('[data-discard]');
   if (dc && await confirmDialog('A cópia de segurança guardada neste navegador será apagada e a sessão não poderá mais ser restaurada. Isso não pode ser desfeito.', 'Descartar cópia', true,
     { title: `Descartar a cópia da sessão ${fmtCode(dc.dataset.discard)}?` })) { LiveStore.remove(dc.dataset.discard); load(); }

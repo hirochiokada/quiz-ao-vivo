@@ -20,6 +20,8 @@ const WHEEL_LABELS = 60;    // até quantos nomes o telão recebe (acima disso a
 const QUIZ_PHASES = new Set(['question', 'reveal', 'leaderboard', 'podium']);
 const EVENT_PHASES = ['lobby', 'slide', 'opinion', 'cloud', 'wheel', 'break', 'question', 'reveal', 'leaderboard', 'podium', 'ended'];
 
+// 5.4: brinde de cada lugar da corrida (1º, 2º, 3º); vazio = sem brinde naquele lugar
+const racePrizes = a => [0, 1, 2].map(k => str(Array.isArray(a) ? a[k] : '', 80));
 const str = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, max);
 const id = v => (typeof v === 'string' && /^[\w-]{1,24}$/.test(v) ? v : nanoid(10));
 
@@ -40,9 +42,9 @@ function normalizeStep(s) {
     const mode = ['sn', 'custom'].includes(s.mode) ? s.mode : 'cd';
     return { ...base, mode, ...(mode === 'custom' ? { opts: customOptions(s.opts) } : {}), doubt: !!s.doubt, live: s.live !== false };
   }
-  if (type === 'break') { const m = Math.round(Number(s.min)); return { ...base, title: base.title || 'Intervalo', min: m >= 1 && m <= 120 ? m : 15, race: s.race !== false, build: BUILD_SECS.includes(Number(s.build)) ? Number(s.build) : 90 }; }
+  if (type === 'break') { const m = Math.round(Number(s.min)); return { ...base, title: base.title || 'Intervalo', min: m >= 1 && m <= 120 ? m : 15, race: s.race !== false, build: BUILD_SECS.includes(Number(s.build)) ? Number(s.build) : 90, cheer: str(s.cheer, 80), prizes: racePrizes(s.prizes) }; }
   if (type === 'cloud') return { ...base, max: [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3, mod: s.mod !== false };
-  if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes) };
+  if (type === 'wheel') return { ...base, source: WHEEL_SOURCES.includes(s.source) ? s.source : 'sala', names: listOf(s.names), prizes: listOf(s.prizes), queue: listOf(s.queue) };
   return base;
 }
 
@@ -211,6 +213,17 @@ class EventSession extends LiveSession {
     return true;
   }
 
+  // 5.4: mudar a ordem do roteiro com a sala aberta. A etapa no ar continua no ar (tudo é guardado pelo id da etapa).
+  moveStep(from, to) {
+    const st = this.ev.steps, n = st.length;
+    if (![from, to].every(x => Number.isInteger(x) && x >= 0 && x < n) || from === to) return false;
+    const onAir = this.step && this.step.id;
+    st.splice(to, 0, st.splice(from, 1)[0]);
+    if (onAir) this.cur = st.findIndex(x => x.id === onAir);
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
   action(action, payload = {}) {
     payload = payload && typeof payload === 'object' ? payload : {};
     const from = payload.from;
@@ -219,7 +232,8 @@ class EventSession extends LiveSession {
       case 'opinionShow': return this.opinionShow(!!payload.show);
       case 'wheelSpin': return this.wheelSpin(payload);
       case 'wheelSource': return this.wheelSet({ source: payload.source });
-      case 'wheelList': return this.wheelSet({ names: payload.names, prizes: payload.prizes });
+      case 'wheelList': return this.wheelSet({ names: payload.names, prizes: payload.prizes, queue: payload.queue });
+      case 'wheelPrize': return this.wheelPrize(payload);
       case 'wheelExclude': { const on = !!payload.on; if (on === this.excludeWinners) return false; this.excludeWinners = on; this.pushHost(); return true; }
       case 'podiumPrize': return this.podiumPrize();
       case 'cloudOk': return this.cloudModerate('ok', payload.w);
@@ -229,6 +243,7 @@ class EventSession extends LiveSession {
       case 'buildAdd': return this.buildAdd(Number(payload.sec));
       case 'breakStart': return this.breakStart();
       case 'raceStart': return this.raceStart();
+      case 'racePrize': return this.racePrize(payload);
       case 'raceCam': return this.raceCam(payload.cam);
       case 'raceZoom': return this.raceZoom(Number(payload.i));
       case 'showJoin': { const on = !!payload.on; if (on === this.showJoin) return false; this.showJoin = on; this.pushHost(); return true; }
@@ -244,6 +259,7 @@ class EventSession extends LiveSession {
         this.goto(to);
         return true;
       }
+      case 'moveStep': return this.moveStep(Number(payload.from), Number(payload.to));
       case 'restart': this.reset(); this.pushAll(); this.pushHost(); return true;
       default: return super.action(action, payload);
     }
@@ -525,16 +541,40 @@ class EventSession extends LiveSession {
     for (let i = order.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
     const w = () => Math.round(Math.random() * 628) / 100;
     const runners = ready.map((p, i) => ({ pid: p.id, name: this.raceName(p), av: this.avatars[p.id].av, r: order[i], a: w(), b: w(), s: Math.round((2.5 + Math.random() * 3.5) * 100) / 100 }));
-    const prizes = [];
-    for (let k = 0; k < Math.min(RACE_WINNERS, runners.length); k++) {
-      const x = runners.find(y => y.r === k), p = this.participants.get(x.pid);
-      const label = p && p.name.toLocaleLowerCase('pt-BR') !== x.name.toLocaleLowerCase('pt-BR') ? `${x.name} (${p.name})` : x.name;
-      const win = this.addWinner({ name: label, origin: `Corrida: ${s.title || 'Intervalo'}, ${k + 1}º lugar`, pid: x.pid, revealAt: endsAt });
-      if (win) prizes.push({ place: k + 1, pid: x.pid, code: win.code });
-    }
-    Object.assign(st, { stage: 'clock', startedAt: now, endsAt, races: 1, race: { id: 1, startedAt: now, endsAt, runners, prizes }, cam: 'auto', zoom: null });
+    Object.assign(st, { stage: 'clock', startedAt: now, endsAt, races: 1, race: { id: 1, startedAt: now, endsAt, runners, prizes: [] }, cam: 'auto', zoom: null });
+    this._raceAward(s, st.race);
     this._rankCache = null;
     this._raceTimers();
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
+  // 5.4: só os lugares com brinde entram na lista de ganhadores (com código). Chamado na largada e quando
+  // o apresentador muda os brindes durante o intervalo (até com o pódio no telão).
+  _raceAward(s, r) {
+    const prizes = racePrizes(s.prizes);
+    for (let k = 0; k < Math.min(RACE_WINNERS, r.runners.length); k++) {
+      const x = r.runners.find(y => y.r === k), text = prizes[k];
+      const zi = r.prizes.findIndex(z => z.place === k + 1), z = r.prizes[zi], w = z && this.winners.find(y => y.code === z.code);
+      if (text && w) w.prize = text;
+      else if (text) {
+        const p = this.participants.get(x.pid);
+        const label = p && p.name.toLocaleLowerCase('pt-BR') !== x.name.toLocaleLowerCase('pt-BR') ? `${x.name} (${p.name})` : x.name;
+        const win = this.addWinner({ name: label, prize: text, origin: `Corrida: ${s.title || 'Intervalo'}, ${k + 1}º lugar`, pid: x.pid, revealAt: r.endsAt });
+        if (win) r.prizes.push({ place: k + 1, pid: x.pid, code: win.code });
+      } else if (z) {
+        r.prizes.splice(zi, 1);
+        if (w) this.winners.splice(this.winners.indexOf(w), 1);
+      }
+    }
+  }
+  racePrize({ cheer, prizes } = {}) {
+    const s = this.step;
+    if (!s || s.type !== 'break' || this.phase !== 'break') return false;
+    if (cheer !== undefined) s.cheer = str(cheer, 80);
+    if (prizes !== undefined) s.prizes = racePrizes(prizes);
+    const r = this._br(s).race;
+    if (r) this._raceAward(s, r);
     this.pushAll(); this.pushHost();
     return true;
   }
@@ -583,8 +623,28 @@ class EventSession extends LiveSession {
   // ---------------- roleta (o servidor sorteia antes da animação; o telão só revela)
   // Estado por etapa: source (pode trocar ao vivo), draws, current = giro em andamento ou o último.
   _wh(s) {
-    if (!this.stepState[s.id]) this.stepState[s.id] = { source: s.source, draws: 0, current: null, given: [] };
+    if (!this.stepState[s.id]) this.stepState[s.id] = { source: s.source, draws: 0, current: null, given: [], qi: 0, now: null };
     return this.stepState[s.id];
+  }
+
+  // 5.4: fila de brindes ao sortear pessoas (sala ou lista): o próximo da lista "vale" no giro, a não ser que o
+  // apresentador tenha digitado outro (now = texto; '' = sem brinde). Pular passa para o seguinte da lista.
+  valendo(s) {
+    const st = this._wh(s);
+    if (st.source === 'brindes') return '';
+    return st.now != null ? st.now : ((s.queue || [])[st.qi] || '');
+  }
+  wheelPrize({ text, skip, auto } = {}) {
+    const s = this.step;
+    if (!s || s.type !== 'wheel' || this.phase !== 'wheel') return false;
+    const st = this._wh(s);
+    if (st.current && Date.now() < st.current.revealAt) return false; // girando
+    if (skip) { st.qi = Math.min(st.qi + 1, (s.queue || []).length); st.now = null; }
+    else if (auto) st.now = null;
+    else if (text !== undefined) st.now = str(text, 80);
+    else return false;
+    this.pushHost();
+    return true;
   }
 
   won(name, pid) {
@@ -630,7 +690,7 @@ class EventSession extends LiveSession {
     return w;
   }
 
-  wheelSet({ source, names, prizes }) {
+  wheelSet({ source, names, prizes, queue }) {
     const s = this.step;
     if (!s || s.type !== 'wheel' || this.phase !== 'wheel') return false;
     const st = this._wh(s);
@@ -641,6 +701,7 @@ class EventSession extends LiveSession {
     }
     if (names !== undefined) s.names = listOf(names);
     if (prizes !== undefined) s.prizes = listOf(prizes);
+    if (queue !== undefined) s.queue = listOf(queue);
     st.current = null;
     this.pushAll(); this.pushHost();
     return true;
@@ -665,19 +726,22 @@ class EventSession extends LiveSession {
     }
     const index = crypto.randomInt(items.length);
     const hit = items[index], revealAt = now + SPIN_MS;
-    let w;
+    let w, prize = '';
     if (st.source === 'brindes') {
       st.given.push(hit.name);
       if (target.typed) w = this.addWinner({ name: target.name, prize: hit.name, origin: `Roleta: ${s.title || 'brindes'}`, pid: target.pid, revealAt });
       else { w = target; w.prize = hit.name; w.revealAt = revealAt; }
     } else {
-      w = this.addWinner({ name: hit.name, origin: `Roleta: ${s.title || 'sorteio'}`, pid: hit.pid || this.pidByName(hit.name), revealAt });
+      prize = this.valendo(s);
+      if (st.now == null && (s.queue || [])[st.qi]) st.qi++;
+      st.now = null;
+      w = this.addWinner({ name: hit.name, prize, origin: `Roleta: ${s.title || 'sorteio'}`, pid: hit.pid || this.pidByName(hit.name), revealAt });
     }
     st.draws++;
     st.current = {
       id: st.draws, source: st.source, count: items.length, index, startedAt: now, revealAt,
       labels: items.length <= WHEEL_LABELS ? items.map(x => x.name) : null,
-      result: hit.name, to: st.source === 'brindes' ? w && w.name : null, code: w ? w.code : null, pid: w ? w.pid : null,
+      result: hit.name, to: st.source === 'brindes' ? w && w.name : null, code: w ? w.code : null, pid: w ? w.pid : null, prize,
     };
     clearTimeout(this._spinTimer);
     this._spinTimer = setTimeout(() => { this.pushAll(); this.pushHost(); }, SPIN_MS + 30);
@@ -815,6 +879,7 @@ class EventSession extends LiveSession {
         const st = this._br(s);
         const now = Date.now(), r = st.race;
         Object.assign(v.step, { min: s.min, raceOn: s.race, stage: st.stage });
+        if (target !== 'player') Object.assign(v.step, { cheer: s.cheer || '', prizes: racePrizes(s.prizes) });
         if (st.stage === 'build') v.step.buildIn = Math.max(0, st.buildEndsAt - now);
         else v.step.endsIn = Math.max(0, st.endsAt - now);
         if (r) {
@@ -822,7 +887,7 @@ class EventSession extends LiveSession {
           v.step.race = { id: r.id, done, n: r.runners.length, elapsed: Math.min(now, r.endsAt) - r.startedAt, total: r.endsAt - r.startedAt, endsIn: Math.max(0, r.endsAt - now) };
           if (target !== 'player') {
             // o telão desenha a prova inteira (sem o pid de ninguém)
-            Object.assign(v.step.race, { runners: r.runners.map(({ pid, ...x }) => x), cam: st.cam || 'auto', zoom: st.zoom && now - st.zoom.at < 12e3 ? { i: st.zoom.i, ago: now - st.zoom.at } : null });
+            Object.assign(v.step.race, { cheer: s.cheer || '', prizes: racePrizes(s.prizes), runners: r.runners.map(({ pid, ...x }) => x), cam: st.cam || 'auto', zoom: st.zoom && now - st.zoom.at < 12e3 ? { i: st.zoom.i, ago: now - st.zoom.at } : null });
           } else if (done) {
             v.step.race.top = r.runners.filter(x => x.r < RACE_WINNERS).sort((a, b) => a.r - b.r).map(x => ({ name: x.name, av: x.av, r: x.r }));
           }
@@ -858,12 +923,13 @@ class EventSession extends LiveSession {
         v.step.spinning = !!(c && now < c.revealAt);
         if (target === 'player') {
           // o celular só fica sabendo do resultado quando a roleta para
-          if (c && !v.step.spinning) v.step.last = { id: c.id, result: c.result, to: c.to };
+          if (c && !v.step.spinning) v.step.last = { id: c.id, result: c.result, to: c.to, prize: c.prize || '' };
         } else {
           const items = this.wheelItems(s);
           Object.assign(v.step, {
             count: items.length, labels: items.length <= WHEEL_LABELS ? items.map(x => x.name) : null,
-            current: c ? { id: c.id, source: c.source, count: c.count, index: c.index, labels: c.labels, result: c.result, to: c.to, code: c.code, here: !!c.pid, msLeft: Math.max(0, c.revealAt - now) } : null,
+            valendo: this.valendo(s), queue: target === 'host' && st.source !== 'brindes' ? (s.queue || []).slice(st.qi, st.qi + 20) : undefined, typed: st.now != null,
+            current: c ? { id: c.id, source: c.source, count: c.count, index: c.index, labels: c.labels, result: c.result, to: c.to, prize: c.prize || '', code: c.code, here: !!c.pid, msLeft: Math.max(0, c.revealAt - now) } : null,
             draws: st.draws, exclude: this.excludeWinners,
             names: target === 'host' ? s.names.length : undefined, prizes: target === 'host' ? s.prizes.length : undefined,
             open: this.winners.filter(w => !w.prize).map(w => ({ code: w.code, name: w.name })),
@@ -885,7 +951,7 @@ class EventSession extends LiveSession {
       if (r) {
         const k = r.runners.findIndex(x => x.pid === p.id), now = Date.now();
         v.me.inRace = k >= 0;
-        if (k >= 0 && now >= r.endsAt) { v.me.place = r.runners[k].r + 1; const z = r.prizes.find(x => x.pid === p.id); v.me.raceCode = z ? z.code : null; }
+        if (k >= 0 && now >= r.endsAt) { v.me.place = r.runners[k].r + 1; const z = r.prizes.find(x => x.pid === p.id); v.me.raceCode = z ? z.code : null; v.me.racePrize = z ? racePrizes(s.prizes)[z.place - 1] : ''; v.me.cheer = s.cheer || ''; }
         else if (k >= 0) {
           // posição agora e 15 s atrás (para "subiu 3"); nunca a ordem de chegada
           v.me.pos = this._racePos(r, now)[k];
@@ -1005,11 +1071,12 @@ class EventSession extends LiveSession {
           source: WHEEL_SOURCES.includes(x.source) ? x.source : s.source,
           draws: Number.isInteger(x.draws) && x.draws >= 0 ? Math.min(x.draws, 1e6) : 0,
           given: listOf(x.given),
+          qi: Number.isInteger(x.qi) && x.qi >= 0 ? Math.min(x.qi, 1000) : 0, now: typeof x.now === 'string' ? str(x.now, 80) : null,
           // o giro que estava na tela volta já parado
           current: c && Number.isInteger(c.index) && Number.isInteger(c.count) && c.index >= 0 && c.index < c.count ? {
             id: Number(c.id) || 0, source: WHEEL_SOURCES.includes(c.source) ? c.source : 'sala', count: c.count, index: c.index, startedAt: 0, revealAt: 0,
             labels: Array.isArray(c.labels) && c.labels.length === c.count ? listOf(c.labels) : null,
-            result: str(c.result, 80), to: c.to ? str(c.to, 80) : null, code: WIN_CODE_RE.test(c.code) ? c.code : null, pid: pids.has(c.pid) ? c.pid : null,
+            result: str(c.result, 80), to: c.to ? str(c.to, 80) : null, prize: str(c.prize, 80), code: WIN_CODE_RE.test(c.code) ? c.code : null, pid: pids.has(c.pid) ? c.pid : null,
           } : null,
         };
       }
@@ -1178,4 +1245,4 @@ function sanitizeWinners(list, participants) {
   }));
 }
 
-module.exports = { raceX, racePositions, AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
+module.exports = { raceX, racePositions, AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, EVENT_PHASES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };

@@ -11,8 +11,6 @@
 .hz-ic svg { width: 18px; height: 18px; }
 
 /* ---------- Eventos (painel) */
-.hz-hero { border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 1.25rem; background: var(--hz-sand); }
-.hz-hero svg { width: 100%; height: clamp(120px, 20vw, 240px); display: block; }
 .hz-evs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
 .hz-ev { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .hz-ev .mix { display: flex; height: 56px; }
@@ -30,6 +28,10 @@
 .hz-blk .nm { flex: 1; justify-content: flex-start; text-align: left; padding: 4px; font-weight: 600; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .hz-blk .nm small { display: block; color: var(--ink-2); font-weight: 500; }
 .hz-blk .mv { padding: 0; width: 44px; justify-content: center; }
+.hz-blk[draggable], .hz-steps button[draggable] { cursor: grab; }
+.hz-drag { opacity: .45; }
+.hz-drop-a { box-shadow: inset 0 3px 0 var(--hz-red); }
+.hz-drop-b { box-shadow: inset 0 -3px 0 var(--hz-red); }
 .hz-blk .warn-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warning); flex: none; }
 .hz-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hz-add button, .hz-add .btn { justify-content: flex-start; padding: 7px 9px; text-align: left; line-height: 1.2; white-space: normal; }
@@ -260,6 +262,7 @@ body.hz-room { min-height: 100vh; }
 .hz-impst.warn { background: #fff4e0; color: #6b4300; }
 
 /* ---------- 5.0 bloco 4: roleta */
+.stage .wval { width: fit-content; margin: 0 auto 1cqw; background: #ff6b3d; color: #17324d; border-radius: 99px; padding: .6cqw 2.6cqw; font-size: 3.2cqw; font-weight: 600; }
 .stage .wtxt { flex: 1; max-width: 40cqw; display: grid; gap: 1.5cqw; }
 .stage .wtxt .sT { overflow-wrap: anywhere; }
 .stage .wtxt.won .sT { color: #17324d; font-size: 6.4cqw; }
@@ -329,3 +332,6 @@ body.hz-room { min-height: 100vh; }
 .hz-p .rdelta { font-weight: 800; margin: 0; } .hz-p .rdelta.up { color: #0b7f3e; } .hz-p .rdelta.dn { color: #b3261e; }
 .hz-p .rfinal { background: #a85a00; color: #fff; font-weight: 800; padding: .8rem 1rem; border-radius: 12px; font-size: 1.15rem; margin: 0 0 .6rem; }
 .hz-p .rfinal .bclock { color: #fff; font-size: inherit; display: inline; }
+.hz-rp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+@media (max-width: 640px) { .hz-rp { grid-template-columns: 1fr; } }
+.hz-val { display: grid; gap: .4rem; border: 1px solid var(--border); border-radius: var(--radius-md); padding: .6rem; }

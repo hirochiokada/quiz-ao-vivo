@@ -162,6 +162,10 @@ app.get('/api/sessions', requireAdmin, (req, res) => res.json(sessions.list().ma
   expiresAt: iso(s.expiresAt()), // até quando fica no servidor (se ele não reiniciar antes)
 }))));
 // restaura uma sessão a partir da cópia guardada no navegador do telão (servidor reiniciou ou "dormiu")
+app.delete('/api/sessions/:code', requireAdmin, (req, res) => {
+  if (!sessions.remove(req.params.code)) return res.status(404).json({ error: 'Sala não encontrada.' });
+  res.json({ ok: true });
+});
 app.post('/api/sessions/restore', requireAdmin, bigJson, (req, res) => {
   try {
     const { session: s, restored } = sessions.restore(req.body && req.body.snapshot);
@@ -365,6 +369,7 @@ for (const f of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
 }
 app.get('/', (req, res) => res.redirect('/admin'));
 app.get('/admin', page('admin.html'));
+app.get('/admin/manual', page('manual.html')); // 5.4: manual de uso (só texto, sem dados)
 app.get('/admin/quiz/:id', page('editor.html'));
 app.get('/admin/preview/:id', page('preview.html'));
 // 4.1: "Como você vai apresentar?" (T01), telão (T03; ?modo=simples = uma tela só, T08) e controle (T04/T07)

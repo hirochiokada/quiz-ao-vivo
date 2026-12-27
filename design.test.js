@@ -217,8 +217,8 @@ test('H06: só a fonte escolhida é usada no palco (por variável da capa); nenh
   assert.match(appCss, /\.pv-card, \.mini-card \{ font-family: var\(--font-sans\); \}/); // cartão branco do celular fica na Atkinson
 });
 // ---------------- 3.2.0: logo novo (Conceito B, "Q de votos"), docs/backlog-v3.2.md
-const PAGES_6 = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'host.html', 'play.html', 'control.html', 'launch.html']; // + 4.1
-const HEADER_PAGES = ['admin.html', 'editor.html', 'preview.html', 'stress.html', 'control.html', 'launch.html']; // + 4.1 (controle e lançamento)
+const PAGES_6 = ['manual.html', 'admin.html', 'editor.html', 'preview.html', 'stress.html', 'host.html', 'play.html', 'control.html', 'launch.html']; // + 4.1
+const HEADER_PAGES = ['manual.html', 'admin.html', 'editor.html', 'preview.html', 'stress.html', 'control.html', 'launch.html']; // + 4.1 (controle e lançamento)
 const LOGO_COLORS = { '--logo-1': '#3b3fd8', '--logo-2': '#c8303a', '--logo-3': '#e9a100', '--logo-4': '#8e4ec6', '--logo-ink': '#14142b' };
 const logoLink = f => { const m = /<a class="logo" href="\/admin">([\s\S]*?)<\/a>/.exec(read(f)); assert.ok(m, `${f}: link .logo`); return m[1]; };
 const textOf = html => html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
@@ -515,4 +515,12 @@ test('QA 4.0 D4/D5: faixa de erro sempre visível na barra inferior, foco volta 
 test('QA 4.0 D6: "Reiniciar sem salvar" (modo simples e controle, em live.js desde a 4.1) com ícone, como os demais botões de perigo', () => {
   assert.match(read('live.js'), /\{ value: 'nosave', label: 'Reiniciar sem salvar', danger: true, icon: '↻' \}/);
   assert.match(read('common.js'), /\$\{c\.icon \? `<span aria-hidden="true">\$\{esc\(c\.icon\)\}<\/span> ` : ''\}/);
+});
+
+test('5.3.1: Sessões ao vivo mostram todo status do evento em português (nada de "break" ou "cloud")', () => {
+  const { EVENT_PHASES } = require('./event');
+  const m = /const PHASES = (\{[^}]*\});/.exec(read('admin.html'));
+  const phases = Function(`return ${m[1]}`)();
+  for (const p of EVENT_PHASES) assert.ok(phases[p] && phases[p] !== p, p);
+  assert.strictEqual(phases.break, 'Intervalo');
 });

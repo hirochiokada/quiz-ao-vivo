@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual de uso · Hiroka Eventos</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/hz.css">
+<style>
+  .man { max-width: 820px; }
+  .man h2 { margin: 2.2rem 0 .6rem; scroll-margin-top: 1rem; }
+  .man h3 { margin: 1.4rem 0 .4rem; }
+  .man p, .man li { line-height: 1.55; }
+  .man ul, .man ol { padding-left: 1.3rem; }
+  .man li + li { margin-top: .3rem; }
+  .man .toc { columns: 2; column-gap: 2rem; padding: 1rem 1.2rem 1rem 2.4rem; }
+  .man .tip { background: var(--surface-2); border-radius: var(--radius-md); padding: .8rem 1rem; margin: .8rem 0; }
+  @media (max-width: 640px) { .man .toc { columns: 1; } }
+</style>
+</head>
+<body class="presenter-area">
+<header class="topbar"><div class="inner">
+  <a class="logo" href="/admin"><span class="sr-only">Hiroka Eventos</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/simbolo.svg" alt="" width="36" height="38"><span class="wm-hiro">hiroka</span><span class="wm-zilla">eventos</span></span></a>
+  <div class="grow"></div>
+  <a class="btn ghost small" href="/admin">Voltar ao painel</a>
+</div></header>
+
+<main class="container man">
+  <h1>Manual de uso</h1>
+  <p>O Hiroka Eventos conduz um encontro inteiro numa janela só: slides, opinião, nuvem de palavras, quiz, roleta de sorteio e intervalo com corrida. Os participantes entram pelo celular só com um apelido, sem cadastro.</p>
+
+  <ol class="card toc">
+    <li><a href="#painel">O painel</a></li>
+    <li><a href="#montar">Montar um evento</a></li>
+    <li><a href="#etapas">Os tipos de etapa</a></li>
+    <li><a href="#pdf">Slides do PowerPoint</a></li>
+    <li><a href="#aovivo">Apresentar ao vivo</a></li>
+    <li><a href="#convite">Convidar e entrar</a></li>
+    <li><a href="#brindes">Brindes e ganhadores</a></li>
+    <li><a href="#quiz">Quizzes</a></li>
+    <li><a href="#resultados">Resultados</a></li>
+    <li><a href="#guardar">Onde as coisas ficam salvas</a></li>
+    <li><a href="#problemas">Se algo der errado</a></li>
+  </ol>
+
+  <h2 id="painel">1. O painel</h2>
+  <p>É a página inicial depois de entrar com a senha. De cima para baixo:</p>
+  <ul>
+    <li><b>Sessões ao vivo:</b> as salas abertas agora, com código, status e quantas pessoas estão dentro. <b>Abrir ao vivo</b> volta para a sala. <b>Excluir</b> fecha a sala de vez (por exemplo, um teste aberto por engano): quem estiver dentro vê "Esta sala foi fechada" e não dá para desfazer.</li>
+    <li><b>Seus eventos:</b> cada evento tem <b>Apresentar</b>, <b>Editar</b>, <b>Duplicar</b>, <b>Backup do evento</b> e <b>Excluir</b>. <b>Importar evento</b> traz um backup feito em outro computador.</li>
+    <li><b>Quizzes:</b> os quizzes salvos, que podem ser usados dentro de um evento ou sozinhos.</li>
+    <li><b>Resultados:</b> o resumo de cada evento ou quiz já encerrado.</li>
+  </ul>
+  <p><b>Entrar como participante</b>, no alto, abre a tela do celular numa aba nova, para você testar como os participantes veem.</p>
+
+  <h2 id="montar">2. Montar um evento</h2>
+  <p>Clique em <b>+ Novo evento</b> (ou em <b>Editar</b>). O evento é um <b>roteiro</b>: uma lista de etapas que você passa com um botão só, na ordem.</p>
+  <ul>
+    <li><b>Nome do evento</b> e <b>Visual do período</b> (Padrão, Natal, Carnaval, São João ou Halloween) ficam no alto e valem para o evento todo.</li>
+    <li><b>Adicionar ao roteiro:</b> escolha o tipo da etapa. Ela entra logo depois da etapa selecionada.</li>
+    <li><b>Mudar a ordem:</b> arraste a etapa para outro lugar, ou use as setas ↑ ↓.</li>
+    <li>Clique numa etapa para editar à direita. Cada uma tem <b>Duplicar</b> e <b>Excluir</b>.</li>
+    <li>Tudo é salvo sozinho. Se faltar algo (um quiz sem perguntas, uma roleta sem lista), aparece o aviso <b>Antes de apresentar</b>, e o botão Apresentar só libera quando estiver resolvido.</li>
+  </ul>
+
+  <h2 id="etapas">3. Os tipos de etapa</h2>
+  <h3>Slide</h3>
+  <p>Capa (título, subtítulo e cor), texto (título e tópicos), imagem ou vídeo (arquivo do seu computador). O celular mostra "Olhe para a apresentação".</p>
+  <h3>Opinião</h3>
+  <p>Concordo/Discordo, Sim/Não ou opções escritas por você (2 a 6), com "Em dúvida" se quiser. Não vale ponto e o voto é anônimo; dá para mudar o voto até encerrar. Com <b>Mostrar o resultado enquanto votam</b> desligado, o primeiro Avançar mostra o resultado.</p>
+  <h3>Nuvem de palavras</h3>
+  <p>Uma pergunta e 1 a 3 palavras por pessoa. Com aprovação ligada, as palavras chegam ao seu controle e só vão ao telão quando você aprova. Palavrões ficam sempre retidos. Palavras repetidas ficam maiores.</p>
+  <h3>Quiz</h3>
+  <p>Escolha um quiz salvo ou crie um. Ele abre sozinho na vez dele, com tempo e pontos, e termina com o pódio. No pódio, <b>Dar brinde aos três</b> põe os três primeiros na lista de ganhadores.</p>
+  <h3>Roleta de sorteio</h3>
+  <p>Sorteia <b>pessoas da sala</b> (quem está conectado na hora), <b>minha lista</b> (colada ou importada do Excel/CSV) ou <b>brindes</b> (qual brinde um ganhador leva). Ao sortear pessoas, a lista <b>Brindes em ordem</b> é opcional: cada giro vale o próximo brinde. Veja <a href="#brindes">Brindes e ganhadores</a>.</p>
+  <h3>Intervalo</h3>
+  <p>Um relógio de 5 a 30 minutos no telão e no celular, com a hora da volta. Com <b>Corrida das boias</b> ligada, cada um monta a sua boia no celular (bicho, cor, expressão e acessório) e você dá a largada; a corrida dura até o relógio zerar. Você escolhe a frase do pódio e, se quiser, o brinde de cada lugar.</p>
+
+  <h2 id="pdf">4. Slides do PowerPoint</h2>
+  <ul>
+    <li>No PowerPoint, use <b>Arquivo › Salvar como › PDF</b>. Depois, no Montar, clique em <b>Importar PowerPoint (salvo em PDF)</b>. Cada página vira um slide de imagem (sem animações).</li>
+    <li>A apresentação mudou? Salve o PDF de novo e use <b>↻ Atualizar apresentação (PDF novo)</b>. Cada página troca a imagem do slide com o mesmo número, no lugar em que ele está; quizzes, opiniões, roletas e intervalos não mudam. Páginas novas entram depois do último slide do PDF, e as que sumiram saem.</li>
+    <li>Se a sala já estiver aberta neste computador, a página trocada já aparece no telão. Páginas novas ou removidas valem na próxima vez que você apresentar.</li>
+  </ul>
+
+  <h2 id="aovivo">5. Apresentar ao vivo</h2>
+  <p><b>▶ Apresentar</b> abre a sala e a tela Ao vivo: o telão à esquerda e o seu controle à direita.</p>
+  <ul>
+    <li><b>Avançar ›</b> (ou a seta → e o passador de slides) vai para a próxima etapa. <b>‹ Voltar</b> volta uma.</li>
+    <li><b>Roteiro:</b> clique numa etapa para ir direto para ela. No notebook, arraste para mudar a ordem com a sala aberta; a etapa no ar continua no ar.</li>
+    <li><b>Ampliar</b> deixa só o telão na janela, para compartilhar no Teams. <b>Telão em outra janela</b> serve para quem usa dois monitores.</li>
+    <li><b>Controle no celular</b> mostra um QR para conduzir pelo celular enquanto o notebook fica no telão.</li>
+    <li><b>Mostrar QR no telão</b> põe o código de entrada num canto, em qualquer etapa. <b>Bloquear entradas</b> fecha a porta para quem ainda não entrou.</li>
+    <li><b>Participantes:</b> a lista de quem está na sala, com <b>Remover</b>.</li>
+    <li><b>■ Encerrar evento</b> fecha a sala e salva o resultado neste navegador.</li>
+  </ul>
+  <div class="tip">Deixe a tela Ao vivo aberta no notebook até o fim. Ela guarda uma cópia da sala: se o servidor reiniciar, a sala volta sozinha.</div>
+
+  <h2 id="convite">6. Convidar e entrar</h2>
+  <ul>
+    <li><b>✉ Convidar</b> tem a mensagem pronta (dá para editar) e os botões <b>Compartilhar no WhatsApp</b>, <b>Copiar para o Teams</b> e <b>Copiar só o link</b>.</li>
+    <li>O participante lê o QR ou abre o link, digita o código da sala (se pedir) e um apelido. Não precisa de nome completo, e-mail nem cadastro. Cabem até 250 pessoas.</li>
+    <li>Se fechar o navegador, basta abrir o link de novo no mesmo aparelho: volta como a mesma pessoa, com os pontos e brindes.</li>
+  </ul>
+
+  <h2 id="brindes">7. Brindes e ganhadores</h2>
+  <h3>Roleta de pessoas com brindes em ordem</h3>
+  <ul>
+    <li>Escreva os brindes, um por linha, na ordem em que vão sair. O telão mostra <b>"Valendo: Mochila"</b>, gira e anuncia <b>"Fulano ganhou Mochila"</b>.</li>
+    <li>No controle: <b>Pular este</b> passa para o próximo da lista; digite outro brinde e clique em <b>Valer este</b> para trocar na hora (a lista não anda); <b>Sem brinde</b> sorteia só o nome. Em <b>Brindes em ordem</b> dá para editar a fila durante o evento.</li>
+    <li>Sem lista, a roleta sorteia só nomes.</li>
+  </ul>
+  <h3>Roleta de brindes</h3>
+  <p>Gira os brindes para um ganhador que você escolhe (por exemplo, os três do pódio) ou digita. Cada linha é um brinde e o que já saiu não volta.</p>
+  <h3>Corrida do intervalo</h3>
+  <ul>
+    <li>Sem brinde (o padrão), o pódio só comemora ("Chegaram na frente!") e ninguém recebe código.</li>
+    <li>Com brinde, escreva o que cada lugar ganha (pode ser só o 1º). O pódio mostra o brinde embaixo do nome, e quem ganhou vê o código no celular.</li>
+    <li>A frase do pódio e os brindes podem ser escritos no Montar ou mudados no controle durante o intervalo, até com o pódio no telão.</li>
+  </ul>
+  <h3>Lista de ganhadores</h3>
+  <p>No controle aparece a lista com nome, origem, brinde e um código (ex.: HZ-4821). O ganhador vê o mesmo código no celular e mostra na hora de retirar. <b>Quem já ganhou fica fora do próximo</b> vem ligado e vale para roleta e corrida.</p>
+
+  <h2 id="quiz">8. Quizzes</h2>
+  <ul>
+    <li><b>+ Novo quiz</b> abre o editor: título, perguntas, alternativas, a correta, tempo e pontos. Em <b>Aparência</b> ficam cores, fonte, logo e mensagens.</li>
+    <li><b>Modelo de planilha</b> baixa um Excel para escrever as perguntas. Em Sessões ao vivo, <b>Importar perguntas (planilha)</b> carrega a planilha numa sala aberta, antes de o quiz começar.</li>
+    <li>Um quiz também pode ser apresentado sozinho, fora de um evento, com <b>Iniciar sessão</b>.</li>
+  </ul>
+
+  <h2 id="resultados">9. Resultados</h2>
+  <p>Ao encerrar, o resultado fica em <b>Resultados</b>: resumo de cada dinâmica, ganhadores e brindes. Dá para baixar em Excel. Se aparecer <b>Encerrado · não salvo</b> em Sessões ao vivo, clique em <b>Salvar resultado</b>.</p>
+
+  <h2 id="guardar">10. Onde as coisas ficam salvas</h2>
+  <ul>
+    <li>Eventos, slides, quizzes e resultados ficam <b>neste navegador</b>, neste computador. O servidor só guarda as salas abertas.</li>
+    <li>Para usar em outro computador ou não perder nada, use <b>Backup do evento</b> (leva os slides e os quizzes) e depois <b>Importar evento</b> no outro.</li>
+    <li>Limpar os dados do navegador apaga os eventos. Faça backup antes.</li>
+  </ul>
+
+  <h2 id="problemas">11. Se algo der errado</h2>
+  <ul>
+    <li><b>"Interrompida" em Sessões ao vivo:</b> o servidor reiniciou. Clique em <b>Abrir ao vivo para restaurar</b>, no mesmo computador que apresentava.</li>
+    <li><b>O slide aparece como "está no navegador em que o evento foi montado":</b> abra o Ao vivo no computador onde o evento foi montado, ou importe o backup do evento neste.</li>
+    <li><b>Alguém não consegue entrar:</b> confira se as entradas não estão bloqueadas e se o apelido não é igual ao de outra pessoa.</li>
+    <li><b>Abri uma sala de teste por engano:</b> em Sessões ao vivo, clique em <b>Excluir</b> na linha dela.</li>
+  </ul>
+</main>
+<footer class="app-footer" id="appVersion"></footer>
+<script>
+fetch('/api/version').then(r => r.json()).then(v => { document.getElementById('appVersion').textContent = `Hiroka Eventos ${v.version}`; }).catch(() => {});
+</script>
+</body>
+</html>

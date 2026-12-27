@@ -12,6 +12,28 @@ const HZ = (() => {
     quiz: { name: 'Quiz', color: '#c8303a', icon: sv('<path d="M8 8a4 4 0 1 1 5.5 3.7C12.4 12.3 12 13 12 15M12 20v.01"/>') },
     wheel: { name: 'Roleta de sorteio', color: '#b0388f', icon: sv('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>') },
   };
+  // 5.4: arrastar para reordenar (mouse/notebook). Cada item tem data-i com a posição; done(de, para).
+  function sortable(box, sel, done) {
+    let from = null;
+    const clean = () => { from = null; box.querySelectorAll('.hz-drag,.hz-drop-a,.hz-drop-b').forEach(x => x.classList.remove('hz-drag', 'hz-drop-a', 'hz-drop-b')); };
+    const spot = e => { const it = e.target.closest(sel); if (!it || !box.contains(it)) return null; const r = it.getBoundingClientRect(); return { it, before: e.clientY < r.top + r.height / 2 }; };
+    box.addEventListener('dragstart', e => { const it = e.target.closest(sel); if (!it) return; from = +it.dataset.i; it.classList.add('hz-drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(from)); });
+    box.addEventListener('dragover', e => {
+      const p = from != null && spot(e); if (!p) return;
+      e.preventDefault();
+      box.querySelectorAll('.hz-drop-a,.hz-drop-b').forEach(x => x.classList.remove('hz-drop-a', 'hz-drop-b'));
+      p.it.classList.add(p.before ? 'hz-drop-a' : 'hz-drop-b');
+    });
+    box.addEventListener('drop', e => {
+      const p = from != null && spot(e), f = from;
+      clean(); if (!p) return;
+      e.preventDefault();
+      let to = +p.it.dataset.i + (p.before ? 0 : 1);
+      if (f < to) to--;
+      if (to !== f) done(f, to);
+    });
+    box.addEventListener('dragend', clean);
+  }
   const ic = t => `<span class="hz-ic" style="background:${TYPES[t].color}">${TYPES[t].icon}</span>`;
   const SLIDE_KINDS = { capa: 'Capa', texto: 'Texto', imagem: 'Imagem', video: 'Vídeo' };
   const SLIDE_COLORS = ['#174a5c', '#c8102e', '#4a2a7a', '#0b5f35', '#14142b'];
@@ -42,20 +64,6 @@ const HZ = (() => {
   const mascot = (theme = 'ceu') => { const c = HK[theme] || HK.ceu; return `<svg class="hz-logo-svg" viewBox="8 30 226 176" role="img" aria-label="Colina que sonha"><path fill="${c.hill}" d="M12 202 A94 94 0 0 1 200 202 Z"/><circle cx="194" cy="70" r="36" fill="${c.sun}"/><path fill="none" stroke="${c.eyes}" stroke-width="9" stroke-linecap="round" d="M62 158 q13 14 26 0 M124 158 q13 14 26 0"/></svg>`; };
   // logo escrito: hiroka (600) + eventos (300), em minúsculas
   const wordmark = (theme = 'ceu') => `<span class="hz-wm"><span class="hz-wm-logo" aria-hidden="true">${logo('', theme)}</span><span class="sr-only">Hiroka Eventos</span><span aria-hidden="true">hiroka <b>eventos</b></span></span>`;
-  // capa do painel: grade de blocos com meias-luas e discos (a colina e o sol), como a capa do design system
-  function scene() {
-    const f = '#b9def5', p = '#17324d', a = '#ff6b3d', e = '#ffcf5c', q = '#ff8a5c', w = '#ffffff';
-    return `<svg viewBox="0 0 960 288" preserveAspectRatio="xMaxYMid slice" role="img" aria-label="Capa do Hiroka Eventos: colinas e sóis"><rect width="960" height="288" fill="${f}"/>
-      <rect x="480" width="192" height="192" fill="${f}"/><path fill="${p}" d="M480 192a96 96 0 0 1 192 0z"/>
-      <rect x="672" width="96" height="96" fill="${e}"/><path fill="${p}" d="M672 96a48 48 0 0 1 96 0z"/>
-      <rect x="768" width="192" height="96" fill="${p}"/><circle fill="${a}" cx="864" cy="48" r="32"/>
-      <rect x="672" y="96" width="96" height="96" fill="${w}"/><circle fill="${a}" cx="720" cy="144" r="48"/>
-      <rect x="768" y="96" width="192" height="192" fill="${f}"/><path fill="${p}" d="M768 288a96 96 0 0 1 192 0z"/><circle fill="${e}" cx="912" cy="144" r="24"/>
-      <rect x="480" y="192" width="96" height="96" fill="${p}"/><path fill="${f}" d="M480 288a48 48 0 0 1 96 0z"/>
-      <rect x="576" y="192" width="192" height="96" fill="${q}"/><path fill="${p}" d="M576 288a48 48 0 0 1 96 0zM672 288a48 48 0 0 1 96 0z"/>
-      <text x="32" y="158" font-family="Outfit, sans-serif" font-weight="600" font-size="96" letter-spacing="-3" fill="${p}">hiroka</text>
-      <text x="38" y="204" font-family="Outfit, sans-serif" font-weight="300" font-size="38" fill="${p}">eventos</text></svg>`;
-  }
 
   // ---------- mídia (imagens, vídeos, páginas do PDF): IndexedDB
   const DB = 'hirozilla', STORE = 'media';
@@ -145,12 +153,12 @@ const HZ = (() => {
       if (s.page) o.page = Number(s.page) || null;
     }
     if (s.type === 'opinion') { o.mode = ['sn', 'custom'].includes(s.mode) ? s.mode : 'cd'; o.opts = str(Array.isArray(s.opts) ? s.opts.join('\n') : s.opts, 1000); o.doubt = !!s.doubt; o.live = s.live !== false; }
-    if (s.type === 'break') { const m = Math.round(Number(s.min)); o.min = m >= 1 && m <= 120 ? m : 15; o.race = s.race !== false; o.build = [60, 90, 120, 180].includes(Number(s.build)) ? Number(s.build) : 90; }
+    if (s.type === 'break') { const m = Math.round(Number(s.min)); o.min = m >= 1 && m <= 120 ? m : 15; o.race = s.race !== false; o.build = [60, 90, 120, 180].includes(Number(s.build)) ? Number(s.build) : 90; o.cheer = str(s.cheer, 80); for (const k of ['rp1', 'rp2', 'rp3']) o[k] = str(s[k], 80); }
     if (s.type === 'cloud') { o.max = [1, 2, 3].includes(Number(s.max)) ? Number(s.max) : 3; o.mod = s.mod !== false; }
     if (s.type === 'quiz') o.quizRef = typeof s.quizRef === 'string' ? s.quizRef : null;
     if (s.type === 'wheel') {
       o.source = ['sala', 'lista', 'brindes'].includes(s.source) ? s.source : 'sala';
-      o.names = str(s.names, 50000); o.prizes = str(s.prizes, 20000);
+      o.names = str(s.names, 50000); o.prizes = str(s.prizes, 20000); o.queue = str(s.queue, 20000);
     }
     return o;
   }
@@ -178,8 +186,8 @@ const HZ = (() => {
         if (s.type === 'slide') o.kind = s.kind;
         if (s.type === 'opinion') { o.mode = s.mode; o.doubt = !!s.doubt; o.live = s.live !== false; if (s.mode === 'custom') o.opts = customOptions(s.opts); }
         if (s.type === 'cloud') { o.max = s.max; o.mod = s.mod !== false; }
-        if (s.type === 'break') { o.min = s.min; o.race = s.race !== false; o.build = s.build; }
-        if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); }
+        if (s.type === 'break') { o.min = s.min; o.race = s.race !== false; o.build = s.build; o.cheer = s.cheer || ''; o.prizes = [s.rp1, s.rp2, s.rp3].map(x => x || ''); }
+        if (s.type === 'wheel') { o.source = s.source; o.names = lines(s.names); o.prizes = lines(s.prizes); o.queue = lines(s.queue || ''); }
         if (s.type === 'quiz') { const q = s.quizRef && QuizStore.get(s.quizRef); o.quizRef = s.quizRef; o.quiz = q ? withoutBlankQuestions(q) : { title: s.title, questions: [] }; }
         return o;
       }),
@@ -290,16 +298,18 @@ const HZ = (() => {
     let big, small;
     if (spin && revealed) {
       big = `${esc(spin.result)}!`;
-      small = P ? `é o brinde de <b>${esc(spin.to || '')}</b>` : 'ganhou o sorteio';
+      small = P ? `é o brinde de <b>${esc(spin.to || '')}</b>` : spin.prize ? `ganhou <b>${esc(spin.prize)}</b>` : 'ganhou o sorteio';
       if (spin.code) small += `<br><span class="wcode">${esc(spin.code)}</span>`;
     } else if (spin) {
       big = P && spin.to ? `Para ${esc(spin.to)}…` : 'Sorteando…';
-      small = '';
+      small = !P && spin.prize ? `Valendo: <b>${esc(spin.prize)}</b>` : '';
     } else {
       big = P ? 'Qual brinde será?' : 'Quem será?';
       const c = st.count || 0;
       small = c ? `${c} ${P ? (c === 1 ? 'brinde' : 'brindes') : (c === 1 ? 'nome' : 'nomes')} na roleta` : (P ? 'Nenhum brinde na lista' : 'Ninguém para sortear ainda');
     }
+    // 5.4: brinde que vale no próximo giro (fila de brindes ao sortear pessoas)
+    if (!P && st.valendo && (!spin || revealed)) top += `<p class="wval">${spin ? 'Próximo brinde' : 'Valendo'}: <b>${esc(st.valendo)}</b></p>`;
     return `<div class="sc wh">${top}<div class="wheelw"><div style="position:relative"><i class="ptr"></i><div class="wheel" id="wheel" style="background:conic-gradient(${grad})">${names}</div></div>
       <div class="wtxt ${spin && revealed ? 'won' : ''}" role="status"><p class="sT">${big}</p><p>${small}</p></div></div></div>`;
   }
@@ -499,13 +509,16 @@ const HZ = (() => {
     }
     function podium(sorted, n) {
       bg(); header('Pódio', 0, false);
-      txt(n === 2 ? 'Estes dois ganharam um brinde!' : 'Estes três ganharam um brinde!', W / 2, 150, { size: 44, al: 'center' });
+      // 5.4: frase escolhida pelo apresentador; sem frase, depende de haver brinde
+      const pz = st.race.prizes || [], any = pz.some(Boolean);
+      txt(short(st.race.cheer || (any ? 'Ganharam um brinde!' : 'Chegaram na frente!'), 48), W / 2, 150, { size: 44, al: 'center', max: W - 120 });
       [[1, '#c3ccd8', 260], [0, '#f5b301', 340], [2, '#dd9a61', 210]].forEach(([k, c, h], j) => {
         const o = sorted[k]; if (!o) return; const x = W / 2 - 450 + j * 300;
         g.fillStyle = c; g.fillRect(x, H - 110 - h, 260, h);
         g.drawImage(img(o.av), x + 50, H - 110 - h - 190, 160, 189);
         txt(`${k + 1}º`, x + 130, H - 110 - h + 50, { size: 48, c: '#14142b', al: 'center', stroke: false });
         txt(short(o.name, 24), x + 130, H - 110 - h + 105, { size: 26, c: '#14142b', al: 'center', stroke: false, max: 245 });
+        if (pz[k]) txt('🎁 ' + short(pz[k], 26), x + 130, H - 110 - h + 150, { size: 22, w: 600, c: '#14142b', al: 'center', stroke: false, max: 245 });
       });
       if (n > 3) txt(`Os outros ${n - 3} veem a posição no celular`, W / 2, H - 55, { size: 24, al: 'center' });
     }
@@ -663,5 +676,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceX, racePositions, raceGroups, raceClimbers, raceBuildStage, raceTV, RACE_FINAL, mascot, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceX, racePositions, raceGroups, raceClimbers, raceBuildStage, raceTV, RACE_FINAL, mascot, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, sortable, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

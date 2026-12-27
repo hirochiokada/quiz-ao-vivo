@@ -296,12 +296,12 @@ test('H06: as 4 fontes servidas pelo próprio servidor como font/woff2, no teto 
   }
 });
 
-test('H10/X15/K10/T10/C08: versão 5.3.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
+test('H10/X15/K10/T10/C08: versão 5.4.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
   const pkg = require('./package.json');
-  assert.strictEqual(pkg.version, '5.3.0');
+  assert.strictEqual(pkg.version, '5.4.0');
   const r = await fetch(`${base}/api/version`);
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { version: '5.3.0' });
+  assert.deepStrictEqual(await r.json(), { version: '5.4.0' });
   const fs = require('fs');
   for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js',
     'live.js', 'control.html', 'control.js', 'launch.html']) { // + 4.1
@@ -337,4 +337,25 @@ test('5.0: pdf.js servido pelo próprio app (importar PowerPoint salvo em PDF), 
   }
   const pkg = require('./package.json');
   assert.match(pkg.dependencies['pdfjs-dist'], /^\d+\.\d+\.\d+$/, 'versão fixa');
+});
+
+test('5.4: excluir sala ao vivo avisa telão e participante, tira a sala e exige login', async () => {
+  const { io: ioc } = require('socket.io-client');
+  const t = await getToken('10.0.9.1');
+  const quiz = { title: 'Teste', questions: [{ text: 'P', options: [{ text: 'A', correct: true }, { text: 'B' }] }] };
+  const { code } = await (await fetch(`${base}/api/sessions`, { method: 'POST', headers: { ...auth(t), 'content-type': 'application/json' }, body: JSON.stringify({ quiz }) })).json();
+  const connect = () => new Promise(r => { const c = ioc(base, { transports: ['websocket'], forceNew: true }); c.on('connect', () => r(c)); });
+  const h = await connect(), p = await connect();
+  try {
+    await new Promise(r => h.emit('host:watch', { code, token: t }, r));
+    assert.ok(!(await new Promise(r => p.emit('join', { code, name: 'Ana' }, r))).error);
+    const closed = c => new Promise((r, j) => { const tm = setTimeout(() => j(new Error('sem session:closed')), 3000); c.on('session:closed', () => { clearTimeout(tm); r(); }); });
+    const both = Promise.all([closed(h), closed(p)]);
+    assert.strictEqual((await fetch(`${base}/api/sessions/${code}`, { method: 'DELETE' })).status, 401);
+    assert.strictEqual((await fetch(`${base}/api/sessions/${code}`, { method: 'DELETE', headers: auth(t) })).status, 200);
+    await both;
+    const list = await (await fetch(`${base}/api/sessions`, { headers: auth(t) })).json();
+    assert.ok(!list.some(s => s.code === code));
+    assert.strictEqual((await fetch(`${base}/api/sessions/${code}`, { method: 'DELETE', headers: auth(t) })).status, 404);
+  } finally { h.close(); p.close(); }
 });
