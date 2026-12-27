@@ -193,3 +193,4 @@ Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e
 - Versão 5.3.0 (só a troca de marca, sem dinâmica nova).
 - Ajuste: tirado o banner (grade de blocos) de "Seus eventos" no /admin; parecia um evento e quebrava a leitura da lista.
 - Ajuste: em Sessões ao vivo, o status do intervalo aparecia como "break" (e a nuvem como "cloud"); agora "Intervalo" e "Nuvem de palavras".
+- 5.4: "Excluir" em cada sala de Sessões ao vivo, com confirmação (e aviso de quantas pessoas estão na sala). O servidor tira a sala, o celular mostra "Esta sala foi fechada" e o telão/controle apagam a cópia do navegador, para ninguém restaurá-la.

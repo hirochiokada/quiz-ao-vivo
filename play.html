@@ -118,6 +118,7 @@ function connect(creds) {
       ui.render(v);
     });
     socket.on('kicked', () => { remember(code, null); joined = false; socket.disconnect(); message('🚫', 'Você foi removido da sessão', 'Fale com o apresentador se achar que foi um engano.'); });
+    socket.on('session:closed', () => { remember(code, null); joined = false; socket.disconnect(); message('🚪', 'Esta sala foi fechada', 'O apresentador encerrou a sala. Obrigado!'); });
     socket.on('disconnect', () => { if (joined) $('#conn').classList.remove('hidden'); });
     socket.on('connect', () => {
       $('#conn').classList.add('hidden');

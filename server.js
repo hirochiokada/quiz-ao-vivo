@@ -162,6 +162,10 @@ app.get('/api/sessions', requireAdmin, (req, res) => res.json(sessions.list().ma
   expiresAt: iso(s.expiresAt()), // até quando fica no servidor (se ele não reiniciar antes)
 }))));
 // restaura uma sessão a partir da cópia guardada no navegador do telão (servidor reiniciou ou "dormiu")
+app.delete('/api/sessions/:code', requireAdmin, (req, res) => {
+  if (!sessions.remove(req.params.code)) return res.status(404).json({ error: 'Sala não encontrada.' });
+  res.json({ ok: true });
+});
 app.post('/api/sessions/restore', requireAdmin, bigJson, (req, res) => {
   try {
     const { session: s, restored } = sessions.restore(req.body && req.body.snapshot);

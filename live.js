@@ -127,6 +127,8 @@ function openLiveRoom(o) {
   }
   socket.on('connect', watch);
   socket.on('disconnect', () => { watching = false; on.disconnect(); });
+  // 5.4: sala excluída no painel: apaga a cópia deste navegador para ninguém restaurá-la por engano
+  socket.on('session:closed', () => { watching = false; S = null; clearTimeout(retryTimer); LiveStore.remove(code); on.fatal('Esta sala foi excluída no painel.'); });
   socket.on('host:revoked', () => { watching = false; S = null; on.revoked(); });
   socket.on('host:state', s => {
     S = s;
