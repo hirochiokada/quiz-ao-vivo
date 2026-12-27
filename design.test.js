@@ -516,3 +516,11 @@ test('QA 4.0 D6: "Reiniciar sem salvar" (modo simples e controle, em live.js des
   assert.match(read('live.js'), /\{ value: 'nosave', label: 'Reiniciar sem salvar', danger: true, icon: '↻' \}/);
   assert.match(read('common.js'), /\$\{c\.icon \? `<span aria-hidden="true">\$\{esc\(c\.icon\)\}<\/span> ` : ''\}/);
 });
+
+test('5.3.1: Sessões ao vivo mostram todo status do evento em português (nada de "break" ou "cloud")', () => {
+  const { EVENT_PHASES } = require('./event');
+  const m = /const PHASES = (\{[^}]*\});/.exec(read('admin.html'));
+  const phases = Function(`return ${m[1]}`)();
+  for (const p of EVENT_PHASES) assert.ok(phases[p] && phases[p] !== p, p);
+  assert.strictEqual(phases.break, 'Intervalo');
+});

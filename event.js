@@ -1178,4 +1178,4 @@ function sanitizeWinners(list, participants) {
   }));
 }
 
-module.exports = { raceX, racePositions, AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
+module.exports = { raceX, racePositions, AVATAR, cleanAvatar, isBadWord, cloudWord, opinionOptions, normalizeEvent, validateEvent, EventSession, createEventSession, restoreEvent, STEP_TYPES, EVENT_PHASES, SLIDE_KINDS, QUIZ_PHASES, str, MAX_PARTICIPANTS };
