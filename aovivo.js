@@ -102,7 +102,7 @@ async function advance() {
 
 // ---------- palco
 function draw() {
-  document.title = `${S.ev.title} · ${fmtCode(code)} · Hirozilla`;
+  document.title = `${S.ev.title} · ${fmtCode(code)} · Hiroka Eventos`;
   if (!TELAO) { $('#evTitle').textContent = S.ev.title; $('#people').textContent = `${plural(S.connected, 'pessoa', 'pessoas')} na sala`; }
   $('#pos').textContent = S.phase === 'lobby' ? 'Entrada' : S.phase === 'ended' ? 'Fim' : `${S.ev.cur + 1} de ${S.ev.total}`;
   $('#prevBtn').disabled = S.phase === 'lobby' || TELAO;
@@ -133,7 +133,7 @@ async function drawStage() {
     else if (S.phase === 'question' || S.phase === 'reveal') html = questionHtml();
     else if (S.phase === 'leaderboard') html = leaderboardHtml();
     else if (S.phase === 'podium') html = podiumHtml();
-    else if (S.phase === 'ended') html = `<div class="sc cen sMid end"><div class="lg">${HZ.logo()}</div><p>Obrigado!</p></div>`;
+    else if (S.phase === 'ended') html = `<div class="sc cen sMid end"><div class="lg">${HZ.logo('Hiroka Eventos', 'noite')}</div><p>Obrigado!</p></div>`;
     else if (HZ_LIVE.stage[S.phase]) html = HZ_LIVE.stage[S.phase]();
     if (html == null || key !== lastStageKey) return; // outro desenho começou enquanto a mídia carregava
     stage.innerHTML = html + (S.phase === 'question' && S.paused ? '<div class="paused">⏸ Pausado</div>' : '');

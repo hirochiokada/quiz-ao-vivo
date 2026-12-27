@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hirozilla · Administração</title>
+<title>Hiroka Eventos · Administração</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/hz.css">
 </head>
 <body class="presenter-area">
 <header class="topbar"><div class="inner">
-  <a class="logo" href="/admin"><span class="sr-only">Hirozilla</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/favicon.svg" alt="" width="36" height="36"><span class="wm-hiro">Hiro</span><span class="wm-zilla">zilla</span></span></a>
+  <a class="logo" href="/admin"><span class="sr-only">Hiroka Eventos</span><span class="wm" aria-hidden="true"><img class="wm-seal" src="/simbolo.svg" alt="" width="36" height="38"><span class="wm-hiro">hiroka</span><span class="wm-zilla">eventos</span></span></a>
   <div class="grow"></div>
   <a class="btn ghost small" href="/join" target="_blank">Entrar como participante</a>
   <button id="logout" class="ghost small hidden">Sair</button>
@@ -587,7 +587,7 @@ function renderImportPanel() {
 setInterval(() => { if (!$('#dash').classList.contains('hidden') && !document.hidden) load().catch(() => {}); }, 10000);
 LiveStore.prune();
 boot();
-fetch('/api/version').then(r => r.json()).then(v => { if (v && v.version) $('#appVersion').textContent = `Hirozilla ${v.version}`; }).catch(() => {});
+fetch('/api/version').then(r => r.json()).then(v => { if (v && v.version) $('#appVersion').textContent = `Hiroka Eventos ${v.version}`; }).catch(() => {});
 </script>
 </body>
 </html>

@@ -69,7 +69,7 @@ function toCsv(result) {
 
 async function toXlsxEvent(result) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Hirozilla';
+  wb.creator = 'Hiroka Eventos';
   const bold = { bold: true, color: { argb: 'FFFFFFFF' } };
   const fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFC8102E' } };
   const head = ws => ws.getRow(1).eachCell(c => { c.font = bold; c.fill = fill; });
@@ -117,7 +117,7 @@ async function toXlsxEvent(result) {
 async function toXlsx(result) {
   if (isEvent(result)) return toXlsxEvent(result);
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Hirozilla';
+  wb.creator = 'Hiroka Eventos';
   const bold = { bold: true, color: { argb: 'FFFFFFFF' } };
   const fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF4F46E5' } };
 

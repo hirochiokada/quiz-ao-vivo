@@ -178,3 +178,16 @@ Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e
 - Bloco 3: no editor, "Corrida das boias no intervalo" vem marcada; intervalos de eventos antigos também passam a ter corrida (dá para desmarcar).
 - Bloco 3: teste com 220 robôs pelo /teste-carga: todos entraram, 220 boias montadas, 866 respostas, 0 recusas, p95 2 ms; servidor com 83 MB.
 - Versão 5.2.0.
+
+## 5.3 (Hiroka Eventos)
+
+- O produto passa a se chamar Hiroka Eventos e segue o Hiroka Design System (pasta `design-system/`): fonte Outfit, tema Céu na área de trabalho e tema Noite na sala ao vivo, botões em pílula e nada de sombra.
+- Os nomes dos tokens (`--qh-*`, `--hz-red`) ficaram; só os valores mudaram, para não mexer na lógica. As cores de conteúdo (alternativas, opinião, nuvem, boias, pódio) não mudaram.
+- Cabeçalho na cor field (#b9def5), com tinta, e não no azul-noite: assim o símbolo claro funciona em todas as telas. O texto de apoio no cabeçalho fica na tinta, porque o ink-muted sobre o field dá só 4,50:1.
+- "Avançar" usa o sol (#ff6b3d) com tinta: é o único destaque da tela, como pede o design system.
+- Raios um pouco menores que os do design system (cartão 22 em vez de 28, campo 14 em vez de 16), porque as telas de edição são densas.
+- As telas de espera do celular mostram a mascote "colina que sonha"; a capa do /admin vira o grid do Cover (blocos field, meias-luas e sóis).
+- Favicon = ícone Céu do design system; símbolo do logo escrito = simbolo-ceu.svg, servido em /simbolo.svg.
+- O nome do banco no navegador ('hirozilla') e as chaves salvas não mudaram, para que eventos e quizzes já salvos continuem abrindo.
+- Teste com 220 robôs pelo /teste-carga: todos entraram, 220 boias montadas, 860 respostas, 0 recusas, p95 2 ms.
+- Versão 5.3.0 (só a troca de marca, sem dinâmica nova).

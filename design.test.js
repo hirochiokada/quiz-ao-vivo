@@ -23,20 +23,22 @@ const over = (name, bg) => { const { rgb, a } = rgba(name); return blend(rgb, a,
 
 test('H01: tokens com os valores exatos da tabela 6.3 do CX', () => {
   const expected = {
-    '--color-primary': '#3b3fd8', '--color-primary-hover': '#2f32b0', '--color-primary-soft': '#e8e9fc', '--on-primary': '#ffffff',
-    '--ink': '#14142b', '--ink-2': '#5c5c75', '--surface': '#ffffff', '--surface-2': '#f4f4f8', '--border': '#dcdce6', '--border-input': '#8a8aa3',
+    // 5.3: área de trabalho no tema Céu do Hiroka Design System (design-system/tokens.json)
+    '--color-primary': '#17324d', '--color-primary-hover': '#0f2438', '--color-primary-soft': '#e3f1fb', '--on-primary': '#ffffff',
+    '--ink': '#17324d', '--ink-2': '#46627c', '--surface': '#ffffff', '--surface-2': '#f3f9fe', '--border': '#cfe2f1', '--border-input': '#6f8ca6',
+    '--focus-ring': '#1f6fb2', '--hk-field': '#b9def5', '--hk-accent': '#ff6b3d',
     '--success': '#0b7f3e', '--success-ink': '#0a6b34', '--success-soft': '#dcf7e7',
     '--danger': '#c8303a', '--danger-ink': '#a8202a', '--danger-soft': '#fde3e4',
     '--warning': '#f5a524', '--warning-ink': '#3b2500', '--warning-soft': '#fff3d6', '--warning-soft-ink': '#8a5a00',
     // palco 3.1.0: branco e preto (escopo 3.1, decisão 3); --stage-ink-2 e --stage-surface: valores do Dev, a revisar pelo CX
     '--stage-bg': '#ffffff', '--stage-bg-2': '#ffffff', '--stage-ink': '#14142b', '--stage-ink-2': '#3f3f55',
-    '--stage-surface': '#ececf2', '--stage-cta-bg': '#3b3fd8', '--stage-cta-ink': '#ffffff', '--focus-ring-stage': '#3b3fd8', '--opt-border': '#5c5c75',
+    '--stage-surface': '#ececf2', '--stage-cta-bg': '#17324d', '--stage-cta-ink': '#ffffff', '--focus-ring-stage': '#1f6fb2', '--opt-border': '#5c5c75',
     '--opt-1': '#c8303a', '--opt-2': '#2f6fec', '--opt-3': '#e9a100', '--opt-4': '#0b7f3e', '--opt-5': '#8e4ec6', '--opt-6': '#c2501a',
     '--opt-ink': '#ffffff', '--opt-3-ink': '#14142b',
     '--rank-1': '#f5b301', '--rank-2': '#a9b4c2', '--rank-3': '#d08a4f', '--rank-ink': '#14142b',
     '--tv-caption': 'clamp(1.125rem, 2.8vh, 2.25rem)', '--tv-body': 'clamp(1.25rem, 3.4vh, 2.75rem)', '--tv-option': 'clamp(1.375rem, 4.2vh, 3.25rem)',
     '--tv-question': 'clamp(1.75rem, 5.8vh, 4.5rem)', '--tv-title': 'clamp(2rem, 7vh, 5.5rem)', '--tv-display': 'clamp(3rem, 13vh, 9rem)',
-    '--space-1': '.25rem', '--space-8': '4rem', '--radius-sm': '8px', '--radius-md': '12px', '--radius-lg': '16px', '--radius-xl': '24px', '--radius-pill': '999px',
+    '--space-1': '.25rem', '--space-8': '4rem', '--radius-sm': '10px', '--radius-md': '14px', '--radius-lg': '22px', '--radius-xl': '28px', '--radius-pill': '999px',
     '--tap-min': '44px', '--tap-min-mobile': '48px',
   };
   for (const [k, v] of Object.entries(expected)) assert.strictEqual(tokens[k], v, k);
@@ -49,9 +51,9 @@ test('H01: tokens com os valores exatos da tabela 6.3 do CX', () => {
 test('H01/H02: contrastes da tabela 6.3 (texto ≥ 4,5:1, texto grande e componentes ≥ 3:1)', () => {
   const pairs = [
     // [texto, fundo, mínimo esperado (valor da tabela, arredondado para baixo)]
-    ['--on-primary', '--color-primary', 7.27], ['--on-primary', '--color-primary-hover', 9.5], ['--color-primary', '--color-primary-soft', 6.06],
-    ['--ink', '--surface', 18.0], ['--ink-2', '--surface', 6.48], ['--ink-2', '--surface-2', 5.90], ['--ink', '--surface-2', 16.4],
-    ['--border-input', '--surface', 3.36],
+    ['--on-primary', '--color-primary', 13.1], ['--on-primary', '--color-primary-hover', 15.7], ['--color-primary', '--color-primary-soft', 11.4],
+    ['--ink', '--surface', 13.1], ['--ink-2', '--surface', 6.37], ['--ink-2', '--surface-2', 6.0], ['--ink', '--surface-2', 12.3],
+    ['--border-input', '--surface', 3.5], ['--ink', '--hk-field', 9.2], ['--qh-on-red-2', '--hk-field', 9.2], ['--ink', '--hk-accent', 4.6], ['--focus-ring', '--surface', 5.2],
     ['--on-primary', '--success', 5.10], ['--success-ink', '--success-soft', 5.84],
     ['--on-primary', '--danger', 5.33], ['--danger-ink', '--danger-soft', 5.95], ['--danger-ink', '--surface', 7.23],
     ['--warning-ink', '--warning', 7.09], ['--warning-soft-ink', '--warning-soft', 5.37],
@@ -61,7 +63,7 @@ test('H01/H02: contrastes da tabela 6.3 (texto ≥ 4,5:1, texto grande e compone
     ['--opt-ink', '--opt-5', 5.18], ['--opt-ink', '--opt-6', 4.71],
     ['--rank-ink', '--rank-1', 9.5], ['--rank-ink', '--rank-2', 8.4], ['--rank-ink', '--rank-3', 6.2],
     // complementos usados nesta versão
-    ['--stage-cta-ink', '--stage-cta-bg', 7.27], ['--stage-alert', '--stage-bg', 4.5], ['--opt-border', '--stage-bg', 6.48],
+    ['--stage-cta-ink', '--stage-cta-bg', 13.1], ['--stage-alert', '--stage-bg', 4.5], ['--opt-border', '--stage-bg', 6.48],
     ['--bar-ink', '--bar-bg', 4.5], ['--bar-ink-2', '--bar-bg', 4.5], ['--danger-ink', '--danger-soft', 4.5],
   ];
   for (const [fg, bg, min] of pairs) {
@@ -234,47 +236,40 @@ test('L01: as 6 páginas têm o <link rel="icon"> do favicon SVG', () => {
   for (const f of PAGES_6) assert.match(read(f), /<head>[\s\S]*<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">[\s\S]*<\/head>/, f);
 });
 
-test('5.0: favicon.svg é o selo do Hirozilla (foca gigante entre os prédios), em path, sem URL externa nem fonte', () => {
+test('5.3: favicon.svg é o ícone do Hiroka (colina que forma o h, com o sol), em path, sem URL externa nem fonte', () => {
   const svg = read('favicon.svg');
-  assert.match(svg, /viewBox="0 0 64 64"/);
-  assert.match(svg, /<title id="t">Hirozilla<\/title>/);
-  for (const c of ['#ffd9a0', '#3a1420', '#ffd23f']) assert.ok(svg.includes(c), c); // céu, prédios e janelas
-  assert.match(svg, /<path /);
-  assert.match(svg, /<clipPath id="c">/);
+  assert.strictEqual(svg, read('design-system/assets/Icones/icone-ceu.svg'), 'o mesmo arquivo do design system');
+  assert.match(svg, /viewBox="0 0 512 512"/);
+  assert.match(svg, /aria-label="Hiroka"/);
+  for (const c of ['#b9def5', '#17324d', '#ff6b3d']) assert.ok(svg.includes(c), c); // field, colina e sol
   assert.doesNotMatch(svg, /url\((?!#)|href=|@import|@font-face|font-family|<text/);
-  // o mesmo desenho do logo das telas de evento (hz.js)
-  const seal = /const seal = `([^`]*)`/.exec(read('hz.js'))[1];
-  assert.ok(svg.includes(seal), 'mesma foca do hz.js');
+  assert.strictEqual(read('simbolo.svg'), read('design-system/assets/Logos/simbolo-ceu.svg'), 'símbolo do logo escrito');
 });
 
-test('L02/K02 (5.0): header das telas com o selo + "Hiro" + "zilla"; bolinha e "KaHiro?" removidos', () => {
+test('L02/K02 (5.3): header das telas com o símbolo + "hiroka" + "eventos" (Outfit 600 e 300, minúsculas)', () => {
   for (const f of HEADER_PAGES) {
     assert.doesNotMatch(read(f), /class="dot"|logo-mark/, f);
     const inner = logoLink(f);
     assert.doesNotMatch(inner, /<svg/, f);
-    // selo (img decorativa, alt vazio) + "Hiro" + "zilla" sem espaço; o wordmark visível é aria-hidden (nome vem do sr-only)
-    assert.match(inner, /<span class="wm" aria-hidden="true"><img class="wm-seal" src="\/favicon\.svg" alt="" width="36" height="36"><span class="wm-hiro">Hiro<\/span><span class="wm-zilla">zilla<\/span><\/span>/, f);
+    assert.match(inner, /<span class="wm" aria-hidden="true"><img class="wm-seal" src="\/simbolo\.svg" alt="" width="36" height="38"><span class="wm-hiro">hiroka<\/span><span class="wm-zilla">eventos<\/span><\/span>/, f);
     assert.doesNotMatch(inner, /®|™|wm-ao|wm-uiz|wm-ka|wm-q/, f);
   }
   assert.doesNotMatch(appCss, /\.wm-ao|\.wm-uiz|\.logo-mark|\.wm-ka|\.wm-q/, 'classes antigas deixaram de existir');
   assert.doesNotMatch(appCss, /\.logo \.dot/);
-  // tokens próprios do logo, em hexadecimal fixo (não seguem --opt-* nem a marca do cliente)
   for (const [k, v] of Object.entries(LOGO_COLORS)) assert.strictEqual(tokens[k], v, k);
-  // wordmark: estilo só em app.css, Montserrat; "Hiro" 900 em tinta e "zilla" 900 no vermelho da marca; sem caixa alta
-  assert.match(appCss, /\.logo \.wm \{[^}]*font-family: "Montserrat", var\(--font-sans\);[^}]*\}/);
-  assert.match(appCss, /\.logo \.wm-hiro \{[^}]*font-weight: 900;[^}]*color: var\(--ink\);[^}]*\}/);
-  assert.match(appCss, /\.logo \.wm-zilla \{[^}]*font-weight: 900;[^}]*color: var\(--qh-red\);[^}]*\}/);
-  assert.match(appCss, /\.logo \.wm-seal \{[^}]*width: 1\.6em;[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm \{[^}]*font-family: "Outfit", var\(--font-sans\);[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-hiro \{[^}]*font-weight: 600;[^}]*color: var\(--ink\);[^}]*\}/);
+  assert.match(appCss, /\.logo \.wm-zilla \{[^}]*font-weight: 300;[^}]*color: var\(--ink-2\);[^}]*\}/);
   assert.match(appCss, /\.logo \{[^}]*font-size: 1\.5rem;[^}]*\}/);
   for (const m of appCss.matchAll(/\.logo[^{]*\{[^}]*\}/g)) assert.doesNotMatch(m[0], /text-transform/);
 });
 
 // nome acessível: texto do link sem o que está em aria-hidden (símbolo e wordmark visível)
 const accName = html => textOf(html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<span class="wm" aria-hidden="true">[\s\S]*<\/span>/, ''));
-test('L03/K02: link do logo com nome acessível "Hirozilla", sem aria-label, wordmark aria-hidden e 44 px de toque', () => {
+test('L03/K02: link do logo com nome acessível "Hiroka Eventos", sem aria-label, wordmark aria-hidden e 44 px de toque', () => {
   for (const f of HEADER_PAGES) {
-    assert.strictEqual(accName(logoLink(f)), 'Hirozilla', f);
-    assert.match(logoLink(f), /<span class="sr-only">Hirozilla<\/span>/, f);
+    assert.strictEqual(accName(logoLink(f)), 'Hiroka Eventos', f);
+    assert.match(logoLink(f), /<span class="sr-only">Hiroka Eventos<\/span>/, f);
     assert.doesNotMatch(read(f), /<a class="logo"[^>]*aria-label/, f);
     assert.match(logoLink(f), /<span class="wm" aria-hidden="true">/, f);
   }
@@ -287,10 +282,10 @@ test('L04: barra do topo pode ir para a segunda linha e itens não quebram', () 
   assert.match(appCss, /\.badge \{[^}]*white-space: nowrap;[^}]*\}/);
 });
 
-test('L05 (5.0): tela de código do celular mostra o wordmark "Hirozilla" acima de "Entrar no quiz"; nenhuma outra tela do celular/telão', () => {
+test('L05 (5.3): tela de código do celular mostra o logo "hiroka eventos" acima de "Entrar no quiz"; nenhuma outra tela do celular/telão', () => {
   const play = read('play.html');
   const code = /function screenCode\(err\) \{([\s\S]*?)\n\}/.exec(play)[1];
-  assert.match(code, /<div class="logo pv-brand"><span class="sr-only">Hirozilla<\/span><span class="wm" aria-hidden="true"><img class="wm-seal" src="\/favicon\.svg" alt="" width="36" height="36"><span class="wm-hiro">Hiro<\/span><span class="wm-zilla">zilla<\/span><\/span><\/div>/);
+  assert.match(code, /<div class="logo pv-brand"><span class="sr-only">Hiroka Eventos<\/span><span class="wm" aria-hidden="true"><img class="wm-seal" src="\/simbolo\.svg" alt="" width="36" height="38"><span class="wm-hiro">hiroka<\/span><span class="wm-zilla">eventos<\/span><\/span><\/div>/);
   assert.ok(code.indexOf('class="wm"') < code.indexOf('<h1>Entrar no quiz</h1>'), 'wordmark acima do título');
   assert.doesNotMatch(play, /logo-mark|<svg/, 'sem símbolo Q');
   assert.strictEqual((play.match(/class="wm"/g) || []).length, 1, 'play.html');
@@ -298,25 +293,26 @@ test('L05 (5.0): tela de código do celular mostra o wordmark "Hirozilla" acima 
 });
 
 // ---------------- 4.0.0 "identidade vermelha" (docs/backlog-v4.md, K01 a K10)
-const QH = { '--qh-red': '#c8102e', '--qh-red-hover': '#a30d25', '--qh-red-soft': '#fdecee', '--qh-on-red': '#ffffff', '--qh-on-red-2': '#ffd9de' };
+// 5.3: os nomes --qh-* ficaram; os valores são o primary do Hiroka (azul-noite) e o texto de apoio sobre o field
+const QH = { '--qh-red': '#17324d', '--qh-red-hover': '#0f2438', '--qh-red-soft': '#e3f1fb', '--qh-on-red': '#ffffff', '--qh-on-red-2': '#17324d' };
 const QH_TOKEN_RE = /--qh-/;
 
-test('K01 (5.0): títulos das abas e favicon com o nome Hirozilla; celular continua "Participar do quiz"', () => {
+test('K01 (5.3): títulos das abas e favicon com o nome Hiroka Eventos; celular continua "Participar do quiz"', () => {
   const titles = {
-    'admin.html': 'Hirozilla · Administração', 'editor.html': 'Editar quiz · Hirozilla', 'host.html': 'Apresentação · Hirozilla',
-    'preview.html': 'Pré-visualização · Hirozilla', 'stress.html': 'Teste de carga · Hirozilla', 'play.html': 'Participar do quiz',
+    'admin.html': 'Hiroka Eventos · Administração', 'editor.html': 'Editar quiz · Hiroka Eventos', 'host.html': 'Apresentação · Hiroka Eventos',
+    'preview.html': 'Pré-visualização · Hiroka Eventos', 'stress.html': 'Teste de carga · Hiroka Eventos', 'play.html': 'Participar do quiz',
   };
   for (const [f, t] of Object.entries(titles)) assert.strictEqual((/<title>([^<]*)<\/title>/.exec(read(f)) || [])[1], t, f);
-  assert.match(read('favicon.svg'), /<title id="t">Hirozilla<\/title>/);
-  assert.match(read('admin.html'), /textContent = `Hirozilla \$\{v\.version\}`/, 'rodapé do /admin');
-  assert.match(read('server.js'), /`Hirozilla \$\{APP_VERSION\} rodando em/, 'log de inicialização');
+  assert.match(read('favicon.svg'), /aria-label="Hiroka"/);
+  assert.match(read('admin.html'), /textContent = `Hiroka Eventos \$\{v\.version\}`/, 'rodapé do /admin');
+  assert.match(read('server.js'), /`Hiroka Eventos \$\{APP_VERSION\} rodando em/, 'log de inicialização');
   assert.match(read('server.js'), /res\.attachment\('modelo-quizhiro\.xlsx'\)/);
-  for (const f of ['export.js', 'sheet.js']) assert.match(read(f), /wb\.creator = 'Hirozilla';/, f);
-  assert.match(read('sheet.js'), /crie o quiz no Hirozilla/);
+  for (const f of ['export.js', 'sheet.js']) assert.match(read(f), /wb\.creator = 'Hiroka Eventos';/, f);
+  assert.match(read('sheet.js'), /crie o quiz no Hiroka Eventos/);
   const pkg = require('./package.json');
   assert.strictEqual(pkg.name, 'quiz-ao-vivo', 'nome técnico do pacote não muda (PK-04)');
-  assert.match(pkg.description, /^Hirozilla/);
-  assert.match(read('README.md'), /^# Hirozilla\n/);
+  assert.match(pkg.description, /^Hiroka Eventos/);
+  assert.match(read('README.md'), /^# Hiroka Eventos\n/);
   assert.match(read('README.md'), /modelo-quizhiro\.xlsx/);
   // backup continua compatível (PK-04)
   assert.match(read('admin.html'), /app: 'quiz-ao-vivo'/);
@@ -337,12 +333,11 @@ test('K01: nenhum "Quiz ao Vivo" nos arquivos do produto (fora as exceções da 
   assert.deepStrictEqual(bad, []);
 });
 
-test('K03: tokens da marca no :root com os valores da CX §D; palco e --color-primary global intocados', () => {
+test('K03 (5.3): tokens da marca no :root com os valores do Hiroka; perigo e alternativas não mudam', () => {
   for (const [k, v] of Object.entries(QH)) assert.strictEqual(tokens[k], v, k);
   assert.strictEqual(tokens['--danger-ink'], '#a8202a', 'perigo reaproveita --danger-ink');
-  // valores globais da 3.3.1 continuam (o palco usa)
-  assert.strictEqual(tokens['--color-primary'], '#3b3fd8');
-  assert.strictEqual(tokens['--focus-ring'], 'var(--color-primary)');
+  assert.strictEqual(tokens['--color-primary'], '#17324d');
+  assert.strictEqual(tokens['--focus-ring'], '#1f6fb2');
   assert.strictEqual(tokens['--opt-1'], '#c8303a');
   assert.strictEqual(tokens['--logo-2'], '#c8303a');
   // o vermelho da marca não é alternativa nem logo
@@ -371,9 +366,9 @@ test('K03 (PK-03): miniatura do celular no editor usa o botão do palco, não o 
   assert.match(appCss, /\.mini-btn \{[^}]*background: var\(--stage-cta-bg\);[^}]*color: var\(--stage-cta-ink\);/);
 });
 
-test('K04: cabeçalho vermelho, logo negativo com placa branca, anel de foco duplo, selos neutros e capa padrão clara', () => {
-  assert.match(appCss, /\.presenter-area \.topbar \{[^}]*background: var\(--qh-red\);/);
-  assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-hiro \{ color: var\(--qh-on-red\); \}/);
+test('K04 (5.3): cabeçalho na área de cor da marca (field), anel de foco duplo, selos neutros e capa padrão clara', () => {
+  assert.match(appCss, /\.presenter-area \.topbar \{[^}]*background: var\(--hk-field\);/);
+  assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-hiro \{ color: var\(--ink\); \}/);
   assert.match(appCss, /\.presenter-area \.topbar \.logo \.wm-zilla \{ color: var\(--qh-on-red-2\); \}/);
   assert.match(appCss, /body\.presenter-area :focus-visible \{ outline: 2px solid var\(--focus-ring\); outline-offset: 2px; box-shadow: 0 0 0 2px var\(--surface\); \}/);
   assert.match(appCss, /\.presenter-area \.badge:not\(\.ok\):not\(\.warn\):not\(\.bad\) \{ background: var\(--surface-2\); color: var\(--ink-2\); \}/);
@@ -469,13 +464,14 @@ test('K08: erro de sistema com faixa (ícone, título e saída), toast de erro e
 test('K09: contrastes da tabela da CX §D (WCAG 2.1 AA), com contrast.js', () => {
   const rows = [
     // [texto, fundo, mínimo (valor da tabela, arredondado para baixo), uso]
-    [QH['--qh-on-red'], QH['--qh-red'], 5.88, 'botão principal, cabeçalho, "Hiro"'],
-    [QH['--qh-on-red'], QH['--qh-red-hover'], 7.9, 'hover/pressionado (tabela: 8,0)'],
-    [QH['--qh-red'], hex('--surface'), 5.88, '"Hiro" no branco, links'],
-    [QH['--qh-red'], hex('--surface-2'), 4.5, 'número da pergunta, barra inferior'],
-    [QH['--qh-red'], QH['--qh-red-soft'], 5.15, 'seleção'],
-    [hex('--ink'), QH['--qh-red-soft'], 15.8, 'texto sobre a marca suave'],
-    [QH['--qh-on-red-2'], QH['--qh-red'], 4.5, '"uiz" e links do cabeçalho'],
+    [QH['--qh-on-red'], QH['--qh-red'], 13.1, 'botão principal'],
+    [QH['--qh-on-red'], QH['--qh-red-hover'], 15.7, 'hover/pressionado'],
+    [QH['--qh-red'], hex('--surface'), 13.1, 'links no branco'],
+    [QH['--qh-red'], hex('--surface-2'), 12.3, 'número da pergunta, barra inferior'],
+    [QH['--qh-red'], QH['--qh-red-soft'], 11.4, 'seleção'],
+    [hex('--ink'), QH['--qh-red-soft'], 11.4, 'texto sobre a marca suave'],
+    [QH['--qh-on-red-2'], hex('--hk-field'), 9.2, '"eventos" e texto de apoio no cabeçalho'],
+    [hex('--ink'), hex('--hk-field'), 9.2, 'texto do cabeçalho'],
     [hex('--danger-ink'), hex('--surface'), 7.22, 'perigo fora do diálogo, erro'],
     [hex('--on-primary'), hex('--danger-ink'), 7.22, 'botão do diálogo de perigo, toast de erro'],
     [hex('--danger-ink'), hex('--danger-soft'), 4.5, 'aviso de contraste muito baixo'],

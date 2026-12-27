@@ -1,0 +1,35 @@
+/* Componentes Hiroka. Usam as variaveis dos tokens; funcionam em site e em extensao. */
+.hk-button{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);min-height:var(--control-height);padding:0 var(--space-6);border:2px solid transparent;border-radius:var(--radius-full);font:500 16px/20px var(--font-sans);text-decoration:none;cursor:pointer;box-sizing:border-box}
+.hk-button--primary{background:var(--primary);color:var(--on-primary)}
+.hk-button--accent{background:var(--accent);color:var(--on-accent)}
+.hk-button--quiet{background:transparent;color:var(--ink);border-color:var(--line)}
+.hk-button:hover{text-decoration:underline;text-underline-offset:4px}
+.hk-button:disabled{background:transparent;color:var(--ink-muted);border:2px dashed var(--line);cursor:not-allowed;text-decoration:none}
+.hk-button:focus-visible,.hk-field__input:focus-visible,.hk-menu__item:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.hk-field{display:flex;flex-direction:column;gap:var(--space-2);font-family:var(--font-sans);color:var(--ink)}
+.hk-field__label{font-size:16px;line-height:20px;font-weight:500}
+.hk-field__input{height:var(--control-height);padding:0 var(--space-4);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--surface);color:var(--ink);font:400 16px/24px var(--font-sans);box-sizing:border-box;width:100%}
+.hk-field__input::placeholder{color:var(--ink-muted);opacity:1}
+.hk-field__hint{font-size:14px;line-height:20px;color:var(--ink-muted)}
+.hk-field--error .hk-field__input{border:2px solid var(--danger)}
+.hk-field--error .hk-field__hint{color:var(--danger)}
+.hk-card{padding:var(--space-6);border-radius:var(--radius-lg);background:var(--surface);color:var(--ink);font:400 16px/24px var(--font-sans)}
+.hk-card--field{background:var(--field)}
+.hk-card__title{margin:0 0 var(--space-1);font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+.hk-card__text{margin:0}
+.hk-menu{display:flex;flex-direction:column;gap:var(--space-1);margin:0;padding:var(--space-3);list-style:none;border-radius:var(--radius-lg);background:var(--surface)}
+.hk-menu__item{display:flex;align-items:center;min-height:44px;padding:0 var(--space-4);border-radius:var(--radius-sm);color:var(--ink);font:500 16px/20px var(--font-sans);text-decoration:none}
+.hk-menu__item:hover{text-decoration:underline;text-underline-offset:4px}
+.hk-menu__item[aria-current]{background:var(--field);font-weight:600}
+.hk-notice{display:flex;align-items:flex-start;gap:var(--space-3);padding:var(--space-4);border:1px solid currentColor;border-radius:var(--radius-md);background:var(--surface);color:var(--ink);font:400 16px/24px var(--font-sans)}
+.hk-notice svg{flex:none;width:24px;height:24px}
+.hk-notice__text{color:var(--ink)}
+.hk-notice--success{color:var(--success)}
+.hk-notice--error{color:var(--danger)}
+.hk-empty{display:flex;flex-direction:column;align-items:center;gap:var(--space-4);padding:var(--space-8) var(--space-6);border-radius:var(--radius-lg);background:var(--field);color:var(--ink);font:400 16px/24px var(--font-sans);text-align:center}
+.hk-empty__art{width:148px;height:auto}
+.hk-empty__art .hill{fill:var(--primary)}
+.hk-empty__art .sun{fill:var(--accent)}
+.hk-empty__art .eyes{fill:none;stroke:var(--on-primary);stroke-width:9;stroke-linecap:round}
+.hk-empty__title{margin:0 0 var(--space-1);font-size:22px;line-height:28px;font-weight:600}
+.hk-empty__text{margin:0;max-width:320px}

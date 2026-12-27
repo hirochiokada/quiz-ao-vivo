@@ -1,0 +1,138 @@
+{
+ "v": 3,
+ "layout": "files",
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-23T15:50:00Z"
+ },
+ "title": "Hiroka Design System",
+ "namespace": "Hiroka",
+ "libraries": [],
+ "sections": {},
+ "groups": [
+  "Logos",
+  "Icones",
+  "Mascote"
+ ],
+ "assetGroups": {
+  "Logos": {
+   "name": "Logos",
+   "tile": "l",
+   "order": [
+    "hiroka-ceu.svg",
+    "hiroka-noite.svg",
+    "hiroka-eventos-ceu.svg",
+    "hiroka-eventos-noite.svg",
+    "simbolo-ceu.svg",
+    "simbolo-noite.svg",
+    "simbolo-preto.svg",
+    "simbolo-branco.svg"
+   ],
+   "files": {
+    "hiroka-ceu.svg": {
+     "name": "hiroka-ceu.svg",
+     "blob": "c8364edd3d9e64d2c3d30b1d0f3ea9cc",
+     "size": 2648,
+     "type": "image/svg+xml"
+    },
+    "hiroka-noite.svg": {
+     "name": "hiroka-noite.svg",
+     "blob": "553de9cdd71f6eaabe673d14fc1ad35c",
+     "size": 2648,
+     "type": "image/svg+xml"
+    },
+    "hiroka-eventos-ceu.svg": {
+     "name": "hiroka-eventos-ceu.svg",
+     "blob": "17c3d6d3b76e800d4229b1087bb2c729",
+     "size": 5975,
+     "type": "image/svg+xml"
+    },
+    "hiroka-eventos-noite.svg": {
+     "name": "hiroka-eventos-noite.svg",
+     "blob": "618b0b221d439ec94ceabdf328cc3ad8",
+     "size": 5975,
+     "type": "image/svg+xml"
+    },
+    "simbolo-ceu.svg": {
+     "name": "simbolo-ceu.svg",
+     "blob": "ff2751c7256e5f7c71bf9902a73f277e",
+     "size": 271,
+     "type": "image/svg+xml"
+    },
+    "simbolo-noite.svg": {
+     "name": "simbolo-noite.svg",
+     "blob": "cf59f09f8237c84211fc7532475310d4",
+     "size": 271,
+     "type": "image/svg+xml"
+    },
+    "simbolo-preto.svg": {
+     "name": "simbolo-preto.svg",
+     "blob": "39e93084040e9054c36c3625b2462207",
+     "size": 271,
+     "type": "image/svg+xml"
+    },
+    "simbolo-branco.svg": {
+     "name": "simbolo-branco.svg",
+     "blob": "9a16e09bb895d38d84411843f0a1a3c0",
+     "size": 271,
+     "type": "image/svg+xml"
+    }
+   }
+  },
+  "Icones": {
+   "name": "Icones",
+   "tile": "l",
+   "order": [
+    "icone-ceu.svg",
+    "icone-noite.svg"
+   ],
+   "files": {
+    "icone-ceu.svg": {
+     "name": "icone-ceu.svg",
+     "blob": "aea262b1bfe4f71e2263305a6ed70ae6",
+     "size": 402,
+     "type": "image/svg+xml"
+    },
+    "icone-noite.svg": {
+     "name": "icone-noite.svg",
+     "blob": "ff81d4342803e8cd71de0f031d629555",
+     "size": 402,
+     "type": "image/svg+xml"
+    }
+   }
+  },
+  "Mascote": {
+   "name": "Mascote",
+   "tile": "l",
+   "order": [
+    "colina-ceu.svg",
+    "colina-noite.svg"
+   ],
+   "files": {
+    "colina-ceu.svg": {
+     "name": "colina-ceu.svg",
+     "blob": "e98d0064caf5d58cd30204e071851f1d",
+     "size": 356,
+     "type": "image/svg+xml"
+    },
+    "colina-noite.svg": {
+     "name": "colina-noite.svg",
+     "blob": "afe5e7429100aab643b836c0f2b24639",
+     "size": 356,
+     "type": "image/svg+xml"
+    }
+   }
+  }
+ },
+ "blobs": {},
+ "docs": {
+  "readme": "project/README.md",
+  "sections": []
+ },
+ "lastChange": {
+  "by": "Hiro",
+  "at": "2026-12-23T15:50:00Z",
+  "via": "Claude",
+  "note": "Primeira versão"
+ }
+}
