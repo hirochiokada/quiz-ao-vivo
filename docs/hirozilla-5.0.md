@@ -191,3 +191,4 @@ Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e
 - O nome do banco no navegador ('hirozilla') e as chaves salvas não mudaram, para que eventos e quizzes já salvos continuem abrindo.
 - Teste com 220 robôs pelo /teste-carga: todos entraram, 220 boias montadas, 860 respostas, 0 recusas, p95 2 ms.
 - Versão 5.3.0 (só a troca de marca, sem dinâmica nova).
+- Ajuste: tirado o banner (grade de blocos) de "Seus eventos" no /admin; parecia um evento e quebrava a leitura da lista.

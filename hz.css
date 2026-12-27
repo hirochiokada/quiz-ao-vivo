@@ -11,8 +11,6 @@
 .hz-ic svg { width: 18px; height: 18px; }
 
 /* ---------- Eventos (painel) */
-.hz-hero { border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 1.25rem; background: var(--hz-sand); }
-.hz-hero svg { width: 100%; height: clamp(120px, 20vw, 240px); display: block; }
 .hz-evs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
 .hz-ev { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .hz-ev .mix { display: flex; height: 56px; }

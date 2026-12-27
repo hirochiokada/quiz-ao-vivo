@@ -41,7 +41,6 @@
         <label class="btn small hz-file" style="margin:0" title="Traz um evento de um arquivo de backup (.json), com os slides">⬆ Importar evento<input type="file" id="evImport" accept=".json,application/json"></label>
         <button id="newEvent" class="primary">+ Novo evento</button>
       </div></div>
-    <div class="hz-hero hidden" id="hzHero"></div>
     <p class="muted small" style="margin-top:-.5rem">Um evento é um roteiro de slides e dinâmicas (opinião, quiz e roleta), conduzido por um botão. Fica salvo <b>neste navegador</b>, com os slides; para levar a outro computador, use <b>Backup do evento</b>.</p>
     <div id="evList" class="hz-evs"></div>
 
@@ -242,9 +241,6 @@ const eventResultCell = r => {
 let lastEvHtml = null;
 function renderEvents() {
   const evs = HZ.Events.list();
-  const hero = $('#hzHero');
-  if (!hero.innerHTML) hero.innerHTML = HZ.scene();
-  hero.classList.toggle('hidden', !!evs.length && innerWidth < 640);
   const html = evs.length ? evs.map(ev => {
     const types = [...new Set(ev.steps.map(s => s.type))];
     const probs = HZ.problems(ev);

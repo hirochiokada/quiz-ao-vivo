@@ -42,20 +42,6 @@ const HZ = (() => {
   const mascot = (theme = 'ceu') => { const c = HK[theme] || HK.ceu; return `<svg class="hz-logo-svg" viewBox="8 30 226 176" role="img" aria-label="Colina que sonha"><path fill="${c.hill}" d="M12 202 A94 94 0 0 1 200 202 Z"/><circle cx="194" cy="70" r="36" fill="${c.sun}"/><path fill="none" stroke="${c.eyes}" stroke-width="9" stroke-linecap="round" d="M62 158 q13 14 26 0 M124 158 q13 14 26 0"/></svg>`; };
   // logo escrito: hiroka (600) + eventos (300), em minúsculas
   const wordmark = (theme = 'ceu') => `<span class="hz-wm"><span class="hz-wm-logo" aria-hidden="true">${logo('', theme)}</span><span class="sr-only">Hiroka Eventos</span><span aria-hidden="true">hiroka <b>eventos</b></span></span>`;
-  // capa do painel: grade de blocos com meias-luas e discos (a colina e o sol), como a capa do design system
-  function scene() {
-    const f = '#b9def5', p = '#17324d', a = '#ff6b3d', e = '#ffcf5c', q = '#ff8a5c', w = '#ffffff';
-    return `<svg viewBox="0 0 960 288" preserveAspectRatio="xMaxYMid slice" role="img" aria-label="Capa do Hiroka Eventos: colinas e sóis"><rect width="960" height="288" fill="${f}"/>
-      <rect x="480" width="192" height="192" fill="${f}"/><path fill="${p}" d="M480 192a96 96 0 0 1 192 0z"/>
-      <rect x="672" width="96" height="96" fill="${e}"/><path fill="${p}" d="M672 96a48 48 0 0 1 96 0z"/>
-      <rect x="768" width="192" height="96" fill="${p}"/><circle fill="${a}" cx="864" cy="48" r="32"/>
-      <rect x="672" y="96" width="96" height="96" fill="${w}"/><circle fill="${a}" cx="720" cy="144" r="48"/>
-      <rect x="768" y="96" width="192" height="192" fill="${f}"/><path fill="${p}" d="M768 288a96 96 0 0 1 192 0z"/><circle fill="${e}" cx="912" cy="144" r="24"/>
-      <rect x="480" y="192" width="96" height="96" fill="${p}"/><path fill="${f}" d="M480 288a48 48 0 0 1 96 0z"/>
-      <rect x="576" y="192" width="192" height="96" fill="${q}"/><path fill="${p}" d="M576 288a48 48 0 0 1 96 0zM672 288a48 48 0 0 1 96 0z"/>
-      <text x="32" y="158" font-family="Outfit, sans-serif" font-weight="600" font-size="96" letter-spacing="-3" fill="${p}">hiroka</text>
-      <text x="38" y="204" font-family="Outfit, sans-serif" font-weight="300" font-size="38" fill="${p}">eventos</text></svg>`;
-  }
 
   // ---------- mídia (imagens, vídeos, páginas do PDF): IndexedDB
   const DB = 'hirozilla', STORE = 'media';
@@ -663,5 +649,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceX, racePositions, raceGroups, raceClimbers, raceBuildStage, raceTV, RACE_FINAL, mascot, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, scene, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceX, racePositions, raceGroups, raceClimbers, raceBuildStage, raceTV, RACE_FINAL, mascot, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();
