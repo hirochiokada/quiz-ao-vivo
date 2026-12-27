@@ -68,6 +68,12 @@ const joinHost = () => (joinUrl ? new URL(joinUrl).host + '/j' : location.host +
 
 // ---------- etapas
 const steps = () => (S && S.ev.steps) || [];
+// 5.4: o evento mudou em outra aba (ex.: "Atualizar apresentação" no Montar): o slide no ar já mostra a página nova
+addEventListener('storage', e => {
+  if (!localEv || e.key !== 'hz_ev_' + localEv.id) return;
+  localEv = HZ.Events.get(localEv.id);
+  lastStageKey = ''; if (S) draw();
+});
 const stepAt = i => steps()[i] || null;
 const localStep = () => (S && S.ev.step && localEv ? localEv.steps.find(x => x.id === S.ev.step.id) : null);
 const label = s => (s ? s.title || HZ.TYPES[s.type].name : '');

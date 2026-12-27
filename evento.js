@@ -40,6 +40,7 @@ function subtitle(s) {
 }
 function renderList() {
   const n = ev.steps.length;
+  $('#updBtn').classList.toggle('hidden', !ev.steps.some(s => s.type === 'slide' && s.page));
   const bad = new Set(HZ.problems(ev).map(p => p.step).filter(x => x != null));
   $('#blks').innerHTML = n ? ev.steps.map((s, i) => `<div class="hz-blk ${i === sel ? 'on' : ''}" draggable="true" data-i="${i}" title="Arraste para mudar a ordem">${HZ.ic(s.type)}
     <button class="nm" data-a="sel" data-v="${i}" ${i === sel ? 'aria-current="true"' : ''}>${esc(HZ.stepLabel(s))}<small>${i + 1}. ${esc(subtitle(s))}</small></button>
@@ -275,6 +276,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.dataset.f === 'pdf' && t.files[0]) { const f = t.files[0]; t.value = ''; return importPdf(f); }
+  if (t.dataset.f === 'pdfupd' && t.files[0]) { const f = t.files[0]; t.value = ''; return importPdf(f, true); }
   if (t.dataset.f === 'list' && t.files[0]) {
     const f = t.files[0], k = t.dataset.k, s = cur(); t.value = '';
     try {
@@ -346,17 +348,17 @@ async function pageTitle(page, n) {
   } catch { /* sem texto (página só com imagem) */ }
   return `Página ${n}`;
 }
-async function importPdf(f) {
+async function importPdf(f, update = false) {
   if (importing) return;
   if (/\.(pptx?|ppsx?|key|odp)$/i.test(f.name) || /presentation|powerpoint/i.test(f.type)) {
     impStatus(`<b>Este arquivo é do PowerPoint.</b> Abra no PowerPoint e use <b>Arquivo › Salvar como › PDF</b> (ou Exportar › PDF). Depois importe o PDF aqui.`, 'warn');
     return;
   }
   if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { impStatus('Escolha um arquivo PDF.', 'warn'); return; }
-  const room = MAX_STEPS - ev.steps.length;
+  const room = update ? MAX_STEPS : MAX_STEPS - ev.steps.length;
   if (room <= 0) { impStatus(`O roteiro já tem ${MAX_STEPS} etapas, o máximo. Exclua algumas para importar.`, 'warn'); return; }
   importing = { cancel: false };
-  $('#imp').disabled = true;
+  $('#imp').disabled = $('#upd').disabled = true;
   const at = ev.steps.length ? sel + 1 : 0, made = [];
   let doc = null, total = 0, pages = 0;
   const color = (cur() && cur().type === 'slide' && cur().color) || HZ.SLIDE_COLORS[0];
@@ -392,11 +394,12 @@ async function importPdf(f) {
       : 'Não foi possível importar: ' + esc((err && err.message) || 'erro desconhecido'), 'warn');
   } finally {
     if (doc) doc.destroy().catch(() => {});
-    $('#imp').disabled = false;
+    $('#imp').disabled = $('#upd').disabled = false;
   }
   const stopped = importing.cancel;
   importing = null;
   if (!made.length) return;
+  if (update) return updateDeck(made, pages, stopped);
   ev.steps.splice(at, 0, ...made);
   sel = at;
   save(true); renderList(); renderForm();
@@ -404,6 +407,32 @@ async function importPdf(f) {
   const err = $('#impStatus .warn') ? $('#impStatus').innerHTML : '';
   impStatus(`<b>${made.length} ${made.length === 1 ? 'slide importado' : 'slides importados'}</b>${stopped ? ' (importação interrompida)' : ''}.${cut}` + (err ? ' ' + $('#impStatus .warn').textContent : ''), err ? 'warn' : 'ok');
   toast(`${made.length} ${made.length === 1 ? 'slide importado' : 'slides importados'}.`);
+}
+// 5.4: "Atualizar apresentação": cada página do PDF novo troca a imagem do slide com o mesmo número de página,
+// no lugar em que ele está no roteiro; páginas novas entram depois do último slide do PDF; as que sumiram saem.
+// Quizzes, opiniões, roletas, intervalos e slides feitos à mão não mudam.
+async function updateDeck(made, pages, stopped) {
+  const old = [];
+  let swapped = 0, added = 0, removed = 0;
+  for (const m of made) {
+    const s = ev.steps.find(x => x.type === 'slide' && x.page === m.page);
+    if (s) { if (s.media && s.media !== m.media) old.push(s.media); Object.assign(s, { kind: 'imagem', media: m.media, title: m.title }); swapped++; continue; }
+    let last = -1; ev.steps.forEach((x, i) => { if (x.type === 'slide' && x.page && x.page < m.page) last = i; });
+    if (ev.steps.length >= MAX_STEPS) { await HZ.Media.del(m.media).catch(() => {}); continue; }
+    ev.steps.splice(last + 1, 0, m); added++;
+  }
+  if (!stopped) {
+    const gone = ev.steps.filter(x => x.type === 'slide' && x.page > pages);
+    for (const g of gone) { ev.steps.splice(ev.steps.indexOf(g), 1); if (g.media) old.push(g.media); removed++; }
+  }
+  sel = Math.min(sel, Math.max(0, ev.steps.length - 1));
+  save(true); renderList(); renderForm();
+  for (const id of old) await dropMedia(id);
+  const parts = [`${swapped} ${swapped === 1 ? 'página trocada' : 'páginas trocadas'}`];
+  if (added) parts.push(`${added} ${added === 1 ? 'nova' : 'novas'}`);
+  if (removed) parts.push(`${removed} ${removed === 1 ? 'removida' : 'removidas'}`);
+  impStatus(`<b>Apresentação atualizada:</b> ${parts.join(', ')}${stopped ? ' (interrompida)' : ''}. As dinâmicas continuam no lugar.${added || removed ? ' Se a sala já estiver aberta, páginas novas ou removidas valem na próxima vez que apresentar; as trocadas já aparecem.' : ''}`, 'ok');
+  toast('Apresentação atualizada.');
 }
 A.impCancel = () => { if (importing) importing.cancel = true; };
 
