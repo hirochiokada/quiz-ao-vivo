@@ -233,7 +233,7 @@ function renderCtl() {
   if (S.phase === 'podium') x = (HZ_LIVE.ctl.podium && HZ_LIVE.ctl.podium()) || '';
   if (S.phase === 'ended') x = resultStatus();
   if (HZ_LIVE.ctl[S.phase] && S.phase !== 'podium') x += HZ_LIVE.ctl[S.phase]();
-  const roteiro = `<div><h3 style="margin-bottom:.3rem">Roteiro</h3><div class="hz-steps">${steps().map((y, i) => `<button data-a="jump" data-v="${i}" ${i === S.ev.cur ? 'aria-current="step"' : ''}>${HZ.ic(y.type)}<span class="t">${esc(label(y))}</span><small>${i === S.ev.cur ? 'no ar' : y.done ? 'feito' : ''}</small></button>`).join('')}</div></div>`;
+  const roteiro = `<div><h3 style="margin-bottom:.3rem">Roteiro</h3><div class="hz-steps">${steps().map((y, i) => `<button data-a="jump" data-v="${i}" ${REMOTE ? '' : `draggable="true" data-i="${i}" title="Clique para ir; arraste para mudar a ordem"`} ${i === S.ev.cur ? 'aria-current="step"' : ''}>${HZ.ic(y.type)}<span class="t">${esc(label(y))}</span><small>${i === S.ev.cur ? 'no ar' : y.done ? 'feito' : ''}</small></button>`).join('')}</div></div>`;
   const people = `<details><summary>Participantes (${S.total})</summary><div style="display:grid;gap:.3rem;margin-top:.5rem;max-height:30vh;overflow:auto">${S.participants.map(p => `<div class="row" style="gap:.4rem;flex-wrap:nowrap"><span class="grow" style="overflow-wrap:anywhere">${p.connected ? '' : '<span title="desconectado">⚪ </span>'}${esc(p.name)}</span><button class="small ghost" data-a="kick" data-v="${esc(p.id)}" aria-label="Remover ${esc(p.name)}">Remover</button></div>`).join('') || '<p class="muted small" style="margin:0">Ninguém entrou ainda.</p>'}</div></details>`;
   const qrBtn = S.phase !== 'lobby' && S.phase !== 'ended' && !S.locked ? `<button class="small" data-a="showJoin" aria-pressed="${!!S.ev.showJoin}">${S.ev.showJoin ? '✕ Esconder QR do telão' : '▦ Mostrar QR no telão'}</button>` : '';
   const foot = `<div class="row" style="gap:.5rem">${qrBtn}${S.phase !== 'ended' ? `<button class="small" data-a="lock">${S.locked ? '🔓 Liberar entradas' : '🔒 Bloquear entradas'}</button>` : ''}
@@ -250,6 +250,15 @@ function resultStatus() {
   return saved ? '<p class="badge ok" style="justify-self:start">✓ Resultado salvo em Resultados</p>' : '<p class="hz-hint">Salvando o resultado neste navegador…</p>';
 }
 
+// 5.4: arrastar no roteiro muda a ordem na sala e no evento salvo neste navegador
+async function moveStep(from, to) {
+  const id = steps()[from] && steps()[from].id;
+  const r = await act('moveStep', { from, to });
+  if (!r || !r.ok || r.ignored) return;
+  const ev = localEv && HZ.Events.get(localEv.id);
+  if (ev && id) { const i = ev.steps.findIndex(x => x.id === id); if (i >= 0) { ev.steps.splice(to, 0, ev.steps.splice(i, 1)[0]); HZ.Events.save(ev); localEv = ev; } }
+}
+if (!REMOTE && $('#cBox')) HZ.sortable($('#cBox'), '.hz-steps button[data-i]', moveStep);
 const A = {
   next: () => advance(),
   async jump(v) { await act('goto', { to: +v }); },

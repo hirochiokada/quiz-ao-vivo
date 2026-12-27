@@ -12,6 +12,28 @@ const HZ = (() => {
     quiz: { name: 'Quiz', color: '#c8303a', icon: sv('<path d="M8 8a4 4 0 1 1 5.5 3.7C12.4 12.3 12 13 12 15M12 20v.01"/>') },
     wheel: { name: 'Roleta de sorteio', color: '#b0388f', icon: sv('<circle cx="12" cy="12" r="9"/><path d="M12 3v18M3 12h18"/>') },
   };
+  // 5.4: arrastar para reordenar (mouse/notebook). Cada item tem data-i com a posição; done(de, para).
+  function sortable(box, sel, done) {
+    let from = null;
+    const clean = () => { from = null; box.querySelectorAll('.hz-drag,.hz-drop-a,.hz-drop-b').forEach(x => x.classList.remove('hz-drag', 'hz-drop-a', 'hz-drop-b')); };
+    const spot = e => { const it = e.target.closest(sel); if (!it || !box.contains(it)) return null; const r = it.getBoundingClientRect(); return { it, before: e.clientY < r.top + r.height / 2 }; };
+    box.addEventListener('dragstart', e => { const it = e.target.closest(sel); if (!it) return; from = +it.dataset.i; it.classList.add('hz-drag'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(from)); });
+    box.addEventListener('dragover', e => {
+      const p = from != null && spot(e); if (!p) return;
+      e.preventDefault();
+      box.querySelectorAll('.hz-drop-a,.hz-drop-b').forEach(x => x.classList.remove('hz-drop-a', 'hz-drop-b'));
+      p.it.classList.add(p.before ? 'hz-drop-a' : 'hz-drop-b');
+    });
+    box.addEventListener('drop', e => {
+      const p = from != null && spot(e), f = from;
+      clean(); if (!p) return;
+      e.preventDefault();
+      let to = +p.it.dataset.i + (p.before ? 0 : 1);
+      if (f < to) to--;
+      if (to !== f) done(f, to);
+    });
+    box.addEventListener('dragend', clean);
+  }
   const ic = t => `<span class="hz-ic" style="background:${TYPES[t].color}">${TYPES[t].icon}</span>`;
   const SLIDE_KINDS = { capa: 'Capa', texto: 'Texto', imagem: 'Imagem', video: 'Vídeo' };
   const SLIDE_COLORS = ['#174a5c', '#c8102e', '#4a2a7a', '#0b5f35', '#14142b'];
@@ -649,5 +671,5 @@ const HZ = (() => {
     return m;
   }
 
-  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceX, racePositions, raceGroups, raceClimbers, raceBuildStage, raceTV, RACE_FINAL, mascot, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
+  return { AV_CHARS, AV_COLORS, AV_BOIAS, AV_FACES, AV_ACC, randomAvatar, avatar, raceX, racePositions, raceGroups, raceClimbers, raceBuildStage, raceTV, RACE_FINAL, mascot, SEASONS, setSeason, getSeason: () => season, breakStage, tickClocks, clockText, backAt, cloudStage, fitCloud, CLOUD_COLORS, invite, copyText, readList, lines, wheelStage, wheelAngle, opinionStage, patchOpinion, slideHtml, TYPES, ic, SLIDE_KINDS, SLIDE_COLORS, OPINION_COLORS, opinionColor, customOptions, opinionOptions, logo, wordmark, sortable, Media, Events, newStep, stepLabel, livePayload, problems, start, backup, importBackup, normalizeStep };
 })();

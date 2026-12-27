@@ -28,6 +28,10 @@
 .hz-blk .nm { flex: 1; justify-content: flex-start; text-align: left; padding: 4px; font-weight: 600; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; min-width: 0; }
 .hz-blk .nm small { display: block; color: var(--ink-2); font-weight: 500; }
 .hz-blk .mv { padding: 0; width: 44px; justify-content: center; }
+.hz-blk[draggable], .hz-steps button[draggable] { cursor: grab; }
+.hz-drag { opacity: .45; }
+.hz-drop-a { box-shadow: inset 0 3px 0 var(--hz-red); }
+.hz-drop-b { box-shadow: inset 0 -3px 0 var(--hz-red); }
 .hz-blk .warn-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warning); flex: none; }
 .hz-add { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .hz-add button, .hz-add .btn { justify-content: flex-start; padding: 7px 9px; text-align: left; line-height: 1.2; white-space: normal; }

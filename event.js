@@ -211,6 +211,17 @@ class EventSession extends LiveSession {
     return true;
   }
 
+  // 5.4: mudar a ordem do roteiro com a sala aberta. A etapa no ar continua no ar (tudo é guardado pelo id da etapa).
+  moveStep(from, to) {
+    const st = this.ev.steps, n = st.length;
+    if (![from, to].every(x => Number.isInteger(x) && x >= 0 && x < n) || from === to) return false;
+    const onAir = this.step && this.step.id;
+    st.splice(to, 0, st.splice(from, 1)[0]);
+    if (onAir) this.cur = st.findIndex(x => x.id === onAir);
+    this.pushAll(); this.pushHost();
+    return true;
+  }
+
   action(action, payload = {}) {
     payload = payload && typeof payload === 'object' ? payload : {};
     const from = payload.from;
@@ -244,6 +255,7 @@ class EventSession extends LiveSession {
         this.goto(to);
         return true;
       }
+      case 'moveStep': return this.moveStep(Number(payload.from), Number(payload.to));
       case 'restart': this.reset(); this.pushAll(); this.pushHost(); return true;
       default: return super.action(action, payload);
     }

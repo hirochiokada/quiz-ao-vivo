@@ -627,3 +627,18 @@ test('5.1 opinião com opções escritas pelo apresentador', () => {
   assert.match(s.playerAction(k, 'vote', { step: 'o1', option: 4 }).error, /Escolha/);
   assert.deepStrictEqual(s.hostView().ev.step.counts, [0, 0, 0, 1]);
 });
+
+test('5.4: mudar a ordem do roteiro com a sala aberta mantém a etapa no ar', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evm', title: 'Ordem', steps: ['a', 'b', 'c', 'd'].map(id => ({ id, type: 'slide', kind: 'texto', title: id.toUpperCase() })) }));
+  s.action('next'); s.action('next'); // no ar: b
+  assert.strictEqual(s.step.id, 'b');
+  assert.strictEqual(s.action('moveStep', { from: 3, to: 0 }), true); // d, a, b, c
+  assert.deepStrictEqual(s.ev.steps.map(x => x.id), ['d', 'a', 'b', 'c']);
+  assert.strictEqual(s.step.id, 'b'); assert.strictEqual(s.cur, 2);
+  s.action('moveStep', { from: 2, to: 3 }); // d, a, c, b
+  assert.strictEqual(s.step.id, 'b'); assert.strictEqual(s.cur, 3);
+  assert.strictEqual(s.action('moveStep', { from: 0, to: 9 }), false);
+  assert.strictEqual(s.action('moveStep', { from: 1, to: 1 }), false);
+  assert.deepStrictEqual(s.hostView().ev.steps.map(x => x.id), ['d', 'a', 'c', 'b']);
+});

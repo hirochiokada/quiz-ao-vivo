@@ -41,7 +41,7 @@ function subtitle(s) {
 function renderList() {
   const n = ev.steps.length;
   const bad = new Set(HZ.problems(ev).map(p => p.step).filter(x => x != null));
-  $('#blks').innerHTML = n ? ev.steps.map((s, i) => `<div class="hz-blk ${i === sel ? 'on' : ''}">${HZ.ic(s.type)}
+  $('#blks').innerHTML = n ? ev.steps.map((s, i) => `<div class="hz-blk ${i === sel ? 'on' : ''}" draggable="true" data-i="${i}" title="Arraste para mudar a ordem">${HZ.ic(s.type)}
     <button class="nm" data-a="sel" data-v="${i}" ${i === sel ? 'aria-current="true"' : ''}>${esc(HZ.stepLabel(s))}<small>${i + 1}. ${esc(subtitle(s))}</small></button>
     ${bad.has(i) ? '<span class="warn-dot" title="Pendência"></span>' : ''}
     <button class="mv" data-a="up" data-v="${i}" aria-label="Subir a etapa ${i + 1}" ${i ? '' : 'disabled'}>↑</button>
@@ -228,6 +228,14 @@ const A = {
     window.open('/admin/quiz/' + q.id, '_blank');
   },
 };
+// 5.4: arrastar uma etapa para outra posição (as setas continuam, para teclado e celular)
+function moveTo(from, to) {
+  const b = ev.steps, selId = b[sel] && b[sel].id;
+  b.splice(to, 0, b.splice(from, 1)[0]);
+  sel = Math.max(0, b.findIndex(x => x.id === selId));
+  save(true); renderList(); renderForm();
+}
+HZ.sortable($('#blks'), '.hz-blk', moveTo);
 function move(i, k) {
   const b = ev.steps;
   if (i + k < 0 || i + k >= b.length) return;

@@ -194,3 +194,4 @@ Blocos, um commit cada: (1) servidor da corrida longa; (2) telão com câmeras e
 - Ajuste: tirado o banner (grade de blocos) de "Seus eventos" no /admin; parecia um evento e quebrava a leitura da lista.
 - Ajuste: em Sessões ao vivo, o status do intervalo aparecia como "break" (e a nuvem como "cloud"); agora "Intervalo" e "Nuvem de palavras".
 - 5.4: "Excluir" em cada sala de Sessões ao vivo, com confirmação (e aviso de quantas pessoas estão na sala). O servidor tira a sala, o celular mostra "Esta sala foi fechada" e o telão/controle apagam a cópia do navegador, para ninguém restaurá-la.
+- 5.4: no Montar, as etapas também mudam de lugar arrastando (as setas ficam, para teclado e celular). No Ao vivo do notebook, arrastar no Roteiro muda a ordem na sala aberta e no evento salvo; a etapa no ar continua no ar. No controle pelo celular, só pular para a etapa.
