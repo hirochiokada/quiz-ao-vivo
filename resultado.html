@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Resultado do evento · Hirozilla</title>
+<title>Resultado do evento · Hiroka Eventos</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/app.css">
 <link rel="stylesheet" href="/css/hz.css">
@@ -26,7 +26,7 @@
 // Hirozilla 5.0: resultado de um evento (salvo neste navegador ao encerrar). Resumo por dinâmica, ganhadores e Excel.
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
 $('#home').innerHTML = HZ.wordmark();
-fetch('/api/version').then(r => r.json()).then(v => { $('#appVersion').textContent = `Hirozilla ${v.version}`; }).catch(() => {});
+fetch('/api/version').then(r => r.json()).then(v => { $('#appVersion').textContent = `Hiroka Eventos ${v.version}`; }).catch(() => {});
 
 const sid = decodeURIComponent(location.pathname.split('/').pop());
 const r = ResultStore.list().find(x => x.sessionId === sid);
@@ -67,7 +67,7 @@ function render() {
     $('#main').innerHTML = '<div class="card empty">Resultado não encontrado neste navegador. Os resultados ficam salvos no computador em que o evento foi apresentado. <a href="/admin">Voltar</a></div>';
     return;
   }
-  document.title = `${r.eventTitle || r.quizTitle} · Resultado · Hirozilla`;
+  document.title = `${r.eventTitle || r.quizTitle} · Resultado · Hiroka Eventos`;
   const steps = r.steps || [];
   const slides = steps.filter(s => s.type === 'slide').length;
   const dyn = steps.map((s, i) => ({ s, i })).filter(({ s }) => s.type !== 'slide');

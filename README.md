@@ -1,6 +1,6 @@
-# Hirozilla
+# Hiroka Eventos
 
-Eventos ao vivo com slides, opinião, quiz e roleta de sorteio (até a versão 3.3 o produto se chamava "Quiz ao Vivo", da 4.0 à 4.3 "QuizHiro" e na 4.4 "KaHiro"; o nome técnico `quiz-ao-vivo` continua no repositório, no pacote, na imagem Docker e no endereço do Render). O apresentador projeta o QR Code e até **250 participantes** entram pelo celular, sem precisar de conta, só com um apelido.
+Eventos ao vivo com slides, opinião, quiz e roleta de sorteio (até a versão 3.3 o produto se chamava "Quiz ao Vivo", da 4.0 à 4.3 "QuizHiro", na 4.4 "KaHiro" e da 5.0 à 5.2 "Hirozilla"; desde a 5.3 segue o Hiroka Design System, em `design-system/`; o nome técnico `quiz-ao-vivo` continua no repositório, no pacote, na imagem Docker e no endereço do Render). O apresentador projeta o QR Code e até **250 participantes** entram pelo celular, sem precisar de conta, só com um apelido.
 
 Stack: Node.js 18+ · Express · Socket.IO (WebSocket) · front-end em HTML/JS puro, sem etapa de build.
 

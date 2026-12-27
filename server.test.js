@@ -296,12 +296,12 @@ test('H06: as 4 fontes servidas pelo próprio servidor como font/woff2, no teto 
   }
 });
 
-test('H10/X15/K10/T10/C08: versão 5.2.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
+test('H10/X15/K10/T10/C08: versão 5.3.0 vem do package.json e não aparece escrita à mão no cliente', async () => {
   const pkg = require('./package.json');
-  assert.strictEqual(pkg.version, '5.2.0');
+  assert.strictEqual(pkg.version, '5.3.0');
   const r = await fetch(`${base}/api/version`);
   assert.strictEqual(r.status, 200);
-  assert.deepStrictEqual(await r.json(), { version: '5.2.0' });
+  assert.deepStrictEqual(await r.json(), { version: '5.3.0' });
   const fs = require('fs');
   for (const f of ['admin.html', 'editor.html', 'host.html', 'play.html', 'preview.html', 'common.js', 'editor.js', 'host.js', 'play-ui.js', 'branding.js', 'contrast.js',
     'live.js', 'control.html', 'control.js', 'launch.html']) { // + 4.1
@@ -319,8 +319,10 @@ test('L01: GET /favicon.svg responde 200 image/svg+xml com cache público; /favi
   assert.match(r.headers.get('content-type'), /^image\/svg\+xml/);
   assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=600');
   const body = await r.text();
-  for (const c of ['#ffd9a0', '#3a1420', '#ffd23f']) assert.ok(body.includes(c), c); // selo do Hirozilla (5.0)
-  assert.match(body, /<title id="t">Hirozilla<\/title>/);
+  for (const c of ['#b9def5', '#17324d', '#ff6b3d']) assert.ok(body.includes(c), c); // ícone do Hiroka (5.3)
+  assert.match(body, /aria-label="Hiroka"/);
+  assert.strictEqual((await fetch(`${base}/simbolo.svg`)).status, 200);
+  assert.strictEqual((await fetch(`${base}/fonts/outfit-var.woff2`)).status, 200);
   assert.strictEqual((await fetch(`${base}/favicon.ico`)).status, 204);
   assert.strictEqual((await fetch(`${base}/tools/woff2.js`)).status, 404);
   assert.strictEqual((await fetch(`${base}/docs/logo/conceito-B-icone.svg`)).status, 404);

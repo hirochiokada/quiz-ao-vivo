@@ -436,15 +436,15 @@ test('C08 (f): celular nunca recebe gabarito antes da revelação; com a regra d
 });
 
 // ---------- (g) C07: logo do produto só na tela de código
-test('C07 (g): o wordmark do produto só aparece em screenCode; nada de "Hirozilla" dentro do quiz no celular', () => {
+test('C07 (g): o wordmark do produto só aparece em screenCode; nada da marca dentro do quiz no celular', () => {
   const play = read('play.html'), ui = read('play-ui.js');
   assert.strictEqual((play.match(/class="wm"/g) || []).length, 1);
   const codeFn = play.slice(play.indexOf('function screenCode'), play.indexOf('async function screenName'));
-  assert.match(codeFn, /class="logo pv-brand"><span class="sr-only">Hirozilla<\/span><span class="wm" aria-hidden="true">/);
+  assert.match(codeFn, /class="logo pv-brand"><span class="sr-only">Hiroka Eventos<\/span><span class="wm" aria-hidden="true">/);
   // fora da tela de código, a marca só aparece nas telas de evento (renderEvent, cabeçalho do Hirozilla), nunca dentro do quiz
   const outside = play.replace(codeFn, '').replace(/function renderEvent[\s\S]*?\n\}/, '');
   assert.doesNotMatch(outside, /logo-mark|KaHiro|class="wm/);
-  assert.doesNotMatch(ui, /logo-mark|KaHiro|Hirozilla|class="wm/);
+  assert.doesNotMatch(ui, /logo-mark|KaHiro|Hirozilla|Hiroka|class="wm/);
   assert.match(play, /<title>Participar do quiz<\/title>/);
   // o tema pronto "KaHiro" é só paleta: nenhum código especial no palco
   for (const f of ['play-ui.js', 'play.css']) assert.doesNotMatch(read(f), /quizhiro/i, f);

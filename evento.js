@@ -6,7 +6,7 @@ const stepTypes = ['slide', 'opinion', 'cloud', 'quiz', 'wheel', 'break'];
 
 if (!Auth.token) location.href = '/admin?next=' + encodeURIComponent(location.pathname);
 $('#home').innerHTML = HZ.wordmark();
-fetch('/api/version').then(r => r.json()).then(v => { $('#appVersion').textContent = `Hirozilla ${v.version}`; }).catch(() => {});
+fetch('/api/version').then(r => r.json()).then(v => { $('#appVersion').textContent = `Hiroka Eventos ${v.version}`; }).catch(() => {});
 
 if (!ev) {
   $('main').innerHTML = '<div class="card empty">Evento não encontrado neste navegador. <a href="/admin">Voltar aos eventos</a></div>';
@@ -177,7 +177,7 @@ function quizForm(s) {
     const errs = validateQuiz(withoutBlankQuestions(q)).filter(e => !/contraste/i.test(e));
     h += errs.length ? `<p class="hz-problems" style="margin:0">⚠ ${esc(errs[0])}${errs.length > 1 ? ` (e mais ${errs.length - 1})` : ''}</p>` : `<p class="badge ok" style="justify-self:start">Pronto: ${withoutBlankQuestions(q).questions.length} perguntas</p>`;
   }
-  h += '<p class="muted small" style="margin:0">É o quiz de sempre: as perguntas são editadas no editor de quiz, com tempo, pontos e planilha. No evento ele abre sozinho quando chega a vez dele e termina com o pódio. As cores são as do Hirozilla.</p>';
+  h += '<p class="muted small" style="margin:0">É o quiz de sempre: as perguntas são editadas no editor de quiz, com tempo, pontos e planilha. No evento ele abre sozinho quando chega a vez dele e termina com o pódio. As cores são as do Hiroka Eventos.</p>';
   return h;
 }
 

@@ -338,10 +338,11 @@ const STATIC = {
   '/js/live.js': 'live.js', '/js/control.js': 'control.js',
   '/js/contrast.js': 'contrast.js', '/js/branding.js': 'branding.js',
   '/js/hz.js': 'hz.js', '/js/evento.js': 'evento.js', '/js/aovivo.js': 'aovivo.js', '/css/hz.css': 'hz.css',
-  '/exemplo.json': 'exemplo.json', '/favicon.svg': 'favicon.svg',
+  '/exemplo.json': 'exemplo.json', '/favicon.svg': 'favicon.svg', '/simbolo.svg': 'simbolo.svg',
   // licenças das fontes (SIL OFL 1.1), distribuídas junto
   '/fonts/OFL.txt': 'fonts/OFL.txt', '/fonts/OFL-montserrat.txt': 'fonts/OFL-montserrat.txt',
   '/fonts/OFL-domine.txt': 'fonts/OFL-domine.txt', '/fonts/OFL-oswald.txt': 'fonts/OFL-oswald.txt',
+  '/fonts/OFL-outfit.txt': 'fonts/OFL-outfit.txt',
 };
 for (const [url, file] of Object.entries(STATIC)) {
   app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=600').sendFile(path.join(pub, file)));
@@ -351,6 +352,7 @@ for (const [url, file] of Object.entries(STATIC)) {
 const FONTS = {
   '/fonts/atkinson-next-var.woff2': 'fonts/atkinson-next-var.woff2', '/fonts/montserrat-latin-var.woff2': 'fonts/montserrat-latin-var.woff2',
   '/fonts/domine-var.woff2': 'fonts/domine-var.woff2', '/fonts/oswald-var.woff2': 'fonts/oswald-var.woff2',
+  '/fonts/outfit-var.woff2': 'fonts/outfit-var.woff2',
 };
 for (const [url, file] of Object.entries(FONTS)) {
   app.get(url, (req, res) => res.set('Cache-Control', 'public, max-age=31536000, immutable').type('font/woff2').sendFile(path.join(pub, file)));
@@ -491,7 +493,7 @@ io.on('connection', socket => {
 
 // os testes importam o módulo e sobem o servidor numa porta livre
 if (require.main === module) {
-  server.listen(PORT, () => console.log(`Hirozilla ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
+  server.listen(PORT, () => console.log(`Hiroka Eventos ${APP_VERSION} rodando em http://localhost:${PORT}  (apresentador: /admin)` +
     (config.enableLoadTest ? '  · teste de carga ATIVADO em /teste-carga' : '')));
 }
 // controlQrsForTest: o mapa dos QR do controle, só para os testes conferirem uso único e validade (roles.test.js)

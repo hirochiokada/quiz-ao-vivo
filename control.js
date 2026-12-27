@@ -33,7 +33,7 @@ function applyDevice() {
 }
 applyDevice();
 $('#ctlTitle').textContent = fmtCode(code);
-document.title = `Controle · ${fmtCode(code)} · Hirozilla`;
+document.title = `Controle · ${fmtCode(code)} · Hiroka Eventos`;
 
 // ---------- mensagens fora do fluxo (login, espera, erro)
 function showMsg(html) { $('#ctlMsg').innerHTML = html; }
@@ -161,7 +161,7 @@ function render(s) {
   $('#ctlStep').textContent = stepLabel(s);
   // B7: "Sessão restaurada" sai ao reiniciar a sessão
   if (prev && prev.sessionId !== s.sessionId) { clearTimeout(restoredTimer); removeNotice('restored'); }
-  document.title = `Controle · ${s.quiz.title} · Hirozilla`;
+  document.title = `Controle · ${s.quiz.title} · Hiroka Eventos`;
   // fase anunciada a leitores de tela quando muda
   const pk = `${s.phase}|${s.question ? s.question.index : -1}|${s.paused}`;
   if (pk !== lastPhaseKey) {

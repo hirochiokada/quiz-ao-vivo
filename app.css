@@ -1,5 +1,10 @@
 /* Fonte da identidade 3.0: Atkinson Hyperlegible Next (SIL OFL 1.1, licença em /fonts/OFL.txt), servida pelo próprio servidor */
 @font-face {
+  font-family: "Outfit";
+  src: url("/fonts/outfit-var.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
   font-family: "Atkinson Hyperlegible Next";
   src: url("/fonts/atkinson-next-var.woff2") format("woff2");
   font-weight: 200 800; font-style: normal; font-display: swap;
@@ -26,7 +31,7 @@
    Cores só aqui: fora deste bloco, use sempre var(--...). */
 :root {
   /* tipografia */
-  --font-sans: "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: "Outfit", "Atkinson Hyperlegible Next", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --fw-regular: 400; --fw-medium: 600; --fw-bold: 700; --fw-black: 800;
   --fs-xs: .8125rem; --fs-sm: .875rem; --fs-md: 1rem; --fs-lg: 1.25rem; --fs-xl: 1.5rem; --fs-2xl: 2rem;
   --lh-body: 1.5; --lh-tight: 1.2;
@@ -38,11 +43,13 @@
   --tv-display: clamp(3rem, 13vh, 9rem);
 
   /* área de trabalho (painel/editor) */
-  --color-primary: #3b3fd8; --color-primary-hover: #2f32b0; --color-primary-soft: #e8e9fc; --on-primary: #ffffff;
-  --ink: #14142b; --ink-2: #5c5c75;
-  --surface: #ffffff; --surface-2: #f4f4f8;
-  --border: #dcdce6; --border-input: #8a8aa3;
-  --focus-ring: var(--color-primary);
+  /* 5.3 (Hiroka Eventos): tema Céu do Hiroka Design System (design-system/tokens.json) */
+  --color-primary: #17324d; --color-primary-hover: #0f2438; --color-primary-soft: #e3f1fb; --on-primary: #ffffff;
+  --ink: #17324d; --ink-2: #46627c;
+  --surface: #ffffff; --surface-2: #f3f9fe;
+  --border: #cfe2f1; --border-input: #6f8ca6;
+  --focus-ring: #1f6fb2;
+  --hk-field: #b9def5; --hk-field-hover: #a6d2ef; --hk-accent: #ff6b3d; --hk-on-accent: #17324d; --hk-eventos: #ffcf5c;
 
   /* logo do produto (3.2.0, Conceito B "Q de votos"): cores fixas, de propósito separadas de --opt-* e da marca do
      cliente; se as alternativas mudarem de cor, o logo não muda junto. Sem verde. Sem troca em tema escuro (fundo sempre branco). */
@@ -51,11 +58,12 @@
   /* 4.0.0 identidade vermelha (proposta da CX, seção D): cores da marca. Só são ligadas na área do apresentador
      (body.presenter-area: admin.html e editor.html); telão, celular, prévia e teste de carga não citam estes tokens
      (teste K03). O perigo reaproveita --danger-ink (#a8202a); o vermelho da marca nunca é perigo nem alternativa. */
-  --qh-red: #c8102e;        /* marca: cabeçalho, botão principal, links, seleção, "Hiro" no branco (5,9:1 com o branco) */
-  --qh-red-hover: #a30d25;  /* hover/pressionado (branco sobre ele: 8,0:1) */
-  --qh-red-soft: #fdecee;   /* marca suave: seleção, fundo */
+  /* 5.3: os nomes --qh-* ficaram; os valores agora são o primary do Hiroka (azul-noite), não mais o vermelho */
+  --qh-red: #17324d;        /* marca: botão principal, links, seleção (13,1:1 com o branco) */
+  --qh-red-hover: #0f2438;  /* hover/pressionado (branco sobre ele: 15,8:1) */
+  --qh-red-soft: #e3f1fb;   /* marca suave: seleção, fundo */
   --qh-on-red: #ffffff;     /* texto sobre a marca */
-  --qh-on-red-2: #ffd9de;   /* texto secundário no cabeçalho e "uiz" no vermelho (4,6:1) */
+  --qh-on-red-2: #17324d;   /* texto secundário no cabeçalho: tinta (o ink-muted no field fica abaixo de 4,5:1) */
   --danger-solid: var(--danger);  /* botão de confirmar perigo nos diálogos; na área do apresentador vira --danger-ink */
 
   /* estados (não mudam com a marca do cliente) */
@@ -69,8 +77,8 @@
   --stage-bg: #ffffff; --stage-bg-2: #ffffff;
   --stage-ink: #14142b; --stage-ink-2: #3f3f55;
   --stage-surface: #ececf2;
-  --stage-cta-bg: #3b3fd8; --stage-cta-ink: #ffffff;
-  --focus-ring-stage: #3b3fd8;
+  --stage-cta-bg: #17324d; --stage-cta-ink: #ffffff;
+  --focus-ring-stage: #1f6fb2;
   --stage-alert: var(--danger-ink);       /* timer nos últimos 5 s (7,2:1 sobre o branco) */
   --opt-border: #5c5c75;                  /* borda de 2 px das alternativas e do pódio (6,48:1 sobre o branco) */
 
@@ -86,8 +94,8 @@
   --space-5: 1.5rem; --space-6: 2rem; --space-7: 3rem; --space-8: 4rem;
 
   /* raio, sombra, alvo de toque, movimento */
-  --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px; --radius-xl: 24px; --radius-pill: 999px;
-  --shadow-1: 0 1px 2px rgba(15,21,53,.08), 0 2px 8px rgba(15,21,53,.06);
+  --radius-sm: 10px; --radius-md: 14px; --radius-lg: 22px; --radius-xl: 28px; --radius-pill: 999px;
+  --shadow-1: none; /* 5.3 Hiroka: sem sombra; o que separa é a cor do fundo */
   --shadow-2: 0 8px 32px rgba(15,21,53,.18);
   --tap-min: 44px; --tap-min-mobile: 48px;
   --dur-fast: 120ms; --dur-base: 220ms; --ease: cubic-bezier(.2,.8,.2,1);
@@ -140,7 +148,7 @@ img { max-width: 100%; }
 /* ---------- botões e campos */
 button, .btn {
   font: inherit; font-weight: var(--fw-medium); border: 1px solid var(--border-input); background: var(--surface); color: var(--ink);
-  padding: .6rem 1rem; min-height: var(--tap-min); border-radius: var(--radius-md); cursor: pointer; display: inline-flex; align-items: center; gap: .4rem;
+  padding: .6rem 1.1rem; min-height: var(--tap-min); border-radius: var(--radius-pill); cursor: pointer; display: inline-flex; align-items: center; gap: .4rem;
   text-decoration: none; transition: transform .05s, background var(--dur-fast), opacity var(--dur-fast); white-space: nowrap;
 }
 button:hover, .btn:hover { background: var(--surface-2); }
@@ -151,7 +159,7 @@ button:disabled { opacity: .45; cursor: not-allowed; } /* desabilitado: isento d
 .danger { color: var(--danger-ink); }
 .ghost { background: transparent; border-color: transparent; }
 .ghost:hover { background: var(--surface-2); }
-.big { font-size: 1.15rem; padding: .9rem 1.4rem; border-radius: var(--radius-md); }
+.big { font-size: 1.15rem; padding: .9rem 1.5rem; border-radius: var(--radius-pill); }
 .icon { padding: .45rem .6rem; min-width: var(--tap-min); justify-content: center; }
 
 label { display: block; font-weight: var(--fw-medium); font-size: .9rem; margin-bottom: .3rem; }
@@ -182,11 +190,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 2px
 /* logo 5.0 (Hirozilla): o selo (foca gigante entre os prédios, o mesmo do favicon) + "Hiro" (900, tinta) e "zilla" (900, vermelho
    da marca). A Montserrat só é baixada nas telas com este header. */
 .logo { font-size: 1.5rem; line-height: 1.2; display: inline-flex; align-items: center; gap: .1rem; min-height: var(--tap-min); white-space: nowrap; flex-shrink: 0; color: var(--ink); text-decoration: none; border-radius: var(--radius-sm); }
-.logo .wm { font-family: "Montserrat", var(--font-sans); letter-spacing: -0.02em; color: var(--ink); }
+.logo .wm { font-family: "Outfit", var(--font-sans); letter-spacing: -0.02em; color: var(--ink); }
 .logo .wm { display: inline-flex; align-items: center; }
-.logo .wm-seal { width: 1.6em; height: 1.6em; margin-right: .4em; border-radius: 22%; flex: none; }
-.logo .wm-hiro { font-weight: 900; color: var(--ink); }
-.logo .wm-zilla { font-weight: 900; color: var(--qh-red); }
+.logo .wm-seal { width: 1.25em; height: 1.32em; margin-right: .35em; flex: none; }
+.logo .wm-hiro { font-weight: 600; color: var(--ink); }
+.logo .wm-zilla { font-weight: 300; color: var(--ink-2); margin-left: .28em; }
 .container { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
 .section-title { display: flex; align-items: center; justify-content: space-between; margin: 2rem 0 1rem; }
 .section-title:first-child { margin-top: 0; }
@@ -415,11 +423,11 @@ body.presenter-area {
   --danger-solid: var(--danger-ink);
 }
 /* cabeçalho sólido vermelho com o logo negativo */
-.presenter-area .topbar { background: var(--qh-red); border-bottom-color: var(--qh-red); color: var(--qh-on-red); }
-.presenter-area .topbar .logo .wm-hiro { color: var(--qh-on-red); }
+.presenter-area .topbar { background: var(--hk-field); border-bottom-color: var(--hk-field); color: var(--ink); }
+.presenter-area .topbar .logo .wm-hiro { color: var(--ink); }
 .presenter-area .topbar .logo .wm-zilla { color: var(--qh-on-red-2); }
-.presenter-area .topbar .btn, .presenter-area .topbar button { color: var(--qh-on-red); background: transparent; border-color: transparent; }
-.presenter-area .topbar .btn:hover, .presenter-area .topbar button:hover, .presenter-area .topbar .btn:focus-visible, .presenter-area .topbar button:focus-visible, .presenter-area .topbar .logo:hover { background: var(--qh-red-hover); }
+.presenter-area .topbar .btn, .presenter-area .topbar button { color: var(--ink); background: transparent; border-color: transparent; }
+.presenter-area .topbar .btn:hover, .presenter-area .topbar button:hover, .presenter-area .topbar .btn:focus-visible, .presenter-area .topbar button:focus-visible, .presenter-area .topbar .logo:hover { background: var(--hk-field-hover); }
 .presenter-area .topbar .muted { color: var(--qh-on-red-2); }
 /* anel de foco duplo: 2 px branco + 2 px vermelho (visível no branco e no cabeçalho vermelho) */
 body.presenter-area :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: 0 0 0 2px var(--surface); }
@@ -437,7 +445,7 @@ body.presenter-area .menu-danger:focus-visible { border-color: var(--danger-ink)
 /* ===== 4.1.0 telão + controle: área do apresentador (control.html e launch.html usam body.presenter-area) ===== */
 .presenter-area .topbar .ctl-title { color: var(--qh-on-red-2); font-weight: var(--fw-bold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; }
 .presenter-area .topbar .ctl-step { color: var(--qh-on-red-2); font-weight: var(--fw-bold); white-space: nowrap; flex-shrink: 0; }
-.presenter-area .topbar .ctl-disp { color: var(--qh-on-red); font-weight: var(--fw-bold); font-size: var(--fs-sm); white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; }
+.presenter-area .topbar .ctl-disp { color: var(--ink); font-weight: var(--fw-bold); font-size: var(--fs-sm); white-space: nowrap; display: inline-flex; align-items: center; gap: .35rem; }
 .ctl-dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 2px var(--surface); flex-shrink: 0; }
 .sys-warn { background: var(--warning-soft); color: var(--warning-soft-ink); border: 1px solid var(--warning); border-radius: var(--radius-md); padding: .7rem 1rem; margin-bottom: 1rem; font-weight: var(--fw-bold); display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .sys-ok { background: var(--success-soft); color: var(--success-ink); border-radius: var(--radius-md); padding: .7rem 1rem; margin-bottom: 1rem; font-weight: var(--fw-bold); display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
