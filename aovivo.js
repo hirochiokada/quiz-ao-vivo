@@ -374,6 +374,30 @@ HZ_LIVE.patch.break = () => {
 };
 HZ_LIVE.ctl.break = () => { syncBreak(); return breakCtl(); };
 const CAMS = [['auto', '● Automático'], ['lead', 'Líderes'], ['mid', 'Pelotão do meio'], ['back', 'Fundo'], ['last', 'Lanterninhas']];
+// 5.4: frase do pódio e brinde de cada lugar, editáveis durante o intervalo (rascunho até "Salvar")
+const prizeDraft = { id: null, on: false, cheer: '', p: ['', '', ''] };
+function prizeBox(st) {
+  if (prizeDraft.id !== st.id) Object.assign(prizeDraft, { id: st.id, on: false });
+  const d = prizeDraft.on ? prizeDraft : { cheer: st.cheer || '', p: st.prizes || ['', '', ''] };
+  const any = d.p.some(Boolean);
+  return `<div class="hz-race"><h3>Pódio e brindes</h3>
+    <div><label for="rpC">Frase do pódio</label><input type="text" id="rpC" data-w="rp" maxlength="80" value="${esc(d.cheer)}" placeholder="${any ? 'Ganharam um brinde!' : 'Chegaram na frente!'}"></div>
+    <div class="hz-rp">${[0, 1, 2].map(k => `<div><label for="rp${k}">Brinde do ${k + 1}º</label><input type="text" id="rp${k}" data-w="rp" maxlength="80" value="${esc(d.p[k])}" placeholder="Sem brinde"></div>`).join('')}</div>
+    <div class="row" style="gap:.4rem"><button class="small ${prizeDraft.on ? 'primary' : ''}" data-a="rpSave" ${prizeDraft.on ? '' : 'disabled'}>Salvar no telão</button>${prizeDraft.on ? '<button class="small ghost" data-a="rpUndo">Desfazer</button>' : ''}</div>
+    <p class="hz-hint">${any ? 'Só os lugares com brinde recebem código no celular e entram na lista de ganhadores.' : 'Sem brinde: o pódio só comemora e ninguém recebe código.'} Pode mudar até com o pódio no telão.</p></div>`;
+}
+HZ_LIVE.actions.rpSave = async () => {
+  const r = await act('racePrize', { cheer: prizeDraft.cheer, prizes: prizeDraft.p });
+  if (r && r.ok) { prizeDraft.on = false; toast('Pódio atualizado.'); }
+};
+HZ_LIVE.actions.rpUndo = () => { prizeDraft.on = false; renderCtl(); };
+document.addEventListener('input', e => {
+  if (!e.target.dataset || e.target.dataset.w !== 'rp') return;
+  prizeDraft.on = true;
+  prizeDraft.cheer = $('#rpC').value;
+  prizeDraft.p = [0, 1, 2].map(k => $('#rp' + k).value);
+  const b = $('[data-a="rpSave"]'); if (b) { b.disabled = false; b.classList.add('primary'); }
+});
 function breakCtl() {
   const st = S.ev.step, r = st.race;
   if (st.stage === 'build') {
@@ -383,12 +407,12 @@ function breakCtl() {
       <button class="pri2" data-a="raceGo" ${st.ready < 2 ? 'disabled' : ''}>🏁 Largar a corrida e começar o intervalo${st.ready >= 2 ? ` (${st.ready} boias)` : ''}</button>
       <p class="hz-hint">${st.ready < 2 ? 'Precisa de pelo menos 2 boias. ' : ''}Na largada começa o relógio de ${st.min} min; a corrida termina junto com ele. Quem não montou fica fora desta corrida.</p>
       <button class="small" data-a="breakNoRace">Começar o intervalo sem corrida</button>
-      <label class="check"><input type="checkbox" data-w="ex" ${st.exclude ? 'checked' : ''}>Quem já ganhou brinde fica fora da corrida</label></div>`;
+      <label class="check"><input type="checkbox" data-w="ex" ${st.exclude ? 'checked' : ''}>Quem já ganhou brinde fica fora da corrida</label></div>${prizeBox(st)}`;
   }
   const clock = `<p style="margin:0">Faltam <b class="bclock tnum" data-end="${breakEnd}">${HZ.clockText(breakEnd - Date.now())}</b> · <span class="bmsg" data-end="${breakEnd}">Voltamos às ${HZ.backAt(breakEnd)}</span></p>
     <div class="row" style="gap:.4rem"><button class="small" data-a="brAdd" data-v="-1">−1 min</button><button class="small" data-a="brAdd" data-v="1">+1 min</button><button class="small" data-a="brAdd" data-v="5">+5 min</button></div>`;
   if (!r) return clock;
-  if (r.done) return clock + `<div class="hz-race"><h3>Corrida encerrada 🏁</h3><p class="hz-hint">O pódio está no telão; cada um vê a própria posição no celular. Os ganhadores estão na lista de brindes.</p></div>`;
+  if (r.done) return clock + `<div class="hz-race"><h3>Corrida encerrada 🏁</h3><p class="hz-hint">O pódio está no telão; cada um vê a própria posição no celular.${(st.prizes || []).some(Boolean) ? ' Quem ganhou brinde está na lista de ganhadores.' : ''}</p></div>${prizeBox(st)}`;
   const cam = r.cam || 'auto';
   const rows = r.runners.map((o, i) => [o, i]).sort((a, b) => a[0].name.localeCompare(b[0].name, 'pt-BR'))
     .map(([o, i]) => `<div data-row="${i}" data-n="${esc(o.name.toLocaleLowerCase('pt-BR'))}">${HZ.avatar(o.av)}<b>${esc(o.name)}</b><span class="ps" data-ps="${i}"></span><button class="small zb" data-a="raceZoom" data-v="${i}">🔍 Zoom</button></div>`).join('');
@@ -397,7 +421,7 @@ function breakCtl() {
     <p class="hz-hint">${cam === 'auto' ? 'Automático: troca de câmera a cada 20 s e dá zoom sozinho em quem mais subiu.' : 'Câmera parada (o pelotão vai andando de 25 em 25). Clique em Automático para voltar.'} Na reta final (2 min) o telão fica nos líderes.</p></div>
     <div><span class="small" style="font-weight:600">Quem mais subiu no último minuto</span><div id="raceClimb" class="hz-climb"></div></div>
     <div><div class="row between"><span class="small" style="font-weight:600">Todas as boias <span class="muted" id="raceN"></span></span><input type="search" id="raceQ" data-w="rq" placeholder="Filtrar pelo nome" value="${esc(raceDraft.q)}" autocomplete="off"></div>
-    <div class="hz-all" id="raceAll">${rows}</div></div></div>`;
+    <div class="hz-all" id="raceAll">${rows}</div></div></div>${prizeBox(st)}`;
 }
 // posições, "quem mais subiu" e filtro da lista: atualizados no lugar a cada segundo (a lista não pula)
 function raceTick() {
@@ -448,7 +472,7 @@ HZ_LIVE.actions.clAll = () => act('cloudAll');
 
 // ---------- roleta (bloco 4): o servidor sorteia antes; o telão gira até a fatia sorteada e revela
 let spinSeen = 0, spinEnd = 0, spinTimer = null;
-const wheelDraft = { to: '', free: '', list: null, listFor: '' };
+const wheelDraft = { to: '', free: '', list: null, listFor: '', val: '', qlist: null, qFor: '' };
 function spinState() {
   const c = S.ev.step.current;
   if (!c) return { c: null, revealed: false };
@@ -458,7 +482,7 @@ function spinState() {
 HZ_LIVE.key.wheel = () => {
   const st = S.ev.step, { c, revealed } = spinState();
   // durante e depois de um giro, a roleta é a do giro (quem entra ou sai da sala não reinicia a animação)
-  return JSON.stringify(c ? [st.id, c.id, revealed] : [st.id, st.source, st.count, st.labels]);
+  return JSON.stringify(c ? [st.id, c.id, revealed, revealed ? st.valendo : ''] : [st.id, st.source, st.count, st.labels, st.valendo]);
 };
 HZ_LIVE.stage.wheel = () => {
   const st = S.ev.step, { c, revealed } = spinState();
@@ -492,10 +516,18 @@ HZ_LIVE.ctl.wheel = () => {
       `<option value="${esc(w.code)}" ${wheelDraft.to === w.code ? 'selected' : ''}>${esc(w.name)} (${esc(w.code)})</option>`).join('')}</select></div>
       <div><label for="wFree">Ou digite o nome</label><input type="text" id="wFree" data-w="free" maxlength="40" value="${esc(wheelDraft.free)}" ${dis}></div>`;
   }
+  // 5.4: fila de brindes ao sortear pessoas: o que vale no próximo giro, pular, trocar na hora ou sem brinde
+  if (!P) {
+    const q = st.queue || [], next = st.typed ? q : q.slice(1);
+    x += `<div class="hz-val"><p style="margin:0">Valendo no próximo giro: <b>${st.valendo ? esc(st.valendo) : 'sem brinde'}</b>${st.typed ? ' <span class="muted small">(digitado)</span>' : ''}</p>
+      ${next.length ? `<p class="small muted" style="margin:0">Depois: ${next.slice(0, 5).map(esc).join(', ')}${next.length > 5 ? '…' : ''}</p>` : ''}
+      <div class="row" style="gap:.4rem">${!st.typed && q.length ? `<button class="small" data-a="wSkip" ${dis}>Pular este</button>` : ''}${st.typed && q.length ? `<button class="small" data-a="wAuto" ${dis}>Voltar à lista</button>` : ''}${st.valendo ? `<button class="small" data-a="wNone" ${dis}>Sem brinde</button>` : ''}</div>
+      <div class="row" style="gap:.4rem;flex-wrap:nowrap"><input type="text" id="wVal" data-w="val" maxlength="80" placeholder="Trocar: digite o brinde" value="${esc(wheelDraft.val)}" aria-label="Brinde do próximo giro" ${dis}><button class="small" data-a="wVal" ${dis}>Valer este</button></div></div>`;
+  }
   const n = st.count;
   x += `<button class="spin" data-a="wSpin" ${dis || (n ? '' : 'disabled')}>${spinning ? 'Girando…' : P ? '🎁 Girar brindes' : '🎡 Girar e sortear'}</button>
     <p class="small muted" style="margin:0">${n} ${P ? (n === 1 ? 'brinde' : 'brindes') : n === 1 ? 'nome' : 'nomes'} na roleta${st.source === 'sala' ? ' (quem está conectado agora)' : ''}${st.draws ? ` · ${st.draws} ${st.draws === 1 ? 'sorteio' : 'sorteios'} nesta etapa` : ''}</p>`;
-  if (c && revealed) x += `<p class="badge ok" style="justify-self:start;margin:0">${P ? `${esc(c.result)} para ${esc(c.to || '')}` : `Saiu: ${esc(c.result)}`} · ${esc(c.code || '')}${c.here ? '' : ' · não está na sala'}</p>`;
+  if (c && revealed) x += `<p class="badge ok" style="justify-self:start;margin:0">${P ? `${esc(c.result)} para ${esc(c.to || '')}` : `Saiu: ${esc(c.result)}${c.prize ? ` · ${esc(c.prize)}` : ''}`} · ${esc(c.code || '')}${c.here ? '' : ' · não está na sala'}</p>`;
   if (st.source !== 'sala' && !REMOTE) {
     const key = st.id + st.source;
     if (wheelDraft.listFor !== key) { wheelDraft.listFor = key; wheelDraft.list = null; }
@@ -505,6 +537,15 @@ HZ_LIVE.ctl.wheel = () => {
       <textarea id="wList" data-w="list" rows="5" ${dis}>${esc(text || '')}</textarea>
       <div class="row" style="gap:.4rem"><button class="small" data-a="wSave" ${dis}>Salvar lista</button>
       <label class="btn small">Importar do Excel ou CSV<input type="file" class="sr-only" data-f="wImport" accept=".xlsx,.csv,.txt"></label></div></div></details>`;
+  }
+  if (!P && !REMOTE) {
+    const key = 'q' + st.id;
+    if (wheelDraft.qFor !== key) { wheelDraft.qFor = key; wheelDraft.qlist = null; }
+    const l = localStep(), text = wheelDraft.qlist != null ? wheelDraft.qlist : l ? l.queue : '';
+    x += `<details><summary>Brindes em ordem</summary><div style="display:grid;gap:.4rem;margin-top:.4rem">
+      <label for="wQList">Um por linha, na ordem em que vão ser sorteados</label>
+      <textarea id="wQList" data-w="qlist" rows="4" ${dis}>${esc(text || '')}</textarea>
+      <button class="small" data-a="wQSave" style="justify-self:start" ${dis}>Salvar brindes</button></div></details>`;
   }
   x += `<label class="check"><input type="checkbox" id="wEx" data-w="ex" ${st.exclude ? 'checked' : ''}>Quem já ganhou fica fora do próximo</label>`;
   return `<div style="display:grid;gap:.6rem">${x}</div>`;
@@ -520,6 +561,25 @@ HZ_LIVE.winners = () => {
 HZ_LIVE.patch.wheel = () => {};
 Object.assign(HZ_LIVE.actions, {
   wSrc: v => act('wheelSource', { source: v }),
+  wSkip: () => act('wheelPrize', { skip: true }),
+  wAuto: () => act('wheelPrize', { auto: true }),
+  wNone: () => act('wheelPrize', { text: '' }),
+  async wVal() {
+    const t = wheelDraft.val.trim();
+    if (!t) return toast('Digite o brinde ou use "Sem brinde".', true);
+    const r = await act('wheelPrize', { text: t });
+    if (r && r.ok) wheelDraft.val = '';
+  },
+  async wQSave() {
+    const text = $('#wQList') ? $('#wQList').value : '';
+    const r = await act('wheelList', { queue: text });
+    if (r && r.ok) {
+      wheelDraft.qlist = null;
+      const l = localStep();
+      if (l && localEv) { l.queue = text; HZ.Events.save(localEv); }
+      toast('Brindes salvos.');
+    }
+  },
   async wSpin() {
     const st = S.ev.step;
     const to = st.source === 'brindes' ? (wheelDraft.free.trim() || wheelDraft.to) : undefined;
@@ -545,6 +605,8 @@ document.addEventListener('input', e => {
   if (k === 'to') wheelDraft.to = e.target.value;
   if (k === 'free') wheelDraft.free = e.target.value;
   if (k === 'list') wheelDraft.list = e.target.value;
+  if (k === 'val') wheelDraft.val = e.target.value;
+  if (k === 'qlist') wheelDraft.qlist = e.target.value;
 });
 document.addEventListener('change', async e => {
   const t = e.target;

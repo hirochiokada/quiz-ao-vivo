@@ -481,7 +481,7 @@ test('5.1 nuvem sem aprovação: entra direto, menos o que o filtro segura', () 
 test('intervalo sem corrida: relógio começa ao entrar, +1/−1 min, continua ao voltar e com a cópia de segurança', () => {
   const m = new SessionManager(fakeIo());
   const s = m.createEvent(normalizeEvent({ id: 'evb', title: 'Pausa', steps: [{ id: 'b1', type: 'break', title: '', min: 10, race: false }, { id: 's2', type: 'slide', kind: 'texto', title: 'Volta' }] }));
-  assert.deepStrictEqual(s.ev.steps[0], { id: 'b1', type: 'break', title: 'Intervalo', min: 10, race: false, build: 90 });
+  assert.deepStrictEqual(s.ev.steps[0], { id: 'b1', type: 'break', title: 'Intervalo', min: 10, race: false, build: 90, cheer: '', prizes: ['', '', ''] });
   const d = normalizeEvent({ title: 'X', steps: [{ type: 'break', min: 999, build: 7 }] }).steps[0];
   assert.strictEqual(d.min, 15); assert.strictEqual(d.race, true); assert.strictEqual(d.build, 90);
   const a = fakeSocket(); s.join(a, { name: 'Ana' });
@@ -508,7 +508,7 @@ test('intervalo sem corrida: relógio começa ao entrar, +1/−1 min, continua a
 
 test('5.2 corrida longa: montagem, largada com todos, relógio = corrida, posição ao vivo, câmera e zoom', () => {
   const m = new SessionManager(fakeIo());
-  const s = m.createEvent(normalizeEvent({ id: 'evr', title: 'Corrida', steps: [{ id: 'b1', type: 'break', title: 'Intervalo', min: 15, build: 60 }] }));
+  const s = m.createEvent(normalizeEvent({ id: 'evr', title: 'Corrida', steps: [{ id: 'b1', type: 'break', title: 'Intervalo', min: 15, build: 60, prizes: ['Mochila', 'Boné', 'Caneca'] }] }));
   const socks = [];
   for (let i = 0; i < 40; i++) { const k = fakeSocket(); s.join(k, { name: 'Pessoa' + i }); socks.push(k); s.participants.get(k.data.pid).sockets.add(k.id); }
   s.action('next');
@@ -641,4 +641,64 @@ test('5.4: mudar a ordem do roteiro com a sala aberta mantém a etapa no ar', ()
   assert.strictEqual(s.action('moveStep', { from: 0, to: 9 }), false);
   assert.strictEqual(s.action('moveStep', { from: 1, to: 1 }), false);
   assert.deepStrictEqual(s.hostView().ev.steps.map(x => x.id), ['d', 'a', 'c', 'b']);
+});
+
+test('5.4: corrida sem brinde não cria ganhadores; brinde por lugar e frase mudam ao vivo', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evp', title: 'Corrida', steps: [{ id: 'b1', type: 'break', title: 'Intervalo', min: 15, build: 60, cheer: '' }] }));
+  const socks = [];
+  for (let i = 0; i < 5; i++) { const k = fakeSocket(); s.join(k, { name: 'P' + i }); socks.push(k); s.participants.get(k.data.pid).sockets.add(k.id); }
+  s.action('next');
+  const av = { p: 'pato', c: '#ffd23f', b: '#2f6fec', e: 'feliz', a: 'bone' };
+  for (const k of socks) s.playerAction(k, 'avatar', { av });
+  s.action('raceStart');
+  assert.strictEqual(s.winners.length, 0, 'sem brinde, ninguém ganha código');
+  assert.deepStrictEqual(s.hostView().ev.step.race.prizes, ['', '', '']);
+  assert.strictEqual(s.action('racePrize', { cheer: 'Voltem rápido!', prizes: ['Mochila', '', ''] }), true);
+  assert.strictEqual(s.winners.length, 1);
+  assert.strictEqual(s.winners[0].prize, 'Mochila'); assert.match(s.winners[0].origin, /1º lugar/);
+  s.action('racePrize', { prizes: ['Mochila grande', 'Boné', ''] });
+  assert.deepStrictEqual(s.winners.map(w => w.prize), ['Mochila grande', 'Boné']);
+  s.action('racePrize', { prizes: ['', 'Boné', ''] });
+  assert.deepStrictEqual(s.winners.map(w => w.prize), ['Boné']);
+  const h = s.hostView().ev.step;
+  assert.strictEqual(h.cheer, 'Voltem rápido!'); assert.strictEqual(h.race.cheer, 'Voltem rápido!');
+  // chegada: o 1º (sem brinde) comemora sem código; o 2º vê o brinde
+  const st = s.stepState.b1; st.race.startedAt -= 2e6; st.race.endsAt = st.endsAt = Date.now() - 1; s.winners.forEach(w => { w.revealAt = Date.now() - 1; });
+  const byPlace = k => socks.find(x => st.race.runners.find(y => y.pid === x.data.pid).r === k);
+  const p1 = s.viewFor(s.participants.get(byPlace(0).data.pid)).me, p2 = s.viewFor(s.participants.get(byPlace(1).data.pid)).me;
+  assert.strictEqual(p1.place, 1); assert.strictEqual(p1.raceCode, null); assert.strictEqual(p1.cheer, 'Voltem rápido!');
+  assert.strictEqual(p2.place, 2); assert.match(p2.raceCode, /^HZ-/); assert.strictEqual(p2.racePrize, 'Boné');
+  assert.strictEqual(s.action('racePrize', { prizes: ['x'] }), true);
+});
+
+test('5.4: fila de brindes ao sortear pessoas: valendo, pular, digitar, sem brinde', () => {
+  const m = new SessionManager(fakeIo());
+  const s = m.createEvent(normalizeEvent({ id: 'evq', title: 'Fila', steps: [{ id: 'w1', type: 'wheel', title: 'Sorteio', source: 'lista', names: ['A', 'B', 'C', 'D', 'E', 'F'], prizes: ['Não usar'], queue: ['Mochila', 'Boné', 'Caneca'] }] }));
+  s.action('next');
+  const st = s.stepState.w1, done = () => { st.current.revealAt = Date.now() - 1; };
+  const h = () => s.hostView().ev.step;
+  assert.strictEqual(h().valendo, 'Mochila'); assert.deepStrictEqual(h().queue, ['Mochila', 'Boné', 'Caneca']);
+  s.action('wheelSpin', {});
+  assert.strictEqual(s.winners[0].prize, 'Mochila'); assert.strictEqual(st.current.prize, 'Mochila');
+  assert.strictEqual(s.action('wheelPrize', { skip: true }), false, 'girando');
+  done();
+  assert.strictEqual(h().valendo, 'Boné');
+  s.action('wheelPrize', { skip: true });
+  assert.strictEqual(h().valendo, 'Caneca');
+  s.action('wheelPrize', { text: 'Fone' });
+  assert.strictEqual(h().valendo, 'Fone'); assert.strictEqual(h().typed, true);
+  s.action('wheelSpin', {}); done();
+  assert.strictEqual(s.winners[1].prize, 'Fone');
+  assert.strictEqual(h().valendo, 'Caneca', 'digitado não gasta a lista');
+  s.action('wheelPrize', { text: '' });
+  s.action('wheelSpin', {}); done();
+  assert.strictEqual(s.winners[2].prize, '');
+  s.action('wheelSpin', {}); done();
+  assert.strictEqual(s.winners[3].prize, 'Caneca');
+  assert.strictEqual(h().valendo, '');
+  s.action('wheelSpin', {}); done();
+  assert.strictEqual(s.winners[4].prize, '', 'acabou a lista: sorteia sem brinde');
+  const pv = s.viewFor([...s.participants.values()][0] || { name: 'x' }).ev; // sem participantes: só não quebra
+  assert.ok(pv);
 });

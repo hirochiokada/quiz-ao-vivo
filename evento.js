@@ -138,8 +138,10 @@ function breakForm(s) {
     + Seg('min', String(s.min || 15), [['5', '5 min'], ['10', '10 min'], ['15', '15 min'], ['20', '20 min'], ['30', '30 min']], 'Duração')
     + C('race', 'Corrida das boias no intervalo', s.race !== false)
     + (s.race !== false ? Seg('build', String(s.build || 90), [['60', '1 min'], ['90', '1min30'], ['120', '2 min'], ['180', '3 min']], 'Tempo para montar a boia') : '')
+    + (s.race !== false ? F('cheer', 'Frase do pódio <span class="muted">(opcional)</span>', s.cheer, `maxlength="80" placeholder="${[s.rp1, s.rp2, s.rp3].some(Boolean) ? 'Ganharam um brinde!' : 'Chegaram na frente!'}"`)
+      + `<div class="hz-rp">${[1, 2, 3].map(k => F('rp' + k, `Brinde do ${k}º <span class="muted">(opcional)</span>`, s['rp' + k], 'maxlength="80" placeholder="Sem brinde"')).join('')}</div>` : '')
     + `<p class="small muted" style="margin:0">${s.race !== false
-      ? 'Primeiro cada um monta a boia no celular. Quando você der a largada, o relógio do intervalo começa e a corrida dura até ele acabar; quem não montou fica para a próxima. No fim, os 3 primeiros ganham brinde.'
+      ? 'Primeiro cada um monta a boia no celular. Quando você der a largada, o relógio do intervalo começa e a corrida dura até ele acabar; quem não montou fica para a próxima. No fim, o pódio mostra os 3 primeiros. Sem brinde, é só para animar a volta; com brinde, o telão mostra o que cada lugar ganhou e quem ganhou vê o código no celular. Dá para mudar tudo na hora.'
       : 'O relógio começa quando o intervalo vai ao ar e aparece no telão e no celular, com a hora da volta.'} Na hora dá para pôr ou tirar minutos.</p>`
     + '<div><span class="small" style="font-weight:600;display:block;margin-bottom:.3rem">Como fica no telão</span><div class="hz-prev stage" id="prev"></div></div>';
 }
@@ -163,6 +165,8 @@ function wheelForm(s) {
     + '<p class="small muted" style="margin:0">Do Excel vale a coluna "Nome" (se houver); senão, a primeira coluna. O código aparece no celular de quem estiver na sala com o mesmo apelido.</p>';
   if (P) h += T('prizes', `Brindes, um por linha <span class="muted">(${HZ.lines(s.prizes).length})</span>`, s.prizes, 6, 'placeholder="Camiseta"') + imp('prizes')
     + '<p class="small muted" style="margin:0">Cada linha é um brinde: o que já saiu não volta para a roleta. Na hora, escolha quem ganha (por exemplo, os três do pódio) ou digite o nome.</p>';
+  if (!P) h += T('queue', `Brindes em ordem <span class="muted">(opcional, um por linha: ${HZ.lines(s.queue || '').length})</span>`, s.queue || '', 4, 'placeholder="Mochila\nBoné\nCaneca"')
+    + '<p class="small muted" style="margin:0">Cada giro vale o próximo brinde da lista, e o telão mostra "Valendo: Mochila" e depois quem ganhou o quê. Na hora dá para pular, digitar outro brinde ou girar sem brinde. Deixe em branco para sortear só nomes.</p>';
   h += '<p class="small muted" style="margin:0">Na hora dá para trocar o que sortear e editar a lista. "Quem já ganhou fica fora do próximo" vem ligado.</p>';
   return h;
 }
